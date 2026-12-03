@@ -88,14 +88,15 @@ main/services/lark/errorClass.ts      18   ← 只被 baseCore.ts 转出
 
 | 文件 | 位置 | 动作 |
 | --- | --- | --- |
-| `main/index.ts` | :38 import、:502 调用 | 删 `stopBaseSyncScheduler` |
+| `main/index.ts` | :38 import、:502 调用；:60 import、:442 注册 | 删 `stopBaseSyncScheduler` 与 `registerLarkHandlers` |
 | `main/ipc/cryptoHandlers.ts` | :5、:58 | 删 `startBaseSyncScheduler` 调用（**最容易漏的一处**：密钥接入成功后会启动 Base 同步） |
 | `main/ipc/wechatHandlers.ts` | :5、:15、:51 | 同上（连接账号、切账号各一处） |
 | `main/services/ai/cap/registry.ts` | :4 `:157` `:239` | 删 `findLarkTool` / `LARK_CAPS` / resolve 链里的 `findLarkTool` |
 | `main/services/ai/cap/catalog.ts` | `LARK_CAPS` 块、`GROUP_TEXT.cloud` | 删云文档 6 个能力元数据 |
 | `main/services/ai/workbench/tools.ts` | :45 `order` 数组 | 去掉 `'cloud'` |
-| `shared/types.ts` | `toolCnName` 里 `lark_*`/`feishu_*` | 删映射 |
-| `renderer/src/pages/SettingsPage.tsx` | :17 import、:1005 渲染 | 删 `LarkBaseSyncSection` |
+| `shared/types.ts` | 第 886–1046 行 | 删 `LarkBaseStatus` 等 9 个类型（实测无 `lark_*` 中文名条目，`TOOL_CN_NAMES` 不用改） |
+| `renderer/src/pages/SettingsPage.tsx` | :17、:205–237、:413–434、:488–497、:873–1005 | 删 `LarkBaseSyncSection`、`cs.lark.status` 状态与 `testLark`、`larkReload`；把「飞书云文档」卡改写成**只留 App ID / Secret 的「飞书应用凭证」卡**（告警/日报仍需要它） |
+| `renderer/src/pages/MonitorPage.tsx` | :32、:82–91、:581–702、:711–730、:795–823、:879–924 | 删「同步到飞书」徽标/按钮/一键配置面板与 `cs.lark.*` 调用（**计划时漏了，编译期没报、是 `cs.lark` 类型消失后才暴露**） |
 
 ### C. 契约 / 数据 / 测试
 
@@ -108,9 +109,14 @@ main/services/lark/errorClass.ts      18   ← 只被 baseCore.ts 转出
 
 ### D. 验收
 ```
-npm run typecheck && npm run lint && npm run test:registry && npm run test:lark  # 最后一条应已移除
+npm run typecheck && npm run lint && npm run test:registry && npm run test:all
 ```
 手测：设置 → AI 助手 里不再有「议题同步到多维表格」；「飞书通知 → 立即发一条」仍能发出。
+
+### E. 执行记录（2026-12）
+- 实际：**37 个文件变更 / -7,373 行 / +50 行**；`typecheck`、`lint`、`test:registry`（能力 35→29、分组 5→4）、`test:all` 全绿。
+- 与计划的两处偏差已回写本表：① `MonitorPage` 也调用 `cs.lark.*`（计划漏列，类型消失后才暴露）；② `SettingsPage` 不能整卡删——飞书通知要靠这份应用凭证，改为只留 App ID / Secret。
+- `@larksuiteoapi/node-sdk` 仍被 `lark/client.ts` 使用，本提交不动依赖；`lark.defaultUrl` 仍被 `client.ts` 读取（现已无 UI 入口，留到 C6 清）。
 
 ---
 

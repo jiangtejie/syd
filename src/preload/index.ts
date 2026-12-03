@@ -16,15 +16,7 @@ import type {
   ChatSessionItem,
   FeedbackAnalysisState,
   DeriveImageKeysResult,
-  LarkBaseStatus,
-  LarkBaseVerify,
   LarkDigestConfig,
-  LarkEvidenceConfig,
-  LarkEvidenceSetup,
-  LarkPersonConfig,
-  LarkSystemUpgrade,
-  LarkPullResult,
-  LarkSyncOut,
   FeedbackIssue,
   FeedbackIssueDetail,
   ImAuditEntry,
@@ -838,113 +830,6 @@ const api: PreloadApi = {
         onlyTasks?: boolean
       ): Promise<{ ok: boolean; logs?: ImAuditEntry[]; error?: string }> =>
         ipcRenderer.invoke('cs:feishu:audit:list', limit, onlyTasks)
-    },
-    lark: {
-      status: (): Promise<{
-        ok: boolean
-        configured?: boolean
-        source?: 'config' | 'im' | 'none'
-        appIdMasked?: string
-        accountName?: string
-        defaultUrl?: string
-        error?: string
-      }> => ipcRenderer.invoke('cs:lark:status'),
-      test: (url: string): Promise<{ ok: boolean; text?: string; error?: string }> =>
-        ipcRenderer.invoke('cs:lark:test', url),
-      // ── 议题 → 多维表格（Base）同步 ──
-      baseStatus: (): Promise<{ ok: boolean; status?: LarkBaseStatus; error?: string }> =>
-        ipcRenderer.invoke('cs:lark:baseStatus'),
-      basePreview: (link: string): Promise<LarkBaseVerify> =>
-        ipcRenderer.invoke('cs:lark:basePreview', link),
-      baseVerify: (link: string): Promise<LarkBaseVerify> =>
-        ipcRenderer.invoke('cs:lark:baseVerify', link),
-      baseClaim: (
-        wxid: string
-      ): Promise<{
-        ok: boolean
-        claimed?: { scanned: number; claimed: number; already: number; unmatched: number }
-        status?: LarkBaseStatus
-        error?: string
-      }> => ipcRenderer.invoke('cs:lark:baseClaim', wxid),
-      baseFieldMap: (
-        map?: Record<string, string> | null
-      ): Promise<{
-        ok: boolean
-        fieldMap?: Record<string, string>
-        status?: LarkBaseStatus
-        error?: string
-      }> => ipcRenderer.invoke('cs:lark:baseFieldMap', map ?? null),
-      baseSync: (
-        wxid: string,
-        force?: boolean,
-        pull?: boolean
-      ): Promise<{
-        ok: boolean
-        result?: LarkSyncOut
-        pulled?: LarkPullResult | null
-        replies?: LarkSyncOut
-        status?: LarkBaseStatus
-        error?: string
-      }> => ipcRenderer.invoke('cs:lark:baseSync', wxid, force, pull),
-      basePull: (
-        wxid: string
-      ): Promise<{
-        ok: boolean
-        pulled?: LarkPullResult
-        status?: LarkBaseStatus
-        error?: string
-      }> => ipcRenderer.invoke('cs:lark:basePull', wxid),
-      baseConfig: (patch: {
-        enabled?: boolean
-        rawEvidence?: boolean
-      }): Promise<{ ok: boolean; status?: LarkBaseStatus; error?: string }> =>
-        ipcRenderer.invoke('cs:lark:baseConfig', patch),
-      baseClear: (): Promise<{ ok: boolean; status?: LarkBaseStatus; error?: string }> =>
-        ipcRenderer.invoke('cs:lark:baseClear'),
-      // ── 把表格升级成「工单台」 ──
-      baseSystemUpgrade: (): Promise<LarkSystemUpgrade> =>
-        ipcRenderer.invoke('cs:lark:baseSystemUpgrade'),
-      basePerson: (patch?: {
-        enabled?: boolean
-        field?: string
-        manual?: string
-      }): Promise<{
-        ok: boolean
-        person?: LarkPersonConfig
-        status?: LarkBaseStatus
-        error?: string
-      }> => ipcRenderer.invoke('cs:lark:basePerson', patch ?? {}),
-      basePersonRefresh: (): Promise<{
-        ok: boolean
-        mapped: number
-        names: string[]
-        hint?: string
-        error?: string
-        status?: LarkBaseStatus
-      }> => ipcRenderer.invoke('cs:lark:basePersonRefresh'),
-      // ── 证据明细 → 「议题证据」子表 ──
-      baseEvidence: (patch?: {
-        enabled?: boolean
-        days?: number
-        maxPerIssue?: number
-        maxChars?: number
-        media?: boolean
-        maxMediaMB?: number
-        maxUploadsPerRound?: number
-      }): Promise<{
-        ok: boolean
-        evidence?: LarkEvidenceConfig
-        status?: LarkBaseStatus
-        error?: string
-      }> => ipcRenderer.invoke('cs:lark:baseEvidence', patch ?? {}),
-      baseEvidenceSetup: (): Promise<LarkEvidenceSetup> =>
-        ipcRenderer.invoke('cs:lark:baseEvidenceSetup'),
-      baseEvidenceClean: (): Promise<{
-        ok: boolean
-        removed: number
-        status?: LarkBaseStatus
-        error?: string
-      }> => ipcRenderer.invoke('cs:lark:baseEvidenceClean')
     },
     app: {
       /** 菜单/托盘等触发的页面导航（如 Ctrl+, 打开设置） */

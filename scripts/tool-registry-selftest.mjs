@@ -7,8 +7,8 @@
  * 更早的坑：注册表里 readOnly 只认 send_message，新加的写类能力被当成只读（审批直接绕过）。
  * 所以这里把「声明层的规矩」钉死：目录行必须齐、命名一致、跨组不重名、中文名不残留。
  *
- * 覆盖范围：catalog.ts 的四组纯数据常量 —— 微信业务（WHEN_HINT）/ 软件（SOFTWARE_CAPS）/
- * 飞书云文档（LARK_CAPS）/ 工作区（WS_CAPS）。
+ * 覆盖范围：catalog.ts 的三组纯数据常量 —— 微信业务（WHEN_HINT）/ 软件（SOFTWARE_CAPS）/
+ * 工作区（WS_CAPS）。飞书云文档组随 P1 下线（2026-12）。
  *
  * 注：营销域（原 growth/ai/toolMeta.ts）曾在这里按「目录行 / 写类 confirm / 参数说明 /
  * 上下文依赖」逐条校验，2026-09 该模块整体下线后连带删除 —— 那套更严的规矩只对带 params
@@ -17,7 +17,6 @@
 import { TOOL_CN_NAMES, toolCnName } from '../src/shared/types.ts'
 import {
   GROUP_TEXT,
-  LARK_CAPS,
   SOFTWARE_CAPS,
   WHEN_HINT,
   WS_CAPS
@@ -29,18 +28,17 @@ const log = (ok, name, detail) => {
   console.log(`${ok ? '  ok  ' : ' FAIL '} ${name}${detail ? ' — ' + detail : ''}`)
 }
 
-/** 四组能力桶：分组名与 catalog.ts 的 CapGroup 一一对应 */
+/** 三组能力桶：分组名与 catalog.ts 的 CapGroup 一一对应 */
 const buckets = {
   wechat: Object.entries(WHEN_HINT).map(([name, v]) => ({ name, ...v })),
   software: SOFTWARE_CAPS,
-  cloud: LARK_CAPS,
   workspace: WS_CAPS
 }
 
 console.log('\n[1] 全能力目录契约（catalog.ts 纯数据，注册表与自检共用）')
 {
   const groups = Object.entries(GROUP_TEXT)
-  log(groups.length === 5, '五个分组都有展示名', groups.map(([k]) => k).join(','))
+  log(groups.length === 4, '四个分组都有展示名', groups.map(([k]) => k).join(','))
   log(groups.every(([, label]) => String(label).trim().length >= 2), '分组名非空')
   log(
     Object.keys(buckets).every((g) => g in GROUP_TEXT),

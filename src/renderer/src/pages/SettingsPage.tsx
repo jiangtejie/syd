@@ -14,14 +14,7 @@ import { FeishuNotifySection } from '../components/settings/FeishuNotifySection'
 import WorkbenchSkillsSection from '../components/settings/WorkbenchSkillsSection'
 import ReportJobsSection from '../components/settings/ReportJobsSection'
 import { LogSection } from '../components/settings/LogSection'
-import { LarkBaseSyncSection } from '../components/settings/LarkBaseSyncSection'
-import {
-  AdvancedBlock,
-  FieldRow,
-  SettingsCard,
-  StatusPill,
-  SwitchRow
-} from '../components/settings/ui'
+import { FieldRow, SettingsCard, StatusPill, SwitchRow } from '../components/settings/ui'
 import { ImSection } from './ImPage'
 import { toast } from '../stores/toast'
 import { confirmAsk } from '../stores/confirmDialog'
@@ -51,7 +44,6 @@ interface FormState {
   'notify.enabled': string
   'lark.appId': string
   'lark.appSecret': string
-  'lark.defaultUrl': string
 }
 
 /** AI 通道预设（OpenAI 兼容 chat/completions）：仅预置官方接口地址；模型名不预置，通过「获取模型」拉取或手动填写 */
@@ -125,8 +117,7 @@ const DEFAULTS: FormState = {
   'inject.enabled': '1',
   'notify.enabled': '1',
   'lark.appId': '',
-  'lark.appSecret': '',
-  'lark.defaultUrl': ''
+  'lark.appSecret': ''
 }
 
 const configApi = window.api?.cs?.config
@@ -202,40 +193,8 @@ function SettingsPage(): React.JSX.Element {
   const [savedTip, setSavedTip] = useState('')
   const [sendStatus, setSendStatus] = useState<SendStatusInfo | null>(null)
   const [aiTesting, setAiTesting] = useState(false)
-  /** 飞书凭证状态：只保留「配没配 / 复用谁」这类人话信息，App ID 之类的标识不再往界面上带 */
-  const [larkStatus, setLarkStatus] = useState<{
-    configured: boolean
-    source: 'config' | 'im' | 'none'
-    accountName?: string
-    defaultUrl: string
-  } | null>(null)
-  const [larkTesting, setLarkTesting] = useState(false)
-  /** 已配置后是否展开凭证表单（默认收起，界面上只显示一句状态） */
-  const [larkReconfig, setLarkReconfig] = useState(false)
-  const [larkTestRes, setLarkTestRes] = useState<{ ok: boolean; text: string } | null>(null)
-  /** 飞书凭证状态刷新计数(保存配置后 +1 重新读取) */
-  const [larkReload, setLarkReload] = useState(0)
   /** AI 运行与成本的范围：'run'=本次运行(内存态) / 数字=近 N 天(落库) */
   const [aiCostScope, setAiCostScope] = useState<'run' | 1 | 7 | 30>(7)
-  useEffect(() => {
-    let alive = true
-    void window.api?.cs?.lark
-      ?.status()
-      .then((res) => {
-        if (!alive || !res?.ok) return
-        setLarkStatus({
-          configured: !!res.configured,
-          source: res.source ?? 'none',
-          accountName: res.accountName,
-          defaultUrl: res.defaultUrl ?? ''
-        })
-      })
-      .catch(() => undefined)
-    return () => {
-      alive = false
-    }
-  }, [larkReload])
-
   const [aiTestRes, setAiTestRes] = useState<{
     ok: boolean
     latencyMs?: number
@@ -410,29 +369,6 @@ function SettingsPage(): React.JSX.Element {
     setForm((prev) => ({ ...prev, [key]: value }))
   }
 
-  /** 飞书云文档: 用表单里的链接实测能否读到(失败信息含权限修复指引) */
-  const testLark = async (): Promise<void> => {
-    const api = window.api?.cs?.lark
-    if (!api?.test) return
-    const url = (form['lark.defaultUrl'] || larkStatus?.defaultUrl || '').trim()
-    if (!url) {
-      setLarkTestRes({
-        ok: false,
-        text: '请先填写飞书链接(如 https://xxx.feishu.cn/base/…?table=…)'
-      })
-      return
-    }
-    setLarkTesting(true)
-    try {
-      const res = await api.test(url)
-      setLarkTestRes(
-        res.ok ? { ok: true, text: res.text ?? '' } : { ok: false, text: res.error ?? '测试失败' }
-      )
-    } finally {
-      setLarkTesting(false)
-    }
-  }
-
   /** 切换设置 Tab 并记忆选择（下次进入直接定位） */
   const switchTab = (key: SettingsTab): void => {
     const go = (): void => {
@@ -485,14 +421,11 @@ function SettingsPage(): React.JSX.Element {
     flashSaved()
   }
 
-  /** 飞书凭证：失焦即存，同时刷新顶部状态胶囊（连接状态取决于两个字段，存完就重算） */
-  const saveLarkField = (
-    key: 'lark.appId' | 'lark.appSecret' | 'lark.defaultUrl',
-    value: string
-  ): void => {
+  /** 飞书凭证：失焦即存（告警推送与日报共用这一份机器人身份） */
+  const saveLarkField = (key: 'lark.appId' | 'lark.appSecret', value: string): void => {
     patch(key, value)
     if (!configApi || !loaded) return
-    void configApi.set(key, value).then(() => setLarkReload((n) => n + 1))
+    void configApi.set(key, value)
     flashSaved()
   }
 
@@ -871,138 +804,38 @@ function SettingsPage(): React.JSX.Element {
           </SettingsCard>
 
           <SettingsCard
-            title="飞书云文档(读取多维表格/文档)"
-            desc="让 AI 能读飞书多维表格(Base)与云文档: 把 /base/ 或 /docx/ 链接发给 AI 即可。只读, 不会修改飞书里的数据。App ID / Secret 留空则自动复用 IM 渠道里的飞书机器人账号。"
-            extra={
-              <StatusPill
-                tone={larkStatus?.configured ? 'ok' : 'off'}
-                text={
-                  larkStatus === null
-                    ? '读取中…'
-                    : larkStatus.configured
-                      ? larkStatus.source === 'im'
-                        ? `已连接（复用 IM 渠道账号）`
-                        : '已连接（设置页凭证）'
-                      : '未配置凭证'
-                }
-                title={
-                  larkStatus?.configured && larkStatus.source === 'im'
-                    ? `复用 IM 渠道账号「${larkStatus.accountName ?? '飞书机器人'}」`
-                    : undefined
-                }
-              />
-            }
+            title="飞书应用凭证"
+            desc="新问题告警、每日日报与「立即发一条」用这个应用身份发送；接收目标在「飞书通知」里配。"
           >
-            {/* 凭证细节默认收起:配好之后界面上只留一句人话状态 + 动作按钮 */}
+            <FieldRow label="App ID">
+              <input
+                className="st-input"
+                value={form['lark.appId'] ?? ''}
+                onChange={(e) => patch('lark.appId', e.target.value)}
+                onBlur={(e) => saveLarkField('lark.appId', e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') saveLarkField('lark.appId', e.currentTarget.value)
+                }}
+                placeholder="cli_…"
+              />
+            </FieldRow>
+            <FieldRow label="App Secret">
+              <input
+                className="st-input"
+                type="password"
+                value={form['lark.appSecret'] ?? ''}
+                onChange={(e) => patch('lark.appSecret', e.target.value)}
+                onBlur={(e) => saveLarkField('lark.appSecret', e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') saveLarkField('lark.appSecret', e.currentTarget.value)
+                }}
+                placeholder="应用密钥（本地加密存储）"
+              />
+            </FieldRow>
             <div className="st-hint">
-              {larkStatus?.configured
-                ? 'AI 可以直接读你发来的多维表格 / 云文档链接（只读，不改动飞书里的数据）。'
-                : 'App ID / Secret 留空则自动复用 IM 渠道里的飞书机器人账号。'}
+              开放平台开通「以应用身份发消息」并发布版本，再把机器人拉进目标群；配好可到「飞书通知」点「立即发一条」自检。
             </div>
-            <div className="sf-actions-split">
-              <button
-                type="button"
-                className="ui-btn"
-                disabled={larkTesting}
-                onClick={() => void testLark()}
-              >
-                {larkTesting ? '测试中…' : '测试读取'}
-              </button>
-              {larkStatus?.configured && !larkReconfig && (
-                <button
-                  type="button"
-                  className="ui-btn is-end"
-                  onClick={() => setLarkReconfig(true)}
-                  title="换一个飞书自建应用，或改成复用 IM 渠道账号"
-                >
-                  重新配置凭证
-                </button>
-              )}
-            </div>
-            {(!larkStatus?.configured || larkReconfig) && (
-              <>
-                <FieldRow label="App ID">
-                  <input
-                    className="st-input"
-                    value={form['lark.appId'] ?? ''}
-                    onChange={(e) => patch('lark.appId', e.target.value)}
-                    onBlur={(e) => saveLarkField('lark.appId', e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') saveLarkField('lark.appId', e.currentTarget.value)
-                    }}
-                    placeholder="cli_…（留空则复用 IM 渠道的飞书账号）"
-                  />
-                </FieldRow>
-                <FieldRow label="App Secret">
-                  <input
-                    className="st-input"
-                    type="password"
-                    value={form['lark.appSecret'] ?? ''}
-                    onChange={(e) => patch('lark.appSecret', e.target.value)}
-                    onBlur={(e) => saveLarkField('lark.appSecret', e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') saveLarkField('lark.appSecret', e.currentTarget.value)
-                    }}
-                    placeholder="应用密钥（本地加密存储）"
-                  />
-                </FieldRow>
-                <FieldRow label="默认链接">
-                  <input
-                    className="st-input"
-                    value={form['lark.defaultUrl'] ?? ''}
-                    onChange={(e) => patch('lark.defaultUrl', e.target.value)}
-                    onBlur={(e) => saveLarkField('lark.defaultUrl', e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') saveLarkField('lark.defaultUrl', e.currentTarget.value)
-                    }}
-                    placeholder="https://xxx.feishu.cn/base/xxxxx（默认链接，可留空）"
-                  />
-                </FieldRow>
-                <div className="sf-actions-split">
-                  <span className="st-hint">填完点「完成」即可，改动已随失焦保存</span>
-                  <button
-                    type="button"
-                    className="ui-btn is-primary"
-                    onClick={() => {
-                      setLarkReload((n) => n + 1)
-                      setLarkReconfig(false)
-                    }}
-                  >
-                    完成
-                  </button>
-                  {larkReconfig && (
-                    <button
-                      type="button"
-                      className="ui-btn is-end"
-                      onClick={() => setLarkReconfig(false)}
-                    >
-                      取消
-                    </button>
-                  )}
-                </div>
-              </>
-            )}
-            {larkTestRes && (
-              <div className="st-ai-test">
-                <span className={larkTestRes.ok ? 'st-ok' : 'st-bad'}>
-                  {(larkTestRes.ok ? '✓ ' : '✗ ') +
-                    larkTestRes.text.slice(0, 400) +
-                    (larkTestRes.text.length > 400 ? '…' : '')}
-                </span>
-              </div>
-            )}
-            {(!larkStatus?.configured || larkReconfig) && (
-              <AdvancedBlock label="权限前提（读不到时先看这里）">
-                <div className="st-hint">
-                  开放平台「权限管理」开通多维表格只读(bitable:app:readonly)与云文档只读
-                  (docx:document:readonly)并发布版本；再把应用加为目标文档的协作者（分享 →
-                  添加协作者 → 选本应用），否则接口会返回 403 / 权限类错误码。
-                </div>
-              </AdvancedBlock>
-            )}
           </SettingsCard>
-
-          <LarkBaseSyncSection reloadKey={larkReload} />
         </div>
       )}
 

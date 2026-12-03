@@ -3,17 +3,7 @@ import type { MonitorData } from './monitorMetrics'
 import type { DeriveImageKeysResult } from './types'
 import type { CustomerStored } from './customerProfile'
 import type { FfmpegStatus } from './ffmpeg'
-import type {
-  LarkBaseStatus,
-  LarkBaseVerify,
-  LarkDigestConfig,
-  LarkEvidenceConfig,
-  LarkEvidenceSetup,
-  LarkPersonConfig,
-  LarkSystemUpgrade,
-  LarkPullResult,
-  LarkSyncOut
-} from './types'
+import type { LarkDigestConfig } from './types'
 import type {
   FeedbackAnalysisState,
   FeedbackIssue,
@@ -844,102 +834,6 @@ export interface CsApi {
     openAuthUrl: (url: string) => Promise<{ ok: boolean; error?: string }>
     /** onlyTasks=true 只看任务,false 含被拒消息(同一张 im_audit) */
     listAudit: (limit?: number, onlyTasks?: boolean) => Promise<Result<{ logs?: ImAuditEntry[] }>>
-  }
-  lark: {
-    status: () => Promise<
-      Result<{
-        configured?: boolean
-        source?: 'config' | 'im' | 'none'
-        appIdMasked?: string
-        accountName?: string
-        defaultUrl?: string
-      }>
-    >
-    test: (url: string) => Promise<Result<{ text?: string }>>
-    /** 议题 → 多维表格（Base）同步：状态 / 预览 / 验证建表 / 认领 / 立即同步 / 开关 */
-    baseStatus: () => Promise<{ ok: boolean; status?: LarkBaseStatus; error?: string }>
-    /** 预览:只自检不改动（目标表名 / 现有列 / 将新建列 / 类型冲突 / 主字段 / 回写能力） */
-    basePreview: (link: string) => Promise<LarkBaseVerify>
-    baseVerify: (link: string) => Promise<LarkBaseVerify>
-    /** 认领目标表里已有的行（避免重复插入） */
-    baseClaim: (wxid: string) => Promise<{
-      ok: boolean
-      claimed?: { scanned: number; claimed: number; already: number; unmatched: number }
-      status?: LarkBaseStatus
-      error?: string
-    }>
-    /** 一键把表格升级成「工单台」:建列 + 建视图 + 证据关联升双向（幂等） */
-    baseSystemUpgrade: () => Promise<LarkSystemUpgrade>
-    /** 人员列（飞书成员）:开关与列名（传空对象仅读取） */
-    basePerson: (patch?: { enabled?: boolean; field?: string; manual?: string }) => Promise<{
-      ok: boolean
-      person?: LarkPersonConfig
-      status?: LarkBaseStatus
-      error?: string
-    }>
-    /** 按应用可见的通讯录刷新「称呼 → open_id」映射 */
-    basePersonRefresh: () => Promise<{
-      ok: boolean
-      mapped: number
-      names: string[]
-      hint?: string
-      error?: string
-      status?: LarkBaseStatus
-    }>
-    /** 证据明细同步:开关 + 三重上限(传空对象仅读取) */
-    baseEvidence: (patch?: {
-      enabled?: boolean
-      days?: number
-      maxPerIssue?: number
-      maxChars?: number
-      media?: boolean
-      maxMediaMB?: number
-      maxUploadsPerRound?: number
-    }) => Promise<{
-      ok: boolean
-      evidence?: LarkEvidenceConfig
-      status?: LarkBaseStatus
-      error?: string
-    }>
-    /** 创建/校验「议题证据」子表(+ 尝试建立关联字段) */
-    baseEvidenceSetup: () => Promise<LarkEvidenceSetup>
-    /** 清理孤儿证据行 */
-    baseEvidenceClean: () => Promise<{
-      ok: boolean
-      removed: number
-      status?: LarkBaseStatus
-      error?: string
-    }>
-    /** 列名映射（传 null 仅读取） */
-    baseFieldMap: (map?: Record<string, string> | null) => Promise<{
-      ok: boolean
-      fieldMap?: Record<string, string>
-      status?: LarkBaseStatus
-      error?: string
-    }>
-    baseSync: (
-      wxid: string,
-      force?: boolean,
-      pull?: boolean
-    ) => Promise<{
-      ok: boolean
-      result?: LarkSyncOut
-      pulled?: LarkPullResult | null
-      replies?: LarkSyncOut
-      /** 证据明细子表本轮结果（未开启时带 error 说明） */
-      evidence?: LarkSyncOut
-      status?: LarkBaseStatus
-      error?: string
-    }>
-    /** 只拉取同事在表格里的改动（状态/跟进人 → 本地） */
-    basePull: (
-      wxid: string
-    ) => Promise<{ ok: boolean; pulled?: LarkPullResult; status?: LarkBaseStatus; error?: string }>
-    baseConfig: (patch: {
-      enabled?: boolean
-      rawEvidence?: boolean
-    }) => Promise<{ ok: boolean; status?: LarkBaseStatus; error?: string }>
-    baseClear: () => Promise<{ ok: boolean; status?: LarkBaseStatus; error?: string }>
   }
   app: {
     onNavigate: (callback: (page: string) => void) => () => void

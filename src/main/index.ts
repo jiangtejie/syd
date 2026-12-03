@@ -35,7 +35,6 @@ import {
   stopDbHousekeeping
 } from './db/housekeeping'
 import { consumeCrashMarker, installCrashGuard } from './services/crashGuard'
-import { stopBaseSyncScheduler } from './services/lark/baseSyncScheduler'
 import { getConfigBoolean } from './db/repos/config'
 import { APP_NAME } from '../shared/appInfo'
 import { registerKeyStoreHandlers } from './ipc/keyStoreHandlers'
@@ -58,7 +57,6 @@ import { registerWorkbenchHandlers } from './ipc/workbenchHandlers'
 import { registerLogHandlers } from './ipc/logsHandlers'
 import { registerChannelFileHandlers } from './ipc/channelFileHandlers'
 import { registerReportHandlers } from './ipc/reportHandlers'
-import { registerLarkHandlers } from './ipc/larkHandlers'
 import { migrateLegacyImAudit } from './db/repos/imAuditRepo'
 import { registerFeishuNotifyHandlers } from './ipc/feishuNotifyHandlers'
 import { startReportScheduler, stopReportScheduler } from './services/report/scheduler'
@@ -440,7 +438,6 @@ if (!app.requestSingleInstanceLock()) {
     registerLogHandlers()
     registerChannelFileHandlers()
     registerReportHandlers()
-    registerLarkHandlers()
     registerFeishuNotifyHandlers()
     migrateLegacyImAudit()
     registerMediaProtocol()
@@ -499,7 +496,6 @@ app.on('before-quit', () => {
   closeDb()
   stopAllWatches()
   stopIssueScheduler()
-  stopBaseSyncScheduler()
   stopAllIm()
   stopFileHousekeeping() // 此前漏调:6 小时定时清理器从不清理
   stopMediaHousekeeping()

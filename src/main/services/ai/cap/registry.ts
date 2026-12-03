@@ -1,10 +1,9 @@
 import { getConfig } from '../../../db/repos/config'
 import { findTool } from '../chat/skills'
 import { findSoftwareTool } from './software'
-import { findLarkTool } from '../../lark/tools'
 import { findWsTool, isWsWriteTool } from './wsTools'
 import type { ToolDef } from '../chat/skills'
-import { GROUP_TEXT, LARK_CAPS, SOFTWARE_CAPS, WHEN_HINT, WS_CAPS, type CapGroup } from './catalog'
+import { GROUP_TEXT, SOFTWARE_CAPS, WHEN_HINT, WS_CAPS, type CapGroup } from './catalog'
 
 /**
  * 能力注册表(会话工具装配;第三方技能/知识/MCP/自定义工具已下线)。
@@ -13,9 +12,9 @@ import { GROUP_TEXT, LARK_CAPS, SOFTWARE_CAPS, WHEN_HINT, WS_CAPS, type CapGroup
  *  - tier 0 核心:元技能(目录/挂载/卸载)恒在,任何会话可用,不占挂载预算;
  *  - tier 1 微信业务:内置 needsWx 工具,绑定账号的会话“默认挂载”;
  *  - tier 2 软件能力:软件自身只读信息(software_status/data_scope 等),按需挂载;
- *  - tier 2 飞书云文档:只读读取飞书多维表格/云文档(lark_*),按需挂载(需先配置飞书应用凭证)。
+ *  - tier 2 工作区文件:会话工作区读写,按需挂载(写类走审批)。
  *
- * 名称唯一性:内置 → 软件能力 → 飞书云文档(冲突时靠前胜出)。挂载粒度为“能力名”。
+ * 名称唯一性:内置 → 软件能力 → 工作区文件(冲突时靠前胜出)。挂载粒度为“能力名”。
  */
 
 export type { CapGroup } from './catalog'
@@ -56,8 +55,6 @@ function disabledNames(): Set<string> {
 /** 会话挂载的“名称→说明”元数据(供目录行) */
 
 /** 软件能力元数据(实现见 software.ts,此处仅提供注册表所需静态描述) */
-
-/** 飞书云文档能力元数据(实现见 services/lark/tools.ts,此处仅提供注册表所需静态描述) */
 
 /** 工作区文件能力元数据(实现见 cap/wsTools.ts);写类工具执行前走审批桥 */
 
@@ -153,11 +150,6 @@ export function listCaps(): CapInfo[] {
     push(c.name, 2, 'software', c.needsWx, c.oneLine, c.when)
   }
 
-  // L2 飞书云文档(只读,按需挂载)
-  for (const c of LARK_CAPS) {
-    push(c.name, 2, 'cloud', false, c.oneLine, c.when)
-  }
-
   // L2 工作区文件(需会话/默认工作区;写类工具走审批)
   for (const c of WS_CAPS) {
     if (!findWsTool(c.name)) continue
@@ -202,7 +194,7 @@ export function catalogText(opts: {
       `- ${c.name}(${tierTag(c.tier)}·${groupText(c.group)}${state})${needWx} ${c.oneLine};适用:${c.when}`
     )
   }
-  const groups: CapGroup[] = ['core', 'wechat', 'software', 'cloud', 'workspace']
+  const groups: CapGroup[] = ['core', 'wechat', 'software', 'workspace']
   const wanted =
     scope === 'mounted'
       ? 'mounted'
@@ -210,11 +202,9 @@ export function catalogText(opts: {
         ? 'software'
         : scope === 'wechat'
           ? 'wechat'
-          : scope === 'cloud'
-            ? 'cloud'
-            : scope === 'workspace'
-              ? 'workspace'
-              : 'all'
+          : scope === 'workspace'
+            ? 'workspace'
+            : 'all'
   for (const g of groups) {
     const caps = listCaps().filter((c) => c.group === g && !c.disabled)
     if (caps.length === 0) continue
@@ -222,7 +212,6 @@ export function catalogText(opts: {
     if (wanted === 'mounted') seg = caps.filter((c) => c.tier === 0 || mounted.has(c.name))
     else if (wanted === 'software') seg = caps.filter((c) => c.group === 'software')
     else if (wanted === 'wechat') seg = caps.filter((c) => c.group === 'wechat')
-    else if (wanted === 'cloud') seg = caps.filter((c) => c.group === 'cloud')
     else if (wanted === 'workspace') seg = caps.filter((c) => c.group === 'workspace')
     else seg = caps
     if (seg.length === 0) continue
@@ -236,7 +225,7 @@ export function catalogText(opts: {
 
 /** 能力名(单工具能力)解析为 ToolDef */
 export function resolveCapDef(name: string): ToolDef | undefined {
-  return findTool(name) ?? findSoftwareTool(name) ?? findLarkTool(name) ?? findWsTool(name)
+  return findTool(name) ?? findSoftwareTool(name) ?? findWsTool(name)
 }
 
 /** 能力是否为写操作(供审批判定;工作区写类工具历史上由 isWsWriteTool 标记) */

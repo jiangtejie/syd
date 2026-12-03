@@ -7,14 +7,13 @@
  * 注册表只负责把元数据与「可执行 def」拼起来。
  */
 
-export type CapGroup = 'core' | 'wechat' | 'software' | 'cloud' | 'workspace'
+export type CapGroup = 'core' | 'wechat' | 'software' | 'workspace'
 
 /** 分组展示名（目录、工作台菜单共用） */
 export const GROUP_TEXT: Record<CapGroup, string> = {
   core: '核心',
   wechat: '微信业务',
   software: '软件能力',
-  cloud: '飞书云文档',
   workspace: '工作区文件'
 }
 
@@ -116,43 +115,6 @@ export const SOFTWARE_CAPS: Array<{
     needsWx: true,
     oneLine: '导出数据范围估算(会话/消息/目标数,不执行导出)',
     when: '用户问“能导出什么、导多少”时'
-  }
-]
-
-export const LARK_CAPS: Array<{
-  name: string
-  oneLine: string
-  when: string
-}> = [
-  {
-    name: 'lark_base_tables',
-    oneLine: '列出飞书多维表格(Base)里的数据表(表名 + table_id)',
-    when: '用户给了 /base/ 链接、或问“这张飞书表格里有哪些表”时'
-  },
-  {
-    name: 'lark_base_records',
-    oneLine: '读取飞书多维表格指定数据表的记录(只读,分页,Markdown 表格返回)',
-    when: '需要读飞书多维表格里的行数据(名单/台账/排期表)时'
-  },
-  {
-    name: 'lark_doc_read',
-    oneLine: '读取飞书云文档(docx/知识库)的纯文本内容',
-    when: '用户给了飞书文档链接、要你总结或提取其中内容时'
-  },
-  {
-    name: 'feishu_base_write',
-    oneLine: '写入飞书多维表格一行(新增/更新,写操作按审批策略确认)',
-    when: '用户要求把结论/进展写回飞书表格、或让你登记一条记录时'
-  },
-  {
-    name: 'feishu_file_download',
-    oneLine: '把飞书附件列里的文件/图片下载到本机 lark-files',
-    when: '需要把飞书表格里的附件取到本地查看/处理时'
-  },
-  {
-    name: 'feishu_send_message',
-    oneLine: '把消息发到飞书(写操作,按审批策略确认;接收方为设置里已配置的目标)',
-    when: '用户要求“把这条发到飞书 / 通知群里 / 发给我”时'
   }
 ]
 

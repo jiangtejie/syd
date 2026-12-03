@@ -2,7 +2,6 @@ import { ipcMain } from 'electron'
 import * as wxService from '../services/wechat/wxService'
 import { startWatch } from '../services/wechat/watchService'
 import { ensure as ensureIssueScheduler } from '../services/feedback/scheduler'
-import { startBaseSyncScheduler } from '../services/lark/baseSyncScheduler'
 import { getKeyStatus } from '../services/keyStoreService'
 import { deriveImageKeys } from '../services/media/imageKeys'
 import type { MessageCursor } from '../../shared/types'
@@ -12,7 +11,6 @@ export function registerWechatHandlers(): void {
     const r = wxService.connect(wxid)
     if (r.ok) {
       ensureIssueScheduler(wxid)
-      startBaseSyncScheduler(wxid)
     }
     return r
   })
@@ -48,7 +46,6 @@ export function registerWechatHandlers(): void {
     const r = startWatch(wxid)
     if (r.ok) {
       ensureIssueScheduler(wxid)
-      startBaseSyncScheduler(wxid)
     }
     return r
   })
