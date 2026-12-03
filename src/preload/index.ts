@@ -122,7 +122,9 @@ const api: PreloadApi = {
         opts?: { sessionId?: string; days?: number; limit?: number }
       ) => ipcRenderer.invoke('cs:search:messages', wxid, query, opts),
       status: (wxid: string) => ipcRenderer.invoke('cs:search:status', wxid),
-      rebuild: (wxid: string) => ipcRenderer.invoke('cs:search:rebuild', wxid)
+      rebuild: (wxid: string) => ipcRenderer.invoke('cs:search:rebuild', wxid),
+      pending: (wxid: string, opts?: { days?: number; limit?: number }) =>
+        ipcRenderer.invoke('cs:search:pending', wxid, opts)
     },
     reply: {
       sendText: (args: {

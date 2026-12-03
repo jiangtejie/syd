@@ -371,3 +371,50 @@
 .wb-hit-sender {
   color: var(--text-1);
 }
+
+/* ── 待回复视图（索引推导：最后一条是客户发的） ── */
+.wb-pending-btn {
+  margin-left: auto;
+  flex: none;
+  padding: 2px 8px;
+  border: 1px solid var(--border-light);
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+  line-height: 1.5;
+  cursor: pointer;
+  transition:
+    color 0.12s ease,
+    border-color 0.12s ease,
+    background-color 0.12s ease;
+}
+
+.wb-pending-btn:hover {
+  color: var(--text-1);
+  border-color: var(--brand-line);
+}
+
+.wb-pending-btn.is-on {
+  color: var(--brand);
+  border-color: var(--brand-line);
+  background: var(--brand-soft);
+}
+
+.wb-wait-chip {
+  flex: none;
+  margin-left: auto;
+  padding: 0 6px;
+  border-radius: var(--r-pill);
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-size: 10px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.wb-pending-note {
+  padding: 4px var(--sp-3) 6px;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}

@@ -3,7 +3,7 @@ import type { MonitorData } from './monitorMetrics'
 import type { DeriveImageKeysResult } from './types'
 import type { CustomerStored } from './customerProfile'
 import type { FfmpegStatus } from './ffmpeg'
-import type { LarkDigestConfig, SearchHitView, SearchStatusView } from './types'
+import type { LarkDigestConfig, PendingReplyView, SearchHitView, SearchStatusView } from './types'
 import type {
   FeedbackAnalysisState,
   FeedbackIssue,
@@ -216,6 +216,10 @@ export interface CsApi {
     ) => Promise<Result<{ hits?: SearchHitView[] }>>
     status: (wxid: string) => Promise<Result<{ status?: SearchStatusView }>>
     rebuild: (wxid: string) => Promise<{ ok: boolean; removed?: number; error?: string }>
+    pending: (
+      wxid: string,
+      opts?: { days?: number; limit?: number }
+    ) => Promise<Result<{ pending?: PendingReplyView[]; indexReady?: boolean }>>
   }
   reply: {
     sendText: (args: {

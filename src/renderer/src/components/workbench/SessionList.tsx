@@ -1,8 +1,8 @@
-import { memo, useCallback, useEffect, useMemo, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useWorkbenchStore } from '../../stores/workbench'
-import { avatarColor, formatSessionTime, previewSummary } from '../../lib/ui'
+import { avatarColor, formatSessionTime, formatWait, previewSummary } from '../../lib/ui'
 import { useSessionAvatar } from '../../lib/sessionAvatar'
-import type { SearchHitView, SessionSummary } from '../../../../shared/types'
+import type { PendingReplyView, SearchHitView, SessionSummary } from '../../../../shared/types'
 
 /** 线性置顶图标（替换 emoji 📌，跟随 currentColor） */
 function PinIcon(): React.JSX.Element {
@@ -47,11 +47,14 @@ const SessionItem = memo(function SessionItem({
   session,
   active,
   isChild,
+  waitMs,
   onSelect
 }: {
   session: SessionSummary
   active: boolean
   isChild?: boolean
+  /** 待回复视图：客户已经等了多少毫秒（不传则不显示） */
+  waitMs?: number
   onSelect: (id: string) => void
 }): React.JSX.Element {
   const name = session.displayName || session.username
@@ -108,6 +111,11 @@ const SessionItem = memo(function SessionItem({
                  「本群有几个待办」在列表上根本看不到） */}
             <span className="wb-session-name-text">{name}</span>
           </span>
+          {typeof waitMs === 'number' && (
+            <span className="wb-wait-chip" title="客户最后一条消息后等待的时长">
+              等 {formatWait(waitMs)}
+            </span>
+          )}
           <span className="ui-num wb-session-time">{formatSessionTime(sessionTime)}</span>
         </div>
         <div className="wb-session-bottom">
@@ -191,6 +199,12 @@ function SessionList(): React.JSX.Element {
   const [keyword, setKeyword] = useState('')
   const [foldExpanded, setFoldExpanded] = useState(false)
   const wxid = useWorkbenchStore((s) => s.wxid)
+  /** 待回复视图：只列「最后一条是客户发的」会话（来自索引，索引未就绪时用未读估算） */
+  const [pendingMode, setPendingMode] = useState(false)
+  const [pending, setPending] = useState<PendingReplyView[]>([])
+  const [pendingReady, setPendingReady] = useState(true)
+  /** 等待时长每分钟刷新一次（渲染期不读 Date.now） */
+  const [nowMs, setNowMs] = useState(() => Date.now())
   const locateIssueAt = useWorkbenchStore((s) => s.locateIssueAt)
   /** 历史消息命中（本地 FTS 索引；≥2 字才查，1 个字噪音太大）。q 用于丢弃过期结果 */
   const [hitState, setHitState] = useState<{
@@ -238,13 +252,79 @@ function SessionList(): React.JSX.Element {
     }
   }, [keyword, wxid])
 
+  const pendingBusyRef = useRef(false)
+  const lastPendingAtRef = useRef(0)
+
+  /** 拉一次待回复列表；dbChanged 会高频触发，15s 内不重复打 */
+  const refreshPending = useCallback(async (): Promise<void> => {
+    if (!wxid) return
+    if (pendingBusyRef.current) return
+    pendingBusyRef.current = true
+    try {
+      const r = await window.api?.cs?.search
+        ?.pending?.(wxid, { days: 7, limit: 50 })
+        .catch(() => null)
+      if (!r?.ok) return
+      if (r.indexReady === false) {
+        // 索引还没建好：退成「有未读且最后一条不是我」的估算口径，并标注出来
+        const list = useWorkbenchStore.getState().sessions
+        const fallback: PendingReplyView[] = list
+          .filter(
+            (s) =>
+              !s.isFoldGroup &&
+              !s.isOfficialAccount &&
+              !s.isWeCom &&
+              s.unreadCount > 0 &&
+              s.lastMsgIsSend !== true
+          )
+          .sort((a, b) => (a.lastTimestamp || 0) - (b.lastTimestamp || 0))
+          .map((s) => ({
+            sessionId: s.username,
+            sessionName: s.displayName || s.username,
+            lastTs: s.lastTimestamp,
+            senderName: s.displayName || '',
+            text: ''
+          }))
+        setPending(fallback)
+        setPendingReady(false)
+      } else {
+        setPending(r.pending ?? [])
+        setPendingReady(true)
+      }
+    } finally {
+      pendingBusyRef.current = false
+    }
+  }, [wxid])
+
+  const refreshPendingThrottled = useCallback((): void => {
+    if (Date.now() - lastPendingAtRef.current < 15_000) return
+    lastPendingAtRef.current = Date.now()
+    void refreshPending()
+  }, [refreshPending])
+
+  // 首次拉一次 + 每 2 分钟刷新（等待时长与队列会变）
+  useEffect(() => {
+    void refreshPending()
+    const timer = window.setInterval(() => void refreshPending(), 120_000)
+    return () => window.clearInterval(timer)
+  }, [refreshPending])
+
+  // 等待时长每分钟重算（只影响文案，不重查）
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 60_000)
+    return () => window.clearInterval(timer)
+  }, [])
+
   // 订阅微信库变化：会话库变化时刷新列表（T5 监控桥）
   useEffect(() => {
     const unsubscribe = window.api?.cs?.wx?.onDbChanged?.((payload) => {
-      if (payload.info.sessionChanged) void refreshSessions()
+      if (payload.info.sessionChanged) {
+        void refreshSessions()
+        refreshPendingThrottled()
+      }
     })
     return unsubscribe
-  }, [refreshSessions])
+  }, [refreshSessions, refreshPendingThrottled])
 
   const filtered = useMemo(() => {
     const kw = keyword.trim().toLowerCase()
@@ -329,19 +409,31 @@ function SessionList(): React.JSX.Element {
     return items
   }
 
-  const renderSession = (s: SessionSummary): React.JSX.Element => (
+  const renderSession = (s: SessionSummary, waitMs?: number): React.JSX.Element => (
     <SessionItem
       key={s.username}
       session={s}
       active={s.username === activeSessionId}
+      waitMs={waitMs}
       onSelect={handleSelect}
     />
   )
 
+  // 待回复视图：索引里的会话按等待时长排序；索引里没有的会话（例如超过 30 天）不参与
+  const pendingSessions = useMemo(() => {
+    if (!pendingMode) return [] as Array<{ p: PendingReplyView; s: SessionSummary }>
+    const byId = new Map(sessions.map((s) => [s.username, s]))
+    return pending
+      .map((p) => ({ p, s: byId.get(p.sessionId) }))
+      .filter((x): x is { p: PendingReplyView; s: SessionSummary } => !!x.s)
+  }, [pendingMode, pending, sessions])
+
   let rows: React.JSX.Element[]
   if (isSearching) {
     // 搜索时平铺所有匹配（含折叠子会话），不按组折叠
-    rows = filtered.map(renderSession)
+    rows = filtered.map((s) => renderSession(s))
+  } else if (pendingMode) {
+    rows = pendingSessions.map(({ p, s: session }) => renderSession(session, nowMs - p.lastTs))
   } else {
     rows = []
     for (const s of pinnedItems) rows.push(renderSession(s))
@@ -361,6 +453,18 @@ function SessionList(): React.JSX.Element {
       <div className="wb-session-header">
         会话
         <span className="wb-session-count">（{sessions.length}）</span>
+        <button
+          type="button"
+          className={`wb-pending-btn${pendingMode ? ' is-on' : ''}`}
+          onClick={() => {
+            setPendingMode((v) => !v)
+            void refreshPending()
+          }}
+          title={`${pendingReady ? '最后一条是客户发的会话（按等待时长排序）' : '索引建立中：按未读估算'}`}
+        >
+          待回复 {pending.length}
+          {!pendingReady && '*'}
+        </button>
       </div>
       <div className="wb-session-search">
         <input
@@ -412,10 +516,18 @@ function SessionList(): React.JSX.Element {
           })}
         </div>
       )}
+      {pendingMode && !pendingReady && (
+        <div className="wb-pending-note">索引建立中：待回复按「有未读且最后一条不是我」估算</div>
+      )}
       {rows}
-      {filtered.length === 0 && (
+      {!pendingMode && filtered.length === 0 && (
         <div className="wb-session-empty">
           {keyword ? '没有匹配的会话' : '暂无会话，请先在 设置 → 微信数据与密钥 连接'}
+        </div>
+      )}
+      {pendingMode && !isSearching && pendingSessions.length === 0 && (
+        <div className="wb-session-empty">
+          {pendingReady ? '最近 7 天没有等你回复的会话' : '暂无估算的待回复'}
         </div>
       )}
     </div>

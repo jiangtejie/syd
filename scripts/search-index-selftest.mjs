@@ -54,7 +54,8 @@ const {
   searchMessages,
   setCursor,
   toFtsPhrase,
-  digestSessions
+  digestSessions,
+  pendingReplies
 } = require(bundle)
 const { indexableText } = require(textBundle)
 const { resolveDigestWindow } = require(timeBundle)
@@ -278,6 +279,17 @@ try {
     digestSessions(db, wxid, { sinceMs: until + 1, untilMs: until + 1000 }).length === 0,
     '空窗口返回空数组'
   )
+  console.log('\n[11] 待回复队列（最后一条是客户）')
+  const pend = pendingReplies(db, wxid, { sinceMs: since, limit: 10 })
+  ok(pend.length === 2, '只保留最后一条是客户的会话', String(pend.length))
+  ok(
+    pend[0].sessionId === 'g2@chatroom' && pend[1].sessionId === 'u1',
+    '按等待时长升序（等最久的在前）'
+  )
+  ok(pend[0].senderName === '黄巧' && pend[0].text.includes('鸡爪'), '带出最后一条的发送人与正文')
+  ok(!pend.some((x) => x.sessionId === 'g1@chatroom'), '最后一条是我方 → 不在队列里')
+  ok(pendingReplies(db, wxid, { sinceMs: until + 1, limit: 10 }).length === 0, '空窗口无待回复')
+
 } finally {
   try {
     if (db) db.close()

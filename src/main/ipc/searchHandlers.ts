@@ -1,6 +1,6 @@
 import { ipcMain } from 'electron'
 import { getDb } from '../db/database'
-import { searchMessages } from '../db/searchStore'
+import { indexStats, pendingReplies, searchMessages } from '../db/searchStore'
 import { rebuildSearchIndex, searchStatus } from '../services/search/indexer'
 import { fail } from './_util'
 
@@ -32,6 +32,25 @@ export function registerSearchHandlers(): void {
         })
       } catch (err) {
         return fail(err, '检索失败')
+      }
+    }
+  )
+
+  ipcMain.handle(
+    'cs:search:pending',
+    (_e, wxid: string, opts?: { days?: number; limit?: number }) => {
+      try {
+        const id = String(wxid ?? '')
+        const days = Math.min(Math.max(Math.floor(Number(opts?.days) || 7), 1), 90)
+        const limit = Math.min(Math.max(Math.floor(Number(opts?.limit) || 50), 1), 100)
+        const pending = pendingReplies(getDb(), id, {
+          sinceMs: Date.now() - days * 86_400_000,
+          limit
+        })
+        // 索引为空时前端要能区分「真没人找我」与「索引还没建好」，回落成未读口径
+        return { ok: true as const, pending, indexReady: indexStats(getDb(), id).messages > 0 }
+      } catch (err) {
+        return fail(err, '读取待回复失败')
       }
     }
   )

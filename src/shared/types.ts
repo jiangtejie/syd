@@ -606,6 +606,16 @@ export interface SearchStatusView {
   pending: number
 }
 
+/** 待回复会话（cs:search:pending；由历史索引的「最后一条是否我方」推导） */
+export interface PendingReplyView {
+  sessionId: string
+  sessionName: string
+  /** 客户最后一条消息时间（等待起点） */
+  lastTs: number
+  senderName: string
+  text: string
+}
+
 /** 每日日报配置（设置页「飞书通知 → 每日日报」） */
 export interface LarkDigestConfig {
   enabled: boolean

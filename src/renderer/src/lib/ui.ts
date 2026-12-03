@@ -48,6 +48,21 @@ export function previewSummary(summary: string): string {
   return first.replace(/\s+/g, ' ').trim()
 }
 
+/** 等待时长（待回复队列用）：<1h「32分」，<1d「3小时05分」，否则「2天3小时」 */
+export function formatWait(ms: number): string {
+  const min = Math.max(0, Math.floor(ms / 60000))
+  if (min < 1) return '刚刚'
+  if (min < 60) return `${min}分`
+  const h = Math.floor(min / 60)
+  if (h < 24) {
+    const mm = min % 60
+    return mm > 0 ? `${h}小时${p2(mm)}分` : `${h}小时`
+  }
+  const d = Math.floor(h / 24)
+  const hh = h % 24
+  return hh > 0 ? `${d}天${hh}小时` : `${d}天`
+}
+
 /** 消息时间分隔条：>5 分钟间隔时插入。今天 HH:mm:ss，昨天 昨天 HH:mm:ss，更早 M/D HH:mm:ss，跨年 YYYY/M/D HH:mm:ss */
 export function formatTimeDivider(ts: number): string {
   if (!ts) return ''

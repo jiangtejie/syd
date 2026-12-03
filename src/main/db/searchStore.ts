@@ -391,6 +391,56 @@ export function digestSessions(
   return out
 }
 
+export interface PendingReply {
+  sessionId: string
+  sessionName: string
+  /** 客户最后一条消息的时间（等待从这个时刻算起） */
+  lastTs: number
+  senderName: string
+  text: string
+}
+
+/**
+ * 待回复会话：每个会话取**最后一条**消息，只保留「客户发的」，按等待时长倒序（等最久的在前）。
+ *
+ * 为什么不复用 sessions 里的 unread：微信未读数会被「点开看了一眼」清零，但业务上
+ * 「客户说了话、我们还没回」并不因此消失；索引里的 is_send 是更可靠的口径。
+ */
+export function pendingReplies(
+  db: Database.Database,
+  wxid: string,
+  opts: { sinceMs: number; limit?: number }
+): PendingReply[] {
+  const limit = Math.min(Math.max(Math.floor(opts.limit ?? 50), 1), 100)
+  const rows = db
+    .prepare(
+      `SELECT session_id, session_name, create_time, sender_name, text
+         FROM (
+           SELECT session_id, session_name, create_time, sender_name, text, is_send,
+                  ROW_NUMBER() OVER (PARTITION BY session_id ORDER BY create_time DESC, id DESC) AS rn
+             FROM msg_index
+            WHERE wxid = ? AND create_time >= ?
+         )
+        WHERE rn = 1 AND is_send = 0
+        ORDER BY create_time ASC
+        LIMIT ?`
+    )
+    .all(wxid, Math.floor(opts.sinceMs), limit) as Array<{
+    session_id: string
+    session_name: string
+    create_time: number
+    sender_name: string
+    text: string
+  }>
+  return rows.map((r) => ({
+    sessionId: r.session_id,
+    sessionName: r.session_name || r.session_id,
+    lastTs: r.create_time,
+    senderName: r.sender_name,
+    text: r.text
+  }))
+}
+
 /** 清掉某账号的索引（可重建：派生数据，不是用户资产） */
 export function clearIndex(db: Database.Database, wxid: string): number {
   let removed = 0
