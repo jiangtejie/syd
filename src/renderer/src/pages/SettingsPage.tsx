@@ -227,6 +227,7 @@ function SettingsPage(): React.JSX.Element {
     pending: number
   } | null>(null)
   const [searchAccount, setSearchAccount] = useState<string | null>(null)
+  const [searchIndexEnabled, setSearchIndexEnabled] = useState(true)
   const [searchRebuilding, setSearchRebuilding] = useState(false)
   // 智能体发送微信消息:总开关与逐次审批(默认均开)
   const [agentSendEnabled, setAgentSendEnabled] = useState(true)
@@ -324,6 +325,7 @@ function SettingsPage(): React.JSX.Element {
       setScopeAll(cfg['monitor.scope'] === 'all')
       setAgentSendEnabled(cfg['send.agentEnabled'] !== '0')
       setAgentSendApprove(cfg['send.approve'] !== '0')
+      setSearchIndexEnabled(cfg['search.enabled'] !== '0')
       setLoaded(true)
     })
     void replyApi
@@ -1194,6 +1196,17 @@ function SettingsPage(): React.JSX.Element {
               title="历史检索索引"
               desc="助手与对话页搜索依赖它：本地 FTS5 索引最近 N 天消息正文（文本与语音转写）。索引是派生数据，可随时重建。"
             >
+              <SwitchRow
+                label="建立历史消息索引"
+                desc="把最近 N 天消息正文写入本地 cs.db（明文，仅在本机），供历史检索与「待回复」使用；关闭后不再更新索引，已有索引仍可搜索，可在下方重建。"
+                checked={searchIndexEnabled}
+                onChange={(v) => {
+                  setSearchIndexEnabled(v)
+                  void configApi?.set('search.enabled', v ? '1' : '0')
+                  if (v && searchAccount) void window.api?.cs?.search?.ensure(searchAccount)
+                  toast.success(v ? '已开启历史消息索引' : '已关闭：不再更新索引')
+                }}
+              />
               <div className="st-kv">
                 <span>已索引</span>
                 <span>

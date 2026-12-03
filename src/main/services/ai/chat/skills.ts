@@ -470,6 +470,7 @@ export const BUILTIN_TOOLS: ToolDef[] = [
           `[${i + 1}] ${sg.sessionName}（${isGroup ? '群' : '单聊'}，${sg.count} 条，最后：${sg.lastIsSend ? '我方' : '客户'}）`
         )
         for (const m of sg.messages) {
+          if (!m.text) continue // 图片/视频等只用于判定最后发送方，不进摘要正文
           const d = new Date(m.ts)
           const hm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
           lines.push(`${hm} ${m.senderName}: ${clip(m.text, 120)}`)

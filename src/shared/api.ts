@@ -212,6 +212,7 @@ export interface CsApi {
       query: string,
       opts?: { sessionId?: string; days?: number; limit?: number }
     ) => Promise<Result<{ hits?: SearchHitView[] }>>
+    ensure: (wxid: string) => Promise<{ ok: boolean; error?: string }>
     status: (wxid: string) => Promise<Result<{ status?: SearchStatusView }>>
     rebuild: (wxid: string) => Promise<{ ok: boolean; removed?: number; error?: string }>
     pending: (
@@ -375,7 +376,10 @@ export interface CsApi {
     asrSaveSecret: (secretKey: string) => Promise<{ ok: boolean; error?: string }>
   }
   issue: {
-    list: (wxid: string) => Promise<Result<{ issues?: FeedbackIssue[] }>>
+    list: (
+      wxid: string,
+      opts?: { limit?: number }
+    ) => Promise<Result<{ issues?: FeedbackIssue[]; total?: number; truncated?: boolean }>>
     analyzeGroup: (
       wxid: string,
       groupUsername: string,

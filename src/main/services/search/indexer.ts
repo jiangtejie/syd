@@ -64,7 +64,7 @@ function toRows(session: SessionSummary, messages: ChatMessage[]): IndexRow[] {
   const rows: IndexRow[] = []
   for (const m of messages) {
     const text = indexableText(m)
-    if (!text) continue
+    if (text === null) continue
     rows.push({
       sessionId: session.username,
       sessionName: session.displayName || session.username,

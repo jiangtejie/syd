@@ -120,6 +120,7 @@ const api: PreloadApi = {
         query: string,
         opts?: { sessionId?: string; days?: number; limit?: number }
       ) => ipcRenderer.invoke('cs:search:messages', wxid, query, opts),
+      ensure: (wxid: string) => ipcRenderer.invoke('cs:search:ensure', wxid),
       status: (wxid: string) => ipcRenderer.invoke('cs:search:status', wxid),
       rebuild: (wxid: string) => ipcRenderer.invoke('cs:search:rebuild', wxid),
       pending: (wxid: string, opts?: { days?: number; limit?: number }) =>
@@ -295,8 +296,11 @@ const api: PreloadApi = {
         ipcRenderer.invoke('cs:media:asrSaveSecret', secretKey)
     },
     issue: {
-      list: (wxid: string): Promise<Result<{ issues?: FeedbackIssue[] }>> =>
-        ipcRenderer.invoke('cs:issue:list', wxid),
+      list: (
+        wxid: string,
+        opts?: { limit?: number }
+      ): Promise<Result<{ issues?: FeedbackIssue[]; total?: number; truncated?: boolean }>> =>
+        ipcRenderer.invoke('cs:issue:list', wxid, opts),
       analyzeGroup: (
         wxid: string,
         groupUsername: string,

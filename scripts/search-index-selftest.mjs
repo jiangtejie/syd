@@ -198,10 +198,10 @@ try {
     '语音取转写正文'
   )
   ok(
-    indexableText(m({ localType: 34, parsedContent: '[语音] 8″' })) === null,
-    '没转写的语音不入索引'
+    indexableText(m({ localType: 34, parsedContent: '[语音] 8″' })) === '',
+    '没转写的语音：空正文但保留行（待回复要看最后发送方）'
   )
-  ok(indexableText(m({ localType: 3, parsedContent: '[图片]' })) === null, '纯图片占位跳过')
+  ok(indexableText(m({ localType: 3, parsedContent: '[图片]' })) === '', '纯图片：空正文但保留行')
   ok(
     indexableText(m({ localType: 49, parsedContent: '[文件] 合同.pdf' })) === '合同.pdf',
     '文件保留文件名'
@@ -290,6 +290,37 @@ try {
   ok(!pend.some((x) => x.sessionId === 'g1@chatroom'), '最后一条是我方 → 不在队列里')
   ok(pendingReplies(db, wxid, { sinceMs: until + 1, limit: 10 }).length === 0, '空窗口无待回复')
 
+  // 媒体回复边界：客户发文字、我方只回图 → 索引里有「我方图片」空正文行，队列不应再把该会话算作待回复
+  insertMessageRows(db, wxid, [
+    {
+      sessionId: 'g3@chatroom',
+      sessionName: '媒体群',
+      sortSeq: 401,
+      createTime: 1_700_000_500_000,
+      senderUsername: 'wxid_c',
+      senderName: '客户C',
+      isSend: false,
+      localType: 1,
+      text: '在吗'
+    },
+    {
+      sessionId: 'g3@chatroom',
+      sessionName: '媒体群',
+      sortSeq: 402,
+      createTime: 1_700_000_510_000,
+      senderUsername: null,
+      senderName: '我',
+      isSend: true,
+      localType: 3,
+      text: ''
+    }
+  ])
+  const pend2 = pendingReplies(db, wxid, { sinceMs: since, limit: 10 })
+  ok(
+    !pend2.some((x) => x.sessionId === 'g3@chatroom'),
+    '我方只回图（空正文）也算已回，不误报待回复'
+  )
+  ok(searchMessages(db, wxid, { query: '在吗' }).hits.length >= 1, '空正文行不影响文本检索')
 } finally {
   try {
     if (db) db.close()

@@ -1,7 +1,7 @@
 import { ipcMain } from 'electron'
 import { getDb } from '../db/database'
 import { indexStats, pendingReplies, searchMessages } from '../db/searchStore'
-import { rebuildSearchIndex, searchStatus } from '../services/search/indexer'
+import { ensureSearchIndex, rebuildSearchIndex, searchStatus } from '../services/search/indexer'
 import { fail } from './_util'
 
 /**
@@ -54,6 +54,15 @@ export function registerSearchHandlers(): void {
       }
     }
   )
+
+  ipcMain.handle('cs:search:ensure', (_e, wxid: string) => {
+    try {
+      ensureSearchIndex(String(wxid ?? ''))
+      return { ok: true as const }
+    } catch (err) {
+      return fail(err, '启动索引失败')
+    }
+  })
 
   ipcMain.handle('cs:search:status', (_e, wxid: string) => {
     try {
