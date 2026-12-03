@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useMemo, useState } from 'react'
 import { useWorkbenchStore } from '../../stores/workbench'
 import { avatarColor, formatSessionTime, previewSummary } from '../../lib/ui'
 import { useSessionAvatar } from '../../lib/sessionAvatar'
-import type { SessionSummary } from '../../../../shared/types'
+import type { SearchHitView, SessionSummary } from '../../../../shared/types'
 
 /** 线性置顶图标（替换 emoji 📌，跟随 currentColor） */
 function PinIcon(): React.JSX.Element {
@@ -190,10 +190,53 @@ function SessionList(): React.JSX.Element {
   const refreshSessions = useWorkbenchStore((s) => s.refreshSessions)
   const [keyword, setKeyword] = useState('')
   const [foldExpanded, setFoldExpanded] = useState(false)
+  const wxid = useWorkbenchStore((s) => s.wxid)
+  const locateIssueAt = useWorkbenchStore((s) => s.locateIssueAt)
+  /** 历史消息命中（本地 FTS 索引；≥2 字才查，1 个字噪音太大）。q 用于丢弃过期结果 */
+  const [hitState, setHitState] = useState<{
+    q: string
+    hits: SearchHitView[]
+    busy: boolean
+    err: string | null
+  }>({ q: '', hits: [], busy: false, err: null })
 
   // 稳定回调（配合行组件 memo：非目标行的 active/session 未变时不重渲染）
   const handleSelect = useCallback((id: string) => void selectSession(id), [selectSession])
   const handleFoldToggle = useCallback(() => setFoldExpanded((v) => !v), [])
+
+  // 关键词 ≥2 字时检索历史消息（300ms 防抖；命中行点击跳到该会话对应时间）。
+  // 注意：effect 体内不做同步 setState —— 只在定时器/回调里写，避免级联渲染。
+  useEffect(() => {
+    const q = keyword.trim()
+    if (q.length < 2 || !wxid) return
+    let alive = true
+    const timer = window.setTimeout(() => {
+      setHitState({ q, hits: [], busy: true, err: null })
+      void window.api?.cs?.search
+        ?.messages(wxid, q, { limit: 20 })
+        .then((r) => {
+          if (!alive) return
+          setHitState((prev) =>
+            prev.q !== q
+              ? prev
+              : {
+                  q,
+                  hits: r?.ok ? (r.hits ?? []) : [],
+                  busy: false,
+                  err: r?.ok ? null : '检索失败'
+                }
+          )
+        })
+        .catch(() => {
+          if (alive)
+            setHitState((prev) => (prev.q === q ? { ...prev, busy: false, err: '检索失败' } : prev))
+        })
+    }, 300)
+    return () => {
+      alive = false
+      window.clearTimeout(timer)
+    }
+  }, [keyword, wxid])
 
   // 订阅微信库变化：会话库变化时刷新列表（T5 监控桥）
   useEffect(() => {
@@ -322,11 +365,53 @@ function SessionList(): React.JSX.Element {
       <div className="wb-session-search">
         <input
           className="ui-input wb-session-search-input"
-          placeholder="搜索会话"
+          placeholder="搜索会话与聊天记录"
           value={keyword}
           onChange={(e) => setKeyword(e.target.value)}
         />
       </div>
+      {keyword.trim().length >= 2 && hitState.q === keyword.trim() && (
+        <div className="wb-hit-section">
+          <div className="wb-hit-head">
+            聊天记录
+            <span className="ui-num wb-hit-count">
+              {hitState.busy ? '检索中…' : hitState.hits.length}
+            </span>
+          </div>
+          {hitState.err && <div className="wb-hit-empty">{hitState.err}</div>}
+          {!hitState.err && !hitState.busy && hitState.hits.length === 0 && (
+            <div className="wb-hit-empty">最近 30 天没有匹配的消息</div>
+          )}
+          {hitState.hits.map((h) => {
+            const d = new Date(h.ts)
+            const stamp = `${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+            return (
+              <div
+                key={h.id}
+                className="wb-hit"
+                role="button"
+                tabIndex={0}
+                title={`${h.sessionName} · ${h.senderName} · 点击跳到这条消息`}
+                onClick={() => void locateIssueAt(h.sessionId, h.ts)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault()
+                    void locateIssueAt(h.sessionId, h.ts)
+                  }
+                }}
+              >
+                <div className="wb-hit-top">
+                  <span className="wb-hit-session">{h.sessionName}</span>
+                  <span className="ui-num wb-hit-time">{stamp}</span>
+                </div>
+                <div className="wb-hit-text">
+                  <span className="wb-hit-sender">{h.senderName}</span>：{h.snippet}
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      )}
       {rows}
       {filtered.length === 0 && (
         <div className="wb-session-empty">

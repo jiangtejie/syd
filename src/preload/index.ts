@@ -115,6 +115,15 @@ const api: PreloadApi = {
       ): Promise<{ ok: boolean; summary?: AiRunSummaryView; error?: string }> =>
         ipcRenderer.invoke('cs:ai:runSummary', days)
     },
+    search: {
+      messages: (
+        wxid: string,
+        query: string,
+        opts?: { sessionId?: string; days?: number; limit?: number }
+      ) => ipcRenderer.invoke('cs:search:messages', wxid, query, opts),
+      status: (wxid: string) => ipcRenderer.invoke('cs:search:status', wxid),
+      rebuild: (wxid: string) => ipcRenderer.invoke('cs:search:rebuild', wxid)
+    },
     reply: {
       sendText: (args: {
         wxid: string

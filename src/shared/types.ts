@@ -584,6 +584,27 @@ export function toolCnName(name: string): string {
   return TOOL_CN_NAMES[name] ?? name
 }
 
+/** 历史消息检索命中行（cs:search:messages；点击可跳到该会话的对应时间） */
+export interface SearchHitView {
+  id: number
+  sessionId: string
+  sessionName: string
+  ts: number
+  senderName: string
+  isSend: boolean
+  snippet: string
+}
+
+/** 历史消息索引状态（cs:search:status；设置页与助手工具共用） */
+export interface SearchStatusView {
+  enabled: boolean
+  messages: number
+  sessions: number
+  lastTs: number
+  /** 还没回填完的会话数 */
+  pending: number
+}
+
 /** 每日日报配置（设置页「飞书通知 → 每日日报」） */
 export interface LarkDigestConfig {
   enabled: boolean

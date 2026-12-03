@@ -225,9 +225,63 @@ function SettingsPage(): React.JSX.Element {
   const [scopeAll, setScopeAll] = useState(false)
   // 盯办提醒(未指派超时/跟进超时升级;默认开)
   const [escalateIssue, setEscalateIssue] = useState(true)
+  // 历史检索索引（设置页只读展示 + 重建；账号取密钥库里的当前有效账号）
+  const [searchIdx, setSearchIdx] = useState<{
+    enabled: boolean
+    messages: number
+    sessions: number
+    lastTs: number
+    pending: number
+  } | null>(null)
+  const [searchAccount, setSearchAccount] = useState<string | null>(null)
+  const [searchRebuilding, setSearchRebuilding] = useState(false)
   // 智能体发送微信消息:总开关与逐次审批(默认均开)
   const [agentSendEnabled, setAgentSendEnabled] = useState(true)
   const [agentSendApprove, setAgentSendApprove] = useState(true)
+
+  /** 历史检索索引：取当前账号并读一次状态（重建后也用它刷新） */
+  const refreshSearchStatus = async (wxid: string): Promise<void> => {
+    const r = await window.api?.cs?.search?.status?.(wxid).catch(() => null)
+    if (r?.ok && r.status) setSearchIdx(r.status)
+  }
+
+  useEffect(() => {
+    let alive = true
+    void (async () => {
+      const rows = await window.api?.cs?.keyStore?.list?.().catch(() => null)
+      const cur = rows?.find((r) => r.status === 'valid') ?? rows?.[0]
+      if (!alive || !cur?.wxid) return
+      setSearchAccount(cur.wxid)
+      await refreshSearchStatus(cur.wxid)
+    })()
+    return () => {
+      alive = false
+    }
+    // 仅首次挂载读一次；重建后由按钮自己刷新
+  }, [])
+
+  const rebuildSearch = async (): Promise<void> => {
+    if (!searchAccount) return
+    setSearchRebuilding(true)
+    try {
+      const r = await window.api?.cs?.search?.rebuild(searchAccount)
+      if (!r?.ok) {
+        toast.error(r?.error || '重建失败')
+        return
+      }
+      toast.success(`已清空 ${r.removed ?? 0} 条，正在后台重建`)
+      await refreshSearchStatus(searchAccount)
+    } finally {
+      setSearchRebuilding(false)
+    }
+  }
+
+  const fmtIndexTs = (ms: number): string => {
+    if (!ms) return '—'
+    const d = new Date(ms)
+    const pad = (n: number): string => String(n).padStart(2, '0')
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+  }
 
   /** 刷新缓存目录状态（生效目录/默认目录；effect 与路径变更共用） */
   const refreshCachePath = async (): Promise<void> => {
@@ -1217,6 +1271,37 @@ function SettingsPage(): React.JSX.Element {
               </div>
               <div className="st-version">
                 {APP_NAME} v{version || '—'}
+              </div>
+            </SettingsCard>
+
+            <SettingsCard
+              title="历史检索索引"
+              desc="助手与对话页搜索依赖它：本地 FTS5 索引最近 N 天消息正文（文本与语音转写）。索引是派生数据，可随时重建。"
+            >
+              <div className="st-kv">
+                <span>已索引</span>
+                <span>
+                  {searchIdx ? `${searchIdx.messages} 条 · ${searchIdx.sessions} 个会话` : '—'}
+                </span>
+              </div>
+              <div className="st-kv">
+                <span>待回填</span>
+                <span>{searchIdx ? `${searchIdx.pending} 个会话` : '—'}</span>
+              </div>
+              <div className="st-kv">
+                <span>最近一条</span>
+                <span>{searchIdx ? fmtIndexTs(searchIdx.lastTs) : '—'}</span>
+              </div>
+              <div className="st-actions">
+                <button
+                  type="button"
+                  className="ui-btn"
+                  disabled={!searchAccount || searchRebuilding}
+                  onClick={() => void rebuildSearch()}
+                >
+                  {searchRebuilding ? '重建中…' : '重建索引'}
+                </button>
+                <span className="st-hint">图片/视频没有 OCR，只索引占位后的文件名等补充文本</span>
               </div>
             </SettingsCard>
           </div>
