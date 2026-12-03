@@ -55,6 +55,7 @@ import { startMediaHousekeeping, stopMediaHousekeeping } from './services/media/
 
 const appLog = createLogger('app')
 import { stopAllWatches, setOnDbChangedNotify } from './services/wechat/watchService'
+import { installSearchHook, stopSearchIndexer } from './services/search/indexer'
 import { stopAll as stopIssueScheduler } from './services/feedback/scheduler'
 import { stopSending } from './services/send/sendService'
 
@@ -360,6 +361,8 @@ if (!app.requestSingleInstanceLock()) {
     const tables = listTables(getDb())
     appLog.info(`db ready, tables: ${tables.join(', ')}`)
     const mig = getLastMigrateResult()
+    if (mig && !mig.searchReady)
+      appLog.warn('历史消息索引不可用（当前 SQLite 未编译 FTS5）：search_messages 工具将返回空结果')
     if (mig) {
       if (mig.applied.length > 0) {
         appLog.info(`db 数据迁移 v${mig.from} → v${mig.to}: ${mig.applied.join(', ')}`)
@@ -426,6 +429,8 @@ if (!app.requestSingleInstanceLock()) {
 
     // 微信库变更 → 新消息提醒（节流 + 聚焦抑制）
     setOnDbChangedNotify(notifyNewMessage)
+    // 历史消息索引：库变更驱动（按账号 60s 节流），连接账号时另有一轮回填
+    installSearchHook()
 
     app.on('browser-window-created', (_, window) => {
       optimizer.watchWindowShortcuts(window)
@@ -455,6 +460,7 @@ app.on('before-quit', () => {
   isQuitting = true
   closeDb()
   stopAllWatches()
+  stopSearchIndexer()
   stopIssueScheduler()
   stopMediaHousekeeping()
   stopDbHousekeeping()

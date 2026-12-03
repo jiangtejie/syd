@@ -71,6 +71,7 @@ src/
 │     ├─ ai/                     provider（模型通道）、suggest（建议）、agentLoop/agentTools（迷你 Agent）、
 │     │                          workbench（引擎/工具/审批/工作区）、cap（能力注册表/软件包/工作区工具）
 │     ├─ send/                   发送执行与闸门（队列/频控/熔断/闭环校验/审计）
+│     ├─ search/                 历史消息索引器与可检索正文规则（见 §6.6）
 │     ├─ lark/                   飞书通知：client（凭证/调用）、im（发消息）、contact/personMap（跟进人 → open_id）
 │     ├─ media/                  图片 .dat 解密、表情、视频缓存、语音 SILK→WAV、密钥推导
 │     ├─ export/                 会话/业务导出
@@ -300,6 +301,13 @@ P1 删掉了第二套引擎（`ai/chat/service.ts`）与会话级能力挂载层
 `clearChatMessages` 必须把摘要与水位一起清（只删消息不清摘要，模型会「记得」已删掉的对话）—— `npm run test:chat-summary` 在临时库上跑真 SQL 钉住这条。
 
 ---
+
+### 6.6 历史消息检索（`services/search/*` + `db/searchStore.ts`）
+
+`msg_index`（元数据）+ `msg_fts`（FTS5，trigram）+ `msg_index_cursor`（增量水位与回填断点）。
+连账号即回填最近 30 天（每轮 6 会话 × 4 页，断点续扫），库变更 60s 节流增量；
+工具 `search_messages` / `search_status` 经能力注册表暴露。中文 ≥3 字走 FTS、2 字以内走 LIKE。
+详见 `docs/search-layer-design.md`。
 
 ## 7. 发送执行与闸门（`send/*`）
 
@@ -552,6 +560,7 @@ schema 分三层，改表前先判断属于哪一层（见 `db/schema/`）：
 | `feishu_send_log` | 在用 | 飞书通知审计（目标/内容/结果/幂等） |
 | `report_job` / `report_run` / `report_cursor` | **已下线（P1-C4）** | 定时上报任务、运行历史、增量游标；表与数据保留 |
 | `lark_sync_map` / `lark_media_map` / `lark_evidence_attach` | **已下线（P1-C1）** | 议题 ↔ 多维表格映射、证据附件映射 |
+| `msg_index` / `msg_fts` / `msg_index_cursor` | 在用 | 历史消息检索：元数据 / 正文 FTS5(trigram) / 会话游标（增量水位 + 回填断点） |
 | `customer_profile` / `customer_tag` | 在用 | 客户档案与标签（会话同步只写微信侧事实，绝不碰用户填的字段）。表名不叫 `customer`：`reserved.ts` 里有旧形状 DDL，同名会撞 `IF NOT EXISTS` |
 | `session` / `tier_rule` / `knowledge_item` / `reply_decision` | 预留（**不再建表**） | 门控/转人工、条件规则、知识库、决策状态机。DDL 留在 `schema/reserved.ts`，接入时再搬进 `base.ts` —— 此前每次新建库都建出这些空表，导致「库里有的表 ≠ 代码在用的表」 |
 | `phrase_book` / `skill_package` / `agent_memory` / `ai_custom_tool` / `ai_mcp_server` | 已下线 | 老库残留，由数据迁移一次性删除（`schema/reserved.ts` 的 `LEGACY_TABLES`） |
@@ -591,7 +600,8 @@ schema 分三层，改表前先判断属于哪一层（见 `db/schema/`）：
 | --- | --- |
 | AI | `ai.enabled/baseUrl/apiKey/model/temperature/agent/nativeTools`、`wb.allowReasoner`、`wb.skills.enabled/maxOn`、`cap.disable` |
 | 发送 | `send.agentEnabled`、`send.approve`、`send.dailyLimit`、`send.humanizeDelay`、`send.halted`、`inject.enabled` |
-| 群问题 | `issue.autoScan.enabled`、`issue.escalate.enabled`、`issue.escalateUrgentHours`、`issue.escalateUnassignedHours`、`issue.escalateAssignedHours`、`issue.autoMergeDuplicates`、`monitor.followUpHours`、`monitor.backlogHours`、`monitor.autoCloseHours`、`monitor.alertSound` |
+| 检索 | `search.enabled`、`search.indexDays`、`search.pending:<wxid>` |
+| 群问题 | `monitor.scope`、`issue.autoScan.enabled`、`issue.escalate.enabled`、`issue.escalateUrgentHours`、`issue.escalateUnassignedHours`、`issue.escalateAssignedHours`、`issue.autoMergeDuplicates`、`monitor.followUpHours`、`monitor.backlogHours`、`monitor.autoCloseHours`、`monitor.alertSound` |
 | 飞书 | `lark.appId`、`lark.appSecret`、`feishu.notify.enabled/targets/events/dailyLimit`、`lark.digest.*`、`lark.person.*` |
 | 通用 | `cache.path`、`logs.keepDays`、`logs.ringMax`、`notify.enabled`、`media.ffmpegPath`、`wb.defaultWorkspace` |
 | 密钥/媒体 | `img:{wxid}:xorKey`、`img:{wxid}:aesKey`、`key:{wxid}:error` |
@@ -656,7 +666,7 @@ npm run build         # typecheck + electron-vite 三端构建
 - **密钥存储已统一加封**：微信 DB 密钥走 `key_store` + safeStorage；图片解密密钥（`img:<wxid>:aesKey/xorKey`）读写两侧统一走 `secrets.ts` 的 `sealSecret/openSecret`，启动时按前缀迁移存量明文。
   > 原文写「图片密钥仍是 `app_config` 明文，敏感度不同但应统一」，**已失效**（见 `cryptoReadiness.ts` 写侧与 `mediaService.ts` 读侧）。
 - **单聊仍不在分析范围内**：群问题提取只处理群聊（`s.isGroup`），单聊只有回复建议。这是「聊天记录助理」下一步要补的。
-- **没有检索层**：模型只能读某个会话最近 N 条消息，不能跨会话/按时间检索历史（无 FTS、无向量、无摘要库）。
+- **检索只有关键词**：`search_messages` 命中原文，没有语义/向量召回，同义改写会漏；图片没有 OCR。
 - **约束偏松**：核心表 `NOT NULL` 覆盖率低（靠代码纪律保证），布尔/枚举列无 `CHECK`；`AUTOINCREMENT` 用法不统一（审计表用，核心表不用）。
 - **密钥自动探测**：`registry` 来源尚未实现，目前靠手动导入（图片密钥可从本机模板推导，见 §4.2）。
 - **语音转写走云侧**：需要腾讯云凭据（`SecretId/SecretKey`）与开通「语音识别」服务；未配置时语音只播放不转写。

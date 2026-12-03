@@ -8,6 +8,9 @@ import {
 import { listTeamMembers } from '../../../db/repos/teamRepo'
 import { issueStatusLabel } from '../issueLabel'
 import { getSessions, getMessages } from '../../wechat/wxService'
+import { getDb } from '../../../db/database'
+import { searchMessages } from '../../../db/searchStore'
+import { searchStatus } from '../../search/indexer'
 import { enqueueSend } from '../../send/sendService'
 import { fmtStamp } from '../../../../shared/monitorMetrics'
 import { sendAgentEnabled } from '../sendGate'
@@ -339,6 +342,103 @@ export const BUILTIN_TOOLS: ToolDef[] = [
           return `${hm} ${who}: ${msgText(m)}`
         })
         .join('\n')
+    }
+  },
+  {
+    name: 'search_messages',
+    kind: 'builtin',
+    needsWx: true,
+    params: {
+      query: {
+        type: 'string',
+        required: true,
+        desc: '检索词（中文 ≥2 字；2 字走 LIKE，3 字以上走全文索引）'
+      },
+      session: { type: 'string', desc: '限定会话：显示名/备注/username（空=整个账号）' },
+      days: { type: 'number', desc: '只看最近 N 天（默认 30，最大 365）' },
+      sender: { type: 'string', desc: '限定发送人（显示名/username）' },
+      limit: { type: 'number', desc: '最多返回几条（1-30，默认 12）' }
+    },
+    description:
+      '检索历史聊天记录（跨会话，按时间倒序）。用于回答「之前谁说过…」「上周关于…的消息」' +
+      '「这个客户以前提过什么」这类需要翻历史的问题。返回行含时间/会话/发送人/命中摘要，可直接引用。' +
+      'args: {"query":"孜然粉","days":30,"limit":12}',
+    run: async (ctx, args) => {
+      const query = String(args.query ?? '').trim()
+      if (!query) return '缺少参数 query（要检索的关键词）。'
+      const days = Math.min(Math.max(Math.floor(Number(args.days) || 30), 1), 365)
+      const limit = Math.min(Math.max(Math.floor(Number(args.limit) || 12), 1), 30)
+      const sinceMs = Date.now() - days * 86_400_000
+
+      // session 允许传显示名/备注，转成 username 再进 SQL
+      let sessionId: string | undefined
+      const wanted = String(args.session ?? '').trim()
+      if (wanted) {
+        if (wanted.includes('@chatroom') || wanted.startsWith('wxid_')) sessionId = wanted
+        else {
+          const res = getSessions(ctx.wxid)
+          const hit = res.ok
+            ? res.sessions?.find(
+                (s) =>
+                  s.displayName === wanted ||
+                  s.nickname === wanted ||
+                  s.remark === wanted ||
+                  s.displayName?.includes(wanted) ||
+                  s.username === wanted
+              )
+            : undefined
+          if (!hit) return `未找到与「${wanted}」匹配的会话（可先用 search 不带 session 检索）。`
+          sessionId = hit.username
+        }
+      }
+
+      const r = searchMessages(getDb(), ctx.wxid, { query, sessionId, sinceMs, limit: limit * 3 })
+      if (!r.ok) return `检索失败：${r.error ?? '未知原因'}`
+      const sender = String(args.sender ?? '')
+        .trim()
+        .toLowerCase()
+      const hits = (
+        sender
+          ? r.hits.filter(
+              (h) =>
+                h.senderName.toLowerCase().includes(sender) || (h.isSend && 'my'.includes(sender))
+            )
+          : r.hits
+      ).slice(0, limit)
+
+      if (hits.length === 0) {
+        const st = searchStatus(ctx.wxid)
+        if (st.messages === 0) {
+          return '历史消息索引还没建立（刚连接账号时会后台回填最近 30 天）。请稍后再试，或告诉用户「索引正在建立」。'
+        }
+        return `最近 ${days} 天内没有匹配「${query}」的消息（索引现有 ${st.messages} 条，可放大 days 再试）。`
+      }
+      const pad = (n: number): string => String(n).padStart(2, '0')
+      return hits
+        .map((h) => {
+          const d = new Date(h.ts)
+          const stamp = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+          return `${stamp} [${h.sessionName}] ${h.senderName}: ${h.snippet}`
+        })
+        .join('\n')
+    }
+  },
+  {
+    name: 'search_status',
+    kind: 'builtin',
+    needsWx: true,
+    description:
+      '查看历史消息索引状态：已索引条数/会话数/还有多少会话在回填。用户问「历史能搜到吗/索引好了吗」时用。args: {}',
+    run: async (ctx) => {
+      const st = searchStatus(ctx.wxid)
+      if (!st.enabled)
+        return '历史消息索引已在设置里关闭（search.enabled=0），只能读每个会话最近的消息。'
+      if (st.messages === 0) {
+        return st.pending > 0
+          ? `索引正在建立：还有 ${st.pending} 个会话待回填，稍后再试。`
+          : '索引为空：请先在设置里连接微信账号（连接后会后台回填最近 30 天）。'
+      }
+      return `历史消息索引：${st.messages} 条 / ${st.sessions} 个会话；待回填 ${st.pending} 个；最近一条 ${fmtStamp(st.lastTs)}`
     }
   },
   {

@@ -36,7 +36,7 @@ import {
   type GroupStamp,
   type GroupWatermark
 } from '../../db/repos/issueStateRepo'
-import { listExcludedGroups } from './groupScope'
+import { inMonitorScope, listExcludedGroups } from './groupScope'
 import { getDb } from '../../db/database'
 import { topicSame, type TopicFacts } from './issueSimilarity'
 import { ruleExtract } from './ruleExtract'
@@ -626,8 +626,7 @@ export async function analyzeIssues(
     const candidates = sessionsRes.sessions
       .filter(
         (s) =>
-          s.isGroup &&
-          !s.isWeCom &&
+          inMonitorScope(s) &&
           !excluded.has(s.username) &&
           s.lastTimestamp >= windowStart &&
           s.displayName.trim() !== ''

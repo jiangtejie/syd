@@ -56,6 +56,14 @@ export const WHEN_HINT: Record<string, { oneLine: string; when: string }> = {
     oneLine: '读指定会话最近消息文本',
     when: '需要知道一个会话刚聊了什么时'
   },
+  search_messages: {
+    oneLine: '检索历史聊天记录（跨会话，按关键词/时间/发送人）',
+    when: '用户问“之前谁说过…/上周关于…的消息/这客户以前提过什么”时'
+  },
+  search_status: {
+    oneLine: '查看历史消息索引状态（条数/会话数/待回填）',
+    when: '用户问“历史能搜到吗/索引好了吗”时'
+  },
   send_message: {
     oneLine: '发送文本消息给指定客户/群(写操作,执行前需人工确认)',
     when: '用户明确要求给某个客户/群发送微信消息时'

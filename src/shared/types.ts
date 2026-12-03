@@ -560,6 +560,8 @@ export const TOOL_CN_NAMES: Record<string, string> = {
   monitor_summary: '监控概览',
   customer_lookup: '客户资料',
   recent_messages: '最近消息',
+  search_messages: '搜索聊天',
+  search_status: '索引状态',
   list_team_members: '团队名单',
   send_message: '发送消息',
   software_status: '软件状态',

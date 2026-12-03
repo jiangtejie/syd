@@ -2,6 +2,7 @@ import { ipcMain } from 'electron'
 import * as wxService from '../services/wechat/wxService'
 import { getKeyStatus } from '../services/keyStoreService'
 import { ensure as ensureIssueScheduler } from '../services/feedback/scheduler'
+import { ensureSearchIndex } from '../services/search/indexer'
 import {
   accountReadiness,
   discoverAccounts,
@@ -54,6 +55,7 @@ export function registerCryptoHandlers(): void {
           connected = { ok: r.ok, error: r.error }
           if (r.ok) {
             ensureIssueScheduler(report.wxid)
+            ensureSearchIndex(report.wxid)
           }
         }
         // 覆盖账号目录：首次接入后把目录写进密钥档案，后续各模块都靠它定位

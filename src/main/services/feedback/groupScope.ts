@@ -49,3 +49,20 @@ export function setGroupExcluded(
 export function skipAutoAnalysis(wxid: string, groupUsername: string): boolean {
   return isGroupExcluded(wxid, groupUsername)
 }
+
+/**
+ * 分析范围：默认只分析群聊；`monitor.scope=all` 时单聊也纳入。
+ *
+ * 为什么要有这个开关：私域里大量真实诉求发生在单聊（加了好友直接问价/售后），
+ * 而引擎此前硬编码 s.isGroup，单聊完全不可见。默认仍只开群——单聊的「待回复」
+ * 在很多场景里是私人对话，贸然纳入会让待办列表噪音变大；由用户显式选择。
+ * 排除名单（issue.groups.exclude）只作用于群：单聊没有「群级开关」。
+ */
+export function monitorScopeAll(): boolean {
+  return getConfig('monitor.scope') === 'all'
+}
+
+export function inMonitorScope(s: { isGroup?: boolean; isWeCom?: boolean }): boolean {
+  if (s.isWeCom) return false
+  return monitorScopeAll() ? true : s.isGroup === true
+}

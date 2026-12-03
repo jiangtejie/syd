@@ -221,6 +221,8 @@ function SettingsPage(): React.JSX.Element {
   const [autoMergeIssue, setAutoMergeIssue] = useState(true)
   // 后台自动增量分析(全部活跃群,不限于当前打开的群;默认开)
   const [autoScanIssue, setAutoScanIssue] = useState(true)
+  // 分析范围：仅群聊（默认）/ 群聊 + 单聊
+  const [scopeAll, setScopeAll] = useState(false)
   // 盯办提醒(未指派超时/跟进超时升级;默认开)
   const [escalateIssue, setEscalateIssue] = useState(true)
   // 智能体发送微信消息:总开关与逐次审批(默认均开)
@@ -276,6 +278,7 @@ function SettingsPage(): React.JSX.Element {
       setAutoScanIssue(cfg['issue.autoScan.enabled'] !== '0')
       setEscalateIssue(cfg['issue.escalate.enabled'] !== '0')
       setAutoMergeIssue(cfg['issue.autoMergeDuplicates'] !== '0')
+      setScopeAll(cfg['monitor.scope'] === 'all')
       setAgentSendEnabled(cfg['send.agentEnabled'] !== '0')
       setAgentSendApprove(cfg['send.approve'] !== '0')
       setLoaded(true)
@@ -1091,6 +1094,16 @@ function SettingsPage(): React.JSX.Element {
                   setAutoMergeIssue(v)
                   void configApi?.set('issue.autoMergeDuplicates', v ? '1' : '0')
                   toast.success(v ? '已开启自动合并重复议题' : '已关闭自动合并(仍可手动合并)')
+                }}
+              />
+              <SwitchRow
+                label="把单聊也纳入分析"
+                desc="默认只分析群聊。开启后单聊同样参与问题提取（每轮模型调用会变多，成本上升）；排除名单仍只作用于群。"
+                checked={scopeAll}
+                onChange={(v) => {
+                  setScopeAll(v)
+                  void configApi?.set('monitor.scope', v ? 'all' : 'groups')
+                  toast.success(v ? '已开启：单聊也会被分析' : '已恢复：仅分析群聊')
                 }}
               />
               <FieldRow label="积压超时阈值" hint="小时:问题首现超过该时长未闭环即标为「积压超时」">

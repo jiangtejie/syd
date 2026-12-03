@@ -2,6 +2,7 @@ import type Database from 'better-sqlite3-multiple-ciphers'
 import { CORE_INDEXES, CORE_TABLES } from './schema/base'
 import { AI_INDEXES, AI_TABLES } from './schema/ai'
 import { CUSTOMER_INDEXES, CUSTOMER_TABLES } from './schema/customer'
+import { SEARCH_TABLES } from './schema/search'
 import { COLUMN_MIGRATIONS } from './schema/columns'
 import { DATA_MIGRATIONS, SCHEMA_VERSION } from './schema/migrations'
 
@@ -26,6 +27,8 @@ export interface MigrateResult {
   applied: string[]
   /** 本次实际补的列（table.column） */
   columnsAdded: string[]
+  /** 检索索引是否可用（个别 SQLite 构建没编 FTS5 时为 false，检索工具降级） */
+  searchReady: boolean
   /** 迁移前的 user_version */
   from: number
   /** 对齐后的 user_version（= SCHEMA_VERSION） */
@@ -53,6 +56,17 @@ export function migrate(db: Database.Database): MigrateResult {
     }
   })()
 
+  // 1.5) 检索索引：FTS5 依赖编译选项，单独 try/catch —— 建不出来只降级，不拖垮启动
+  let searchReady = false
+  try {
+    db.transaction(() => {
+      for (const sql of SEARCH_TABLES) db.exec(sql)
+    })()
+    searchReady = true
+  } catch {
+    searchReady = false
+  }
+
   // 2) 数据迁移：只跑 user_version 之后的（每条独立事务，失败回滚并抛给启动流程）
   const applied: string[] = []
   for (const m of [...DATA_MIGRATIONS].sort((a, b) => a.id - b.id)) {
@@ -62,7 +76,7 @@ export function migrate(db: Database.Database): MigrateResult {
   }
   if (from !== SCHEMA_VERSION) db.pragma(`user_version = ${SCHEMA_VERSION}`)
 
-  return { applied, columnsAdded, from, to: SCHEMA_VERSION }
+  return { applied, columnsAdded, searchReady, from, to: SCHEMA_VERSION }
 }
 
 /** 旧库补列（CREATE TABLE IF NOT EXISTS 不会加列）：探测后 ALTER ，返回是否真的加了 */

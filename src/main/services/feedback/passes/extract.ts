@@ -1,7 +1,7 @@
 import { analyzeGroupIssues, hasGroupWatermark, listFeedbackIssues } from '../analyzer'
 import { notifyIssueAlert, type AlertIssue } from '../../lark/notify'
 import { getSessions } from '../../wechat/wxService'
-import { skipAutoAnalysis } from '../groupScope'
+import { inMonitorScope, skipAutoAnalysis } from '../groupScope'
 import { autoScanEnabled, issueLog, sendChanged, sleep } from './shared'
 
 /**
@@ -98,8 +98,7 @@ function listCandidates(wxid: string): Array<{ username: string; displayName: st
   const windowStart = today.getTime() - 6 * 24 * 3600_000
   const list = sessionsRes.sessions
     .filter(
-      (s) =>
-        s.isGroup && !s.isWeCom && s.lastTimestamp >= windowStart && s.displayName.trim() !== ''
+      (s) => inMonitorScope(s) && s.lastTimestamp >= windowStart && s.displayName.trim() !== ''
     )
     .sort((a, b) => b.lastTimestamp - a.lastTimestamp)
     .slice(0, 30)
