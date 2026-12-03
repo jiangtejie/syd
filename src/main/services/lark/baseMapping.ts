@@ -185,14 +185,6 @@ export function diffCollab(
   }
 }
 
-/** 意图来源 → Base 单选文案（与 services/agent/intent.ts 的枚举一一对应） */
-export const INTENT_SOURCE_TEXT: Record<'script' | 'rule' | 'llm' | 'none', string> = {
-  script: '话术',
-  rule: '规则',
-  llm: '模型',
-  none: '未归类'
-}
-
 // ── 人员列(飞书成员)──
 
 /** 人员字段的写入值:飞书要求 [{id: open_id}] */
@@ -284,66 +276,4 @@ export function evidenceToFields(
   }
   // 「议题证据」表由我们创建、列名固定:不使用议题表的列名映射
   return standard
-}
-
-// ── 数字员工回复（影子记录）→ Base ──
-
-/** 决策来源 → Base 单选文案 */
-export const DECISION_TEXT: Record<string, string> = {
-  script: '命中话术',
-  llm: 'LLM 兜底',
-  handoff: '转人工'
-}
-
-/** 人工反馈（本地）→ Base 单选文案 */
-export const FEEDBACK_TEXT: Record<string, string> = {
-  good: '答得对',
-  bad: '答错了',
-  'no-reply': '不该回'
-}
-
-/** 风险等级 → Base 单选文案 */
-export function riskText(level: string | undefined): string {
-  if (level === 'B') return 'B 需确认'
-  if (level === 'C') return 'C 禁自动'
-  return 'A 可自动'
-}
-
-export interface ReplyLike {
-  id: number
-  groupName: string
-  groupUsername: string
-  triggerText: string
-  decision: string
-  intent: string
-  /** 意图来源：script|rule|llm|none（界面与 Base 上用来区分「话术给的」还是「识别出来的」） */
-  intentSource?: string
-  replyText: string
-  riskLevel: string
-  status: string
-  feedback: string
-  triggerTime?: number
-  createdAt: number
-}
-
-/**
- * 影子/待审回复 → Base 字段。
- * 触发消息按 `triggerChars` 截断：审核「回得对不对」需要看到客户原话，但不必全量外发 ——
- * 默认 120 字；设置里打开「推送聊天原文」后放宽到 500。
- */
-export function replyToFields(r: ReplyLike, triggerChars = 120): Record<string, unknown> {
-  return {
-    回复ID: String(r.id),
-    客户群: r.groupName || r.groupUsername,
-    触发消息: (r.triggerText ?? '').slice(0, triggerChars),
-    判定: DECISION_TEXT[r.decision] ?? r.decision,
-    // 意图永不为空：识别不出来就给「其他」，同事一眼能看出哪类问题还没话术覆盖
-    意图: (r.intent ?? '').trim() || '其他',
-    意图来源: INTENT_SOURCE_TEXT[(r.intentSource || 'none') as keyof typeof INTENT_SOURCE_TEXT],
-    拟回复: (r.replyText ?? '').slice(0, 900),
-    风险: riskText(r.riskLevel),
-    状态: r.status === 'sent' ? '已发送' : r.status === 'rejected' ? '已驳回' : '影子（待看）',
-    人工反馈: FEEDBACK_TEXT[r.feedback] ?? '',
-    时间: r.triggerTime ?? r.createdAt
-  }
 }

@@ -40,8 +40,7 @@ const base = {
   topAssignees: [
     { name: '陈西西', open: 4 },
     { name: '黄巧', open: 2 }
-  ],
-  agent: { total: 20, script: 12, llm: 5, handoff: 3, coverage: 0.6 }
+  ]
 }
 
 console.log('\n[2] 完整日报')
@@ -55,7 +54,6 @@ log(text.includes('疑似 1'), '含疑似')
 log(text.includes('⏰ 积压最久') && text.includes('1. [保利星荟店对接群] 物流·孜然粉到货（等了 2天3小时） · 跟进:陈西西'), '积压条目格式与跟进人')
 log(text.includes('🙋 无人应（客户在等）'), '无人应小节')
 log(text.includes('👤 在手量：陈西西 4 · 黄巧 2'), '在手量一行')
-log(text.includes('🤖 数字员工（影子）') && text.includes('话术覆盖 60%'), '数字员工统计与覆盖率取整', '')
 log(lines.length <= 22, `整体不超过 22 行（手机可读）`, String(lines.length))
 log(!text.includes('undefined'), '不出现 undefined')
 
@@ -71,18 +69,14 @@ const quiet = renderDigest({
   doubt: 0,
   topBacklog: [],
   waiting: [],
-  topAssignees: [],
-  agent: null
+  topAssignees: []
 })
 log(!quiet.includes('其中无人应'), '无人应 0 → 不出现')
 log(!quiet.includes('跟进超时'), '超时 0 → 不出现')
 log(!quiet.includes('⏰'), '没有积压 → 不出小节')
-log(!quiet.includes('🤖'), '没有数字员工数据 → 不出小节')
 log(quiet.includes('今天没有待处理问题 ✓'), '全空时给一句「今天没问题」（证明任务还活着）')
 
 console.log('\n[4] 极端值')
-const one = renderDigest({ ...base, agent: { total: 3, script: 0, llm: 3, handoff: 0, coverage: 0 } })
-log(one.includes('话术覆盖 0%'), '覆盖率 0% 正常显示')
 const neg = renderDigest({ ...base, created: -1 })
 log(neg.includes('新增 -1'), '异常数字原样透出（便于发现统计 bug，不静默吞掉）')
 

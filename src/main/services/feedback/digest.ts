@@ -1,7 +1,6 @@
 import { getConfig, getConfigBoolean, setConfig } from '../../db/repos/config'
 import { listIssues } from '../../db/repos/issueRepo'
 import { listTeamMembers } from '../../db/repos/teamRepo'
-import { replyStats } from '../../db/repos/agentReplyRepo'
 import { getFeishuNotifyConfig, sendDigestText } from '../lark/notify'
 import { waitText, renderDigest, type DigestData, type DigestItem } from './digestText'
 import { startOfDay } from '../../../shared/monitorMetrics'
@@ -22,7 +21,6 @@ const digestLog = createLogger('issue')
 export const CFG_DIGEST_ENABLED = 'lark.digest.enabled'
 export const CFG_DIGEST_TIME = 'lark.digest.time'
 export const CFG_DIGEST_LAST_DATE = 'lark.digest.lastDate'
-export const CFG_DIGEST_AGENT = 'lark.digest.includeAgent'
 
 const DEFAULT_TIME = '09:00'
 /** 日报里最多列几条（手机上要一眼看完） */
@@ -32,7 +30,6 @@ export interface DigestConfig {
   enabled: boolean
   /** HH:mm */
   time: string
-  includeAgent: boolean
   /** 上次成功发送的日期（YYYY-MM-DD） */
   lastDate: string
   /** 接收目标数（复用飞书通知的目标；为 0 时发不出去） */
@@ -48,17 +45,16 @@ export function getDigestConfig(): DigestConfig {
   return {
     enabled: getConfigBoolean(CFG_DIGEST_ENABLED, false),
     time: digestTimeValid(time) ? time : DEFAULT_TIME,
-    includeAgent: getConfigBoolean(CFG_DIGEST_AGENT, true),
     lastDate: (getConfig(CFG_DIGEST_LAST_DATE) ?? '').trim(),
     targets: getFeishuNotifyConfig().targets.length
   }
 }
 
-export function setDigestConfig(patch: {
-  enabled?: boolean
-  time?: string
-  includeAgent?: boolean
-}): { ok: boolean; error?: string; config: DigestConfig } {
+export function setDigestConfig(patch: { enabled?: boolean; time?: string }): {
+  ok: boolean
+  error?: string
+  config: DigestConfig
+} {
   if (patch.time !== undefined) {
     const t = (patch.time || '').trim()
     if (!digestTimeValid(t))
@@ -66,7 +62,6 @@ export function setDigestConfig(patch: {
     setConfig(CFG_DIGEST_TIME, t)
   }
   if (patch.enabled !== undefined) setConfig(CFG_DIGEST_ENABLED, patch.enabled ? '1' : '0')
-  if (patch.includeAgent !== undefined) setConfig(CFG_DIGEST_AGENT, patch.includeAgent ? '1' : '0')
   return { ok: true, config: getDigestConfig() }
 }
 
@@ -124,21 +119,6 @@ export function collectDigestData(wxid: string, now = Date.now()): DigestData {
     .sort((a, b) => b.open - a.open)
     .slice(0, 4)
 
-  const cfg = getDigestConfig()
-  let agent: DigestData['agent'] = null
-  if (cfg.includeAgent) {
-    const s = replyStats(wxid, yStart)
-    if (s.total > 0) {
-      agent = {
-        total: s.total,
-        script: s.script,
-        llm: s.llm,
-        handoff: s.handoff,
-        coverage: 1 - s.noMatchRate
-      }
-    }
-  }
-
   return {
     dateLabel: label(now),
     created,
@@ -150,8 +130,7 @@ export function collectDigestData(wxid: string, now = Date.now()): DigestData {
     doubt,
     topBacklog: byOldest.map((i) => toItem(i, names, now)),
     waiting: waiting.map((i) => toItem(i, names, now)),
-    topAssignees,
-    agent
+    topAssignees
   }
 }
 

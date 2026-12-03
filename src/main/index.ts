@@ -48,7 +48,6 @@ import { registerMediaHandlers } from './ipc/mediaHandlers'
 import { registerCryptoHandlers } from './ipc/cryptoHandlers'
 import { registerIssueHandlers } from './ipc/issueHandlers'
 import { registerAgentHandlers } from './ipc/agentHandlers'
-import { registerDutyHandlers } from './ipc/dutyHandlers'
 import { registerTeamHandlers } from './ipc/teamHandlers'
 import { registerCustomerHandlers } from './ipc/customerHandlers'
 import { registerExportHandlers } from './ipc/exportHandlers'
@@ -425,7 +424,6 @@ if (!app.requestSingleInstanceLock()) {
     registerCryptoHandlers()
     registerIssueHandlers()
     registerAgentHandlers()
-    registerDutyHandlers()
     registerTeamHandlers()
     registerCustomerHandlers()
     registerExportHandlers()

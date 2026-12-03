@@ -617,7 +617,7 @@ function WechatKeySection(): React.JSX.Element {
               ? asrStage.available
                 ? '已就绪：语音气泡点「转写」即可（微信 SILK 直传，不走本地模型）'
                 : asrStage.reason || '不可用'
-              : '未配置也不影响语音播放；配置后转写文本会进入界面、议题分析与数字员工的判断依据'}
+              : '未配置也不影响语音播放；配置后转写文本会进入界面与议题分析'}
           </span>
         </div>
 

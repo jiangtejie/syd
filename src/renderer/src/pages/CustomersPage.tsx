@@ -5,7 +5,6 @@ import { useSessionAvatar } from '../lib/sessionAvatar'
 import { deriveCustomers, secondaryLabel, TAG_ORDER, type CustomerProfile } from '../lib/customers'
 import { toast } from '../stores/toast'
 import ConnectGuide from '../components/ConnectGuide'
-import type { DutyGroupSwitch } from '../../../shared/types'
 import type { CustomerStored } from '../../../shared/customerProfile'
 import './customers.css'
 import { useAsyncEffect } from '../lib/useAsyncEffect'
@@ -317,8 +316,6 @@ function CustomersPage(): React.JSX.Element {
   const sessions = useWorkbenchStore((s) => s.sessions)
   const source = useWorkbenchStore((s) => s.source)
   const refreshSessions = useWorkbenchStore((s) => s.refreshSessions)
-  /** 跳到「值班」页（那里是话术/决策记录，同一个数字员工状态） */
-  const gotoPage = useWorkbenchStore((s) => s.setPage)
   const [tagFilter, setTagFilter] = useState<string | null>(null)
   const [keyword, setKeyword] = useState('')
   const [page, setPage] = useState(1)
@@ -329,63 +326,7 @@ function CustomersPage(): React.JSX.Element {
   /** 当前时间（mount 后异步测量 + 每分钟校准，避免渲染期取 Date.now） */
   const [nowMs, setNowMs] = useState<number>(0)
 
-  // ── 数字员工：群级自动回复开关（客户页是批量管理的入口）──
   const wxid = useWorkbenchStore((s) => s.wxid)
-  /** 已单独设置过的群（未出现的群继承全局默认） */
-  const [switches, setSwitches] = useState<Record<string, DutyGroupSwitch>>({})
-  const [defaultOn, setDefaultOn] = useState(true)
-  const [defaultMode, setDefaultMode] = useState<'shadow' | 'live'>('shadow')
-  /** 多选：群 username */
-  const [pickedGroups, setPickedGroups] = useState<string[]>([])
-  /** 自动回复筛选：all=全部 / group=仅群聊 / on=已开 / off=已关 */
-  const [agentFilter, setAgentFilter] = useState<'all' | 'group' | 'on' | 'off'>('all')
-  const [savingScope, setSavingScope] = useState(false)
-
-  const loadSwitches = useCallback(async (): Promise<void> => {
-    if (!wxid) return
-    const [g, st] = await Promise.all([
-      window.api?.cs?.duty?.groups(wxid).catch(() => null),
-      window.api?.cs?.duty?.status(wxid).catch(() => null)
-    ])
-    if (g?.ok && g.switches) setSwitches(g.switches)
-    if (st?.ok && st.status) {
-      setDefaultOn(st.status.defaultEnabled)
-      setDefaultMode(st.status.defaultMode)
-    }
-  }, [wxid])
-
-  useAsyncEffect(loadSwitches, [loadSwitches])
-
-  /** 某群的生效开关（未配置 → 继承全局默认） */
-  const groupOn = useCallback(
-    (username: string): boolean => switches[username]?.enabled ?? defaultOn,
-    [switches, defaultOn]
-  )
-
-  /** 写开关：单个或批量（客户端乐观更新 + 失败回滚由重载兜底） */
-  const applyScope = useCallback(
-    async (
-      groups: string[],
-      patch: { enabled?: boolean; mode?: 'shadow' | 'live'; reset?: boolean }
-    ): Promise<void> => {
-      if (!wxid || groups.length === 0) return
-      setSavingScope(true)
-      const res = await window.api?.cs?.duty?.groupsSet(wxid, groups, patch).catch(() => null)
-      setSavingScope(false)
-      if (!res?.ok) {
-        toast.error(res?.error || '自动回复设置失败')
-        return
-      }
-      if (res.switches) setSwitches(res.switches)
-      setPickedGroups([])
-      toast.success(
-        patch.reset
-          ? `已让 ${groups.length} 个群跟随全局默认`
-          : `已${patch.enabled ? '开启' : '关闭'} ${groups.length} 个群的自动回复`
-      )
-    },
-    [wxid]
-  )
 
   useEffect(() => {
     const tick = window.setTimeout(() => setNowMs(Date.now()), 0)
@@ -452,10 +393,6 @@ function CustomersPage(): React.JSX.Element {
     const kw = keyword.trim().toLowerCase()
     return customers.filter((c) => {
       if (effectiveTag && !c.statusTags.includes(effectiveTag)) return false
-      // 自动回复维度只看群（单聊暂不管）；未配置的群按全局默认判定
-      if (agentFilter === 'group' && !c.isGroup) return false
-      if (agentFilter === 'on' && (!c.isGroup || !groupOn(c.wxid))) return false
-      if (agentFilter === 'off' && (!c.isGroup || groupOn(c.wxid))) return false
       if (!kw) return true
       return (
         c.name.toLowerCase().includes(kw) ||
@@ -465,7 +402,7 @@ function CustomersPage(): React.JSX.Element {
         c.statusTags.some((t) => t.includes(kw))
       )
     })
-  }, [customers, effectiveTag, keyword, agentFilter, groupOn])
+  }, [customers, effectiveTag, keyword])
 
   // 筛选/搜索/每页条数变化时回到第 1 页；数据增减导致当前页超界时自动收敛到最后一页
   useEffect(() => {
@@ -489,16 +426,7 @@ function CustomersPage(): React.JSX.Element {
 
   // 注: 原 replyCount（待回复人数）只被页头那行统计用过；统计已并进筛选胶囊，
   // 胶囊上的数字由 tagCounts 直接渲染，这里不再需要一份中间变量。
-  /** 当前页可选中的群（批量操作的候选） */
-  const groupItems = useMemo(() => pageItems.filter((c) => c.isGroup), [pageItems])
-  const pickedOnPage = groupItems.filter((c) => pickedGroups.includes(c.wxid)).length
   const groupCount = customers.filter((c) => c.isGroup).length
-  const agentOnCount = customers.filter((c) => c.isGroup && groupOn(c.wxid)).length
-  const overrideCount = Object.keys(switches).length
-  const togglePick = (username: string): void =>
-    setPickedGroups((p) =>
-      p.includes(username) ? p.filter((x) => x !== username) : [...p, username]
-    )
 
   return (
     <div className="page-scroll cu-page">
@@ -583,125 +511,14 @@ function CustomersPage(): React.JSX.Element {
         </div>
       </div>
 
-      {/* 数字员工：群级自动回复的「批量」管理入口（总开关/话术/决策记录在「值班」页，两处是同一份状态） */}
-      <div className="cu-agentbar">
-        <div className="cu-agent-head">
-          <span className="ui-label">数字员工</span>
-          {/* 状态压成一行：完整口径放 title */}
-          <span
-            className="cu-agent-meta"
-            title={
-              '全局默认 ' +
-              (defaultOn ? '开' : '关') +
-              ' · ' +
-              (defaultMode === 'shadow' ? '影子模式（只记录不发送）' : '正式模式') +
-              ' · 群 ' +
-              String(groupCount) +
-              ' 个（已开 ' +
-              String(agentOnCount) +
-              '）· 单独设置 ' +
-              String(overrideCount) +
-              ' 个'
-            }
-          >
-            全局默认 {defaultOn ? '开' : '关'} ·{' '}
-            {defaultMode === 'shadow' ? '影子模式' : '正式模式'} · 已开{' '}
-            <b className="ui-num">{agentOnCount}</b>/<b className="ui-num">{groupCount}</b> 个群 ·
-            单独设置 <b className="ui-num">{overrideCount}</b> 个
-          </span>
-          <button
-            type="button"
-            className="ui-link cu-agent-goto"
-            onClick={() => gotoPage('duty')}
-            title="这里管的是「按群批量开关」；总开关、话术库与决策记录在「值班」页（同一份状态）"
-          >
-            话术与决策记录 →
-          </button>
-        </div>
-        <div className="cu-agent-actions">
-          <div className="ui-seg cu-agent-seg" role="group" aria-label="按自动回复筛选客户">
-            {(
-              [
-                ['all', '全部'],
-                ['group', '仅群聊'],
-                ['on', '自动回复开'],
-                ['off', '自动回复关']
-              ] as const
-            ).map(([k, label]) => (
-              <button
-                key={k}
-                type="button"
-                className={`ui-seg-btn${agentFilter === k ? ' is-on' : ''}`}
-                onClick={() => setAgentFilter(k)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          <span className="cu-agent-gap" />
-          <label className="cu-agent-pick">
-            <input
-              type="checkbox"
-              checked={groupItems.length > 0 && pickedOnPage === groupItems.length}
-              onChange={(e) => {
-                const on = e.target.checked
-                const names = groupItems.map((c) => c.wxid)
-                setPickedGroups((p) =>
-                  on ? [...new Set([...p, ...names])] : p.filter((x) => !names.includes(x))
-                )
-              }}
-            />
-            选中本页群
-          </label>
-          <span className="cu-agent-picked">
-            已选 <b className="ui-num">{pickedGroups.length}</b>
-          </span>
-          <button
-            type="button"
-            className="ui-btn is-sm cu-agent-batch"
-            disabled={savingScope || pickedGroups.length === 0}
-            onClick={() => void applyScope(pickedGroups, { enabled: true })}
-          >
-            批量开启
-          </button>
-          <button
-            type="button"
-            className="ui-btn is-sm cu-agent-batch"
-            disabled={savingScope || pickedGroups.length === 0}
-            onClick={() => void applyScope(pickedGroups, { enabled: false })}
-          >
-            批量关闭
-          </button>
-          <button
-            type="button"
-            className="ui-btn is-sm is-ghost cu-agent-batch"
-            disabled={savingScope || pickedGroups.length === 0}
-            onClick={() => void applyScope(pickedGroups, { reset: true })}
-            title="删掉这些群的单独设置，跟随全局默认"
-          >
-            跟随默认
-          </button>
-          {pickedGroups.length > 0 && (
-            <button
-              type="button"
-              className="ui-btn is-sm is-ghost cu-agent-batch"
-              onClick={() => setPickedGroups([])}
-            >
-              清空选择
-            </button>
-          )}
-        </div>
-      </div>
       <div className="cu-list page-card">
         <div className="cu-row cu-row-head">
-          <span className="cu-cell-pick" />
           <span>客户</span>
           <span>类型</span>
           <span>状态标签</span>
           <span>最近消息</span>
           <span className="cu-th-num">最近活跃</span>
           <span className="cu-th-num">未读</span>
-          <span>数字员工</span>
         </div>
         {pageItems.map((c) => {
           // 类型标签（群聊/个人）已经在「类型」列里，状态列只展示真正的状态，避免同一行说两遍
@@ -709,7 +526,7 @@ function CustomersPage(): React.JSX.Element {
           return (
             <div
               key={c.wxid}
-              className={`cu-row${pickedGroups.includes(c.wxid) ? ' is-picked' : ''}`}
+              className="cu-row"
               role="button"
               tabIndex={0}
               onClick={() => setSelectedId(c.wxid)}
@@ -720,18 +537,6 @@ function CustomersPage(): React.JSX.Element {
                 }
               }}
             >
-              <span className="cu-cell-pick" onClick={(e) => e.stopPropagation()}>
-                {c.isGroup ? (
-                  <input
-                    type="checkbox"
-                    checked={pickedGroups.includes(c.wxid)}
-                    onChange={() => togglePick(c.wxid)}
-                    aria-label={`选择 ${c.name}`}
-                  />
-                ) : (
-                  <span className="cu-muted">—</span>
-                )}
-              </span>
               <span className="cu-cell-name">
                 <CustomerAvatar profile={c} />
                 <span className="cu-name-stack">
@@ -764,26 +569,6 @@ function CustomersPage(): React.JSX.Element {
               <span className="cu-cell-unread">
                 {c.unreadCount > 0 ? (
                   <span className="cu-unread ui-num">{c.unreadCount}</span>
-                ) : (
-                  <span className="cu-muted">—</span>
-                )}
-              </span>
-              <span className="cu-cell-agent" onClick={(e) => e.stopPropagation()}>
-                {c.isGroup ? (
-                  <button
-                    type="button"
-                    className={`ui-pill cu-agent-toggle${groupOn(c.wxid) ? ' is-on' : ''}`}
-                    title={
-                      groupOn(c.wxid)
-                        ? `自动回复已开启（${(switches[c.wxid]?.mode ?? defaultMode) === 'shadow' ? '影子模式：只记录不发送' : '正式模式'}）—— 点击关闭`
-                        : '自动回复已关闭 —— 点击开启（未单独设置的群跟随全局默认）'
-                    }
-                    onClick={() => void applyScope([c.wxid], { enabled: !groupOn(c.wxid) })}
-                    disabled={savingScope}
-                  >
-                    {groupOn(c.wxid) ? '开' : '关'}
-                    {switches[c.wxid] ? '' : '*'}
-                  </button>
                 ) : (
                   <span className="cu-muted">—</span>
                 )}

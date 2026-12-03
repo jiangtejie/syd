@@ -50,7 +50,8 @@ try {
   ok(resolveInitialPage('growth') === 'chat', '★ 老用户记住的 growth 回落「对话」（不白屏）')
   ok(isValidPage('dashboard') === false, 'dashboard 是别名不是页面键')
   ok(isValidPage('') === false && isValidPage(null) === false && isValidPage(123) === false, '空值/非字符串安全')
-  ok(Array.isArray(PAGE_IDS) && PAGE_IDS.length >= 7, '页面键清单非空', String(PAGE_IDS.length))
+  // 6 = 工作台/监控/对话/客户/设置/数据（值班页 P1-C3 下线后从 7 降到 6）
+  ok(Array.isArray(PAGE_IDS) && PAGE_IDS.length >= 6, '页面键清单非空', String(PAGE_IDS.length))
 
   console.log('首启向导该不该弹：')
   const done = firstRunState({ done: true, accountCount: 0, keyCount: 0 })

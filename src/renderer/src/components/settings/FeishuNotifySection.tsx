@@ -25,7 +25,6 @@ interface NotifyConfig {
 interface DigestConfig {
   enabled: boolean
   time: string
-  includeAgent: boolean
   lastDate: string
   targets: number
 }
@@ -108,11 +107,7 @@ export function FeishuNotifySection(): React.JSX.Element {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 仅首次挂载读取一次
   }, [])
 
-  const patchDigest = async (patch: {
-    enabled?: boolean
-    time?: string
-    includeAgent?: boolean
-  }): Promise<void> => {
+  const patchDigest = async (patch: { enabled?: boolean; time?: string }): Promise<void> => {
     const r = await api?.digestSet(patch).catch(() => null)
     if (!r?.ok) {
       toast.error(r?.error || '保存失败')
@@ -327,12 +322,6 @@ export function FeishuNotifySection(): React.JSX.Element {
           {digestBusy === 'send' ? '发送中…' : '立即发一条看看'}
         </button>
       </div>
-      <SwitchRow
-        label="日报里附数字员工统计"
-        desc="附一行「影子模式：命中话术 / 转人工 / 未命中 / 话术覆盖率」，方便判断话术该补哪些。"
-        checked={digest?.includeAgent ?? true}
-        onChange={(v) => void patchDigest({ includeAgent: v })}
-      />
       {digest && digest.targets === 0 && (
         <div className="st-hint">
           ⚠ 还没有接收目标：日报发不出去，请先在上面「接收目标」里加一个群或同事。

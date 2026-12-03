@@ -9,15 +9,7 @@
  */
 
 /** 应用外壳的页面键（与 stores/workbench.ts 的 WorkbenchPage 保持一致） */
-export const PAGE_IDS = [
-  'workbench',
-  'monitor',
-  'chat',
-  'customers',
-  'duty',
-  'settings',
-  'export'
-] as const
+export const PAGE_IDS = ['workbench', 'monitor', 'chat', 'customers', 'settings', 'export'] as const
 
 export type PageId = (typeof PAGE_IDS)[number]
 

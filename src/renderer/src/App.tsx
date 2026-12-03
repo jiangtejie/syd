@@ -9,7 +9,6 @@ import WorkbenchChatPage from './pages/WorkbenchChatPage'
  */
 const MonitorShell = lazy(() => import('./pages/MonitorShell'))
 const CustomersPage = lazy(() => import('./pages/CustomersPage'))
-const DutyPage = lazy(() => import('./pages/DutyPage'))
 const ExportPage = lazy(() => import('./pages/ExportPage'))
 const SettingsPage = lazy(() => import('./pages/SettingsPage'))
 
@@ -37,7 +36,7 @@ import './pages/shell.css'
  * 对话页（Workbench）始终保持挂载（隐藏不卸载），切页不丢滚动位置与输入状态。
  */
 
-type NavIconName = 'workbench' | 'monitor' | 'chat' | 'customers' | 'duty' | 'export' | 'settings'
+type NavIconName = 'workbench' | 'monitor' | 'chat' | 'customers' | 'export' | 'settings'
 
 /** 线性描边图标（feather/lucide 风格，跟随 currentColor），替代 Emoji 更贴近桌面工具质感 */
 function NavIcon({ name }: { name: NavIconName }): React.JSX.Element {
@@ -80,19 +79,6 @@ function NavIcon({ name }: { name: NavIconName }): React.JSX.Element {
           <path d="M16 3.13a4 4 0 0 1 0 7.75" />
         </svg>
       )
-    case 'duty':
-      // 数字员工：戴耳机的机器人头（值班在线）
-      return (
-        <svg {...attrs}>
-          <rect x="4" y="8" width="16" height="11" rx="3" />
-          <path d="M12 4.5V8" />
-          <circle cx="12" cy="3.4" r="1.1" />
-          <path d="M2.5 12v3" />
-          <path d="M21.5 12v3" />
-          <circle cx="9" cy="13" r="1" />
-          <circle cx="15" cy="13" r="1" />
-        </svg>
-      )
     case 'settings':
       return (
         <svg {...attrs}>
@@ -117,7 +103,6 @@ const NAV_ITEMS: Array<{ key: WorkbenchPage; icon: NavIconName; label: string }>
   { key: 'monitor', icon: 'monitor', label: '监控' },
   { key: 'chat', icon: 'chat', label: '对话' },
   { key: 'customers', icon: 'customers', label: '客户' },
-  { key: 'duty', icon: 'duty', label: '值班' },
   { key: 'export', icon: 'export', label: '数据' }
 ]
 
@@ -285,13 +270,6 @@ function App(): React.JSX.Element {
               <div className="app-page">
                 <Suspense fallback={<PageLoading />}>
                   <CustomersPage />
-                </Suspense>
-              </div>
-            )}
-            {page === 'duty' && (
-              <div className="app-page">
-                <Suspense fallback={<PageLoading />}>
-                  <DutyPage />
                 </Suspense>
               </div>
             )}

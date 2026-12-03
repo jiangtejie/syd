@@ -206,7 +206,12 @@ renderer/src/pages/duty.css               518
 | `main/services/feedback/scheduler.ts` | :10、:19、:56、:69、:80 | 删 `runReplyPass / resetReplyState`——**值班是挂在议题调度器上的第四条通道**，漏了会留下幽灵定时器 |
 | `main/services/feedback/digest.ts` | :4、:128–155 | 删「数字员工」统计段与 `replyStats` |
 | `main/services/feedback/digestText.ts` | `DigestData.agent` 与其渲染行 | 删字段与文案（日报变短，测试夹具同步改） |
-| `renderer/src/pages/CustomersPage.tsx` | :337–373、:597–608、:770–780 | 删顶部「数字员工」条与每行开关（**这是错位设计**：值班的开关不该在客户页） |
+| `renderer/src/pages/CustomersPage.tsx` | :320–388、:451–468、:492–501、:586–694、:697/704、:712、:723–734、:771–790 | 删顶部「数字员工」条、批量勾选、每行开关与「自动回复」筛选（**错位设计**：值班的开关不该在客户页）；`groupCount` 保留给 HUD |
+| `renderer/src/pages/customers.css` | 数字员工条 150–233、`.cu-row` 网格、`.cu-row.is-picked`、`.cu-cell-pick`、`.cu-cell-agent/.cu-agent-toggle` | 表格从 8 列降到 6 列（去掉勾选列与数字员工列） |
+| `renderer/src/components/TitleBar.tsx` | :15 | 页面标题映射去 `duty` |
+| `renderer/src/components/settings/AiRunPanel.tsx` | :32–33 | 模块标签去 `duty` / `intent` |
+| `main/services/lark/baseMapping.ts` | :188–194、:289–350 | 删「数字员工回复 → Base」整段 + `INTENT_SOURCE_TEXT`（C1 后已是死代码） |
+| 日报配置 `includeAgent` | `digest.ts`、`digestText.ts`、`shared/types.ts`、`shared/api.ts`、`preload`、`feishuNotifyHandlers`、`FeishuNotifySection` | 「日报附数字员工统计」开关与类型一并删（否则留一个永远无效的复选框） |
 | `renderer/src/App.tsx` | :40、:83–95、:114–122 | 删 `duty` 导航项与图标 |
 | `renderer/src/stores/workbench.ts` | :26 | `WorkbenchPage` 去 `'duty'` |
 | `shared/onboarding.ts` | :17 | 页面键列表去 `'duty'` |
@@ -218,12 +223,17 @@ renderer/src/pages/duty.css               518
 - `shared/types.ts`：`DutyScript / DutyScriptInput / DutyRiskLevel / DutyGroupSwitch / DutyReply / DutyStatus / DutyStats / DutyPreview* / DutyScriptPattern`。
 - 表：`reply_script`、`agent_reply`、`group_autoreply`、`agent_duty_state` —— 停写不 DROP。
 - 配置键：`agent.reply.defaultEnabled`、`agent.reply.defaultMode`、`agent.shadowLlm`（`duty.ts` 里的 `CFG_SHADOW_LLM` 字符串不在上面的统计里，删文件即消失）。
-- 脚本：删 `scripts/reply-matcher-selftest.mjs`、`scripts/intent-selftest.mjs`；`package.json` 删 `test:matcher`，**改 `test:monitor` 为只跑 `monitor-selection-selftest`**；`scripts/digest-selftest.mjs` 的 `agent:` 夹具删掉（3 处）。
+- 脚本：删 `scripts/reply-matcher-selftest.mjs`、`scripts/intent-selftest.mjs`；`package.json` 删 `test:matcher` 与 `test:all` 里的对应项，**`test:monitor` 改为只跑 `monitor-selection-selftest`**；`scripts/digest-selftest.mjs` 的 `agent:` 夹具与两条断言删掉（4 处）。
 - 文档：`docs/agent-intent-design.md`、`docs/agent-design-assessment.md` 的对应章节标注失效。
 
 ### D. 验收
-`npm run typecheck && npm run lint && npm run test:digest && npm run test:monitor`
+`npm run typecheck && npm run lint && npm run test:digest && npm run test:monitor && npm run test:onboarding`
 手测：客户页不再有「数字员工」条；日报里不再出现 🤖 行；监控页照常。
+
+### E. 执行记录（2026-12）
+- 实际：**34 个文件变更 / +31 / -4,785 行**（13 删除 + 1 文档删除）；`test:all` 全绿。
+- 偏差：① `CustomersPage` 的批量勾选、筛选胶囊、表格两列都与值班绑定，删的是**整块 UI**（表格 8 列→6 列，`customers.css` 同步改）；② 日报的「附数字员工统计」开关必须端到端删（含 `shared/types` / `api` / `preload` / `feishuNotifyHandlers` / 设置 UI），否则留一个永远无效的复选框；③ `lark/baseMapping.ts` 里「数字员工回复 → Base」整段在 C1 后就已是死代码，本次一并清掉；④ `onboarding-selftest` 的页面数断言 7→6。
+- 保留：4 张表（`reply_script` / `agent_reply` / `group_autoreply` / `agent_duty_state`）停写不 DROP。
 
 ---
 

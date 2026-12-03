@@ -39,8 +39,6 @@ export interface DigestData {
   waiting: DigestItem[]
   /** 按跟进人的在手量 */
   topAssignees: Array<{ name: string; open: number }>
-  /** 数字员工昨日表现（影子模式） */
-  agent: { total: number; script: number; llm: number; handoff: number; coverage: number } | null
 }
 
 /** 等待时长文案：2天3小时 / 5小时20分 / 18分钟 */
@@ -84,19 +82,10 @@ export function renderDigest(d: DigestData): string {
     out.push('', '👤 在手量：' + d.topAssignees.map((a) => `${a.name} ${a.open}`).join(' · '))
   }
 
-  if (d.agent && d.agent.total > 0) {
-    const a = d.agent
-    out.push(
-      '',
-      `🤖 数字员工（影子）：命中话术 ${a.script} · 转人工 ${a.handoff} · 未命中 ${a.llm} · 话术覆盖 ${Math.round(a.coverage * 100)}%`
-    )
-  }
-
   if (
     d.created + d.resolved + d.open + d.overdue === 0 &&
     d.topBacklog.length === 0 &&
-    d.waiting.length === 0 &&
-    !d.agent
+    d.waiting.length === 0
   ) {
     out.push('', '今天没有待处理问题 ✓')
   }

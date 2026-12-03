@@ -42,19 +42,16 @@ export function registerFeishuNotifyHandlers(): void {
     }
   })
 
-  ipcMain.handle(
-    'cs:feishu:digest:set',
-    (_e, patch: { enabled?: boolean; time?: string; includeAgent?: boolean } = {}) => {
-      try {
-        const r = setDigestConfig(patch)
-        return r.ok
-          ? { ok: true as const, config: r.config }
-          : { ok: false as const, error: r.error, config: r.config }
-      } catch (e) {
-        return { ok: false as const, error: e instanceof Error ? e.message : '保存失败' }
-      }
+  ipcMain.handle('cs:feishu:digest:set', (_e, patch: { enabled?: boolean; time?: string } = {}) => {
+    try {
+      const r = setDigestConfig(patch)
+      return r.ok
+        ? { ok: true as const, config: r.config }
+        : { ok: false as const, error: r.error, config: r.config }
+    } catch (e) {
+      return { ok: false as const, error: e instanceof Error ? e.message : '保存失败' }
     }
-  )
+  })
 
   /** 立即发一条（设置页预览）：markSent=false 不占用「今天已发」标记，到点仍会正常发 */
   ipcMain.handle('cs:feishu:digest:send', async (_e, wxid: string, markSent?: boolean) => {

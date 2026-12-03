@@ -147,90 +147,6 @@
   margin-left: var(--sp-1);
 }
 
-/* ── 数字员工批量管理条 ── */
-.cu-agentbar {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-  padding: var(--sp-2) var(--sp-3);
-  margin-bottom: var(--sp-3);
-  border: 1px solid var(--border-light);
-  border-radius: var(--r-lg);
-  background-color: var(--bg-panel);
-  background-image: var(--panel-gradient);
-  box-shadow: var(--shadow-card);
-}
-
-.cu-agent-head {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-3);
-  min-width: 0;
-}
-
-.cu-agent-meta {
-  flex: 1;
-  min-width: 0;
-  font-size: var(--fs-xs);
-  color: var(--text-3);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.cu-agent-meta b {
-  font-weight: 600;
-  color: var(--text-2);
-}
-
-.cu-agent-goto {
-  flex: none;
-}
-
-.cu-agent-actions {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  flex-wrap: wrap;
-}
-
-.cu-agent-seg {
-  flex: none;
-}
-
-/* 把批量操作推到右侧：左侧是筛选（看哪些），右侧是动作（对哪些做什么） */
-.cu-agent-gap {
-  flex: 1;
-  min-width: 0;
-}
-
-.cu-agent-pick {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: var(--fs-sm);
-  color: var(--text-2);
-  cursor: pointer;
-  flex: none;
-}
-
-.cu-agent-picked {
-  flex: none;
-  font-size: var(--fs-xs);
-  color: var(--text-3);
-}
-
-.cu-agent-picked b {
-  color: var(--brand);
-  font-weight: 600;
-}
-
-.cu-agentbar input[type='checkbox'],
-.cu-list input[type='checkbox'] {
-  accent-color: var(--brand);
-  cursor: pointer;
-  margin: 0;
-}
 
 /* ── 客户表：sticky 表头 + hairline 行分隔 ── */
 .cu-list {
@@ -243,7 +159,7 @@
   display: grid;
   /* 每一行都是独立 grid 容器：轨道只能用定宽/fr，列与列之间才对齐 */
   grid-template-columns:
-    26px minmax(0, 1.6fr) 62px minmax(0, 1.1fr) minmax(0, 1.4fr) 112px 52px 64px;
+    minmax(0, 1.6fr) 62px minmax(0, 1.1fr) minmax(0, 1.4fr) 112px 52px
   align-items: center;
   gap: 10px;
   padding: 7px 14px;
@@ -258,16 +174,6 @@
 
 .cu-row:not(.cu-row-head):hover {
   background: var(--bg-hover);
-}
-
-/* 选中（勾选待批量操作的群）：与页签/分段同一种「青描边 + 淡青底」 */
-.cu-row.is-picked {
-  background: color-mix(in srgb, var(--brand) 8%, transparent);
-  box-shadow: inset 2px 0 0 var(--brand);
-}
-
-.cu-row.is-picked:hover {
-  background: color-mix(in srgb, var(--brand) 12%, transparent);
 }
 
 .cu-row-head {
@@ -288,12 +194,6 @@
 
 .cu-th-num {
   text-align: right;
-}
-
-.cu-cell-pick {
-  display: flex;
-  align-items: center;
-  justify-content: center;
 }
 
 .cu-cell-name {
@@ -427,18 +327,6 @@
   font-weight: 600;
 }
 
-.cu-cell-agent {
-  display: flex;
-  justify-content: flex-start;
-}
-
-/* 外观走全局 ui-pill(true=is-on)；这里只留表格单元格里的小尺寸 */
-.cu-agent-toggle {
-  min-width: 34px;
-  padding: 2px 8px;
-  font-size: var(--fs-xs);
-  line-height: 1.5;
-}
 
 .cu-muted {
   color: var(--text-3);

@@ -767,7 +767,7 @@ function SettingsPage(): React.JSX.Element {
           {/* AI 运行与成本(一张卡两种范围,替代此前"可靠性"+"成本"两张语义重叠的卡) */}
           <SettingsCard
             title="AI 运行与成本"
-            desc="每次真实模型调用的成功率、失败原因与 token 用量。「本次运行」是内存态、重启清零、只覆盖工作台;按天数则是落库记录,覆盖所有模块(含后台群问题分析与数字员工值班)。"
+            desc="每次真实模型调用的成功率、失败原因与 token 用量。「本次运行」是内存态、重启清零、只覆盖工作台;按天数则是落库记录,覆盖所有模块(含后台群问题分析)。"
           >
             <div className="st-actions">
               <div className="ui-seg" role="group" aria-label="统计范围">
