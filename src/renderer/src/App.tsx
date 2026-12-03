@@ -106,8 +106,8 @@ const NAV_ITEMS: Array<{ key: WorkbenchPage; icon: NavIconName; label: string }>
   { key: 'export', icon: 'export', label: '数据' }
 ]
 
-/** 可跳转的页面键：导航项 + 历史别名（'dashboard' 现在会落到「监控 · 运营看板」页签） */
-const VALID_PAGES = new Set<string>([...NAV_ITEMS.map((i) => i.key), 'dashboard'])
+/** 可跳转的页面键 = 导航项（运营看板下线后不再有 'dashboard' 别名） */
+const VALID_PAGES = new Set<string>(NAV_ITEMS.map((i) => i.key))
 
 const wxApi = window.api?.cs?.wx
 
@@ -195,7 +195,6 @@ function NavAccountBadge(): React.JSX.Element {
 function App(): React.JSX.Element {
   const page = useWorkbenchStore((s) => s.page)
   const setPage = useWorkbenchStore((s) => s.setPage)
-  const setMonitorTab = useWorkbenchStore((s) => s.setMonitorTab)
   const sessions = useWorkbenchStore((s) => s.sessions)
   const unread = sessions.reduce((n, s) => n + s.unreadCount, 0)
 
@@ -208,17 +207,10 @@ function App(): React.JSX.Element {
   useEffect(() => {
     const unsubscribe = window.api?.cs?.app?.onNavigate?.((target) => {
       if (!VALID_PAGES.has(target)) return
-      // 历史页面键 'dashboard'（页面已并入「监控」）：唯一知道这个别名的地方就是这里，
-      // 类型层不再保留 'dashboard'，以后误用会被编译期拦住。
-      if (target === 'dashboard') {
-        setMonitorTab('ops')
-        setPage('monitor')
-        return
-      }
       setPage(target as WorkbenchPage)
     })
     return unsubscribe
-  }, [setPage, setMonitorTab])
+  }, [setPage])
 
   // 新问题提示音(全局监听 issue:changed,added>0 即响;开关在 设置→偏好与数据→通用)
   useEffect(() => installIssueAlertSound(), [])

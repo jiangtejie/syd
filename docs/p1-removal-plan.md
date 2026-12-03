@@ -290,9 +290,9 @@ renderer/src/pages/dashboard.css       471
 ### B. 修改
 | 文件 | 位置 | 动作 |
 | --- | --- | --- |
-| `renderer/src/pages/MonitorShell.tsx` | :21–38 | `TABS` 只留「问题监控」；删 lazy import 与页签 UI |
-| `renderer/src/stores/workbench.ts` | :29、:53 | `MonitorTab` 只留 `'issues'`（localStorage 旧值 `'ops'` 走 fallback） |
-| `renderer/src/App.tsx` | :124–125、:228–232 | 删 `'dashboard'` 历史别名分支 |
+| `renderer/src/pages/MonitorShell.tsx` | 全文重写 | 只留问题监控面板，页签机制整体删除（单页签的页签条是纯噪声） |
+| `renderer/src/stores/workbench.ts` | :28–31、:51–65、:70–71、:182、:252、:968–971 | 删 `MonitorTab` 类型 / localStorage 键 / 读写函数 / state 字段 / action；**顺带删掉 C3 漏掉的 `WorkbenchPage` 里的 `'duty'`** |
+| `renderer/src/App.tsx` | :109–110、:198、:211–221 | 删 `'dashboard'` 别名与 `setMonitorTab` 订阅（`VALID_PAGES` 直接由导航项派生） |
 
 ### C. 不要顺手删的
 - `pages/monitorCharts.ts`：**MonitorPage 在用**（趋势图）。
@@ -300,6 +300,11 @@ renderer/src/pages/dashboard.css       471
 - `services/wechat/opsStats.ts`：被 `watchService` / `wxService` 引用，是读库侧统计，不是看板专属。
 
 > 更正上一轮评审里的一条：**删看板并不会省掉 echarts**，因为监控页仍在画图。要省 1.1MB 得连监控页图表一起去掉。
+
+### D. 执行记录（2026-12）
+- 实际：**5 个文件变更**（2 删除 + 3 修改），`test:all` 全绿。
+- 偏差：`MonitorTab` 不是「只留 issues」而是**整体删除** —— 一个页签的页签条只会让人以为还有别的；`cs.monitorTab` 旧 localStorage 值自然失效，无需迁移。
+- 顺手修掉 C3 的漏项：`WorkbenchPage` 联合类型里还留着 `'duty'`（编译不报错，但会让 `setPage('duty')` 合法且落到空页）。
 
 ---
 
