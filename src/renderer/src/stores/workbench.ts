@@ -133,8 +133,6 @@ interface WorkbenchState {
   setGroupIssueStatus: (id: number, status: FeedbackIssueStatus) => Promise<void>
   /** 疑似确认：核实为真问题 → 移出疑似桶并计入正式待办 */
   confirmGroupIssue: (id: number) => Promise<void>
-  /** 指派/更换/取消本群问题的跟进人（团队成员 username；null = 取消指派） */
-  assignGroupIssue: (id: number, username: string | null) => Promise<void>
   /** 群级参与开关：排除时可选顺带归档现有待处理记录 */
   setGroupScope: (excluded: boolean, opts?: { archiveOpen?: boolean }) => Promise<void>
   /** 本群发言人（尚未标记为同事的，按证据条数排序）：供「批量标记同事」 */
@@ -554,22 +552,6 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
       `已标记 ${done.length} 位同事为团队客服：TA 们的发言会算作我方回复` +
         (done.length < list.length ? `（${list.length - done.length} 位失败，可重试）` : '')
     )
-  },
-
-  assignGroupIssue: async (id: number, username: string | null) => {
-    const assignee = username ?? undefined
-    set((s) => ({
-      groupIssues: s.groupIssues.map((it) => (it.id === id ? { ...it, assignee } : it)),
-      groupActiveDetail:
-        s.groupActiveDetail && s.groupActiveDetail.id === id
-          ? { ...s.groupActiveDetail, assignee }
-          : s.groupActiveDetail
-    }))
-    const res = await issueApi?.assign(id, username).catch(() => null)
-    if (!res?.ok) {
-      toast.error(res?.error || '跟进人设置失败')
-      void get().refreshGroupIssues() // 回滚为真实状态
-    }
   },
 
   confirmGroupIssue: async (id: number) => {

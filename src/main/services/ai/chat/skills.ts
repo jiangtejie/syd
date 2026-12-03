@@ -1,10 +1,5 @@
 import { listFeedbackIssues } from '../../feedback/analyzer'
-import {
-  listIssuesByGroup,
-  searchIssues,
-  setIssueAssignee,
-  setIssueStatus
-} from '../../../db/repos/issueRepo'
+import { listIssuesByGroup, searchIssues, setIssueStatus } from '../../../db/repos/issueRepo'
 import { listTeamMembers } from '../../../db/repos/teamRepo'
 import { issueStatusLabel } from '../issueLabel'
 import { getSessions, getMessages } from '../../wechat/wxService'
@@ -616,27 +611,6 @@ export const BUILTIN_TOOLS: ToolDef[] = [
       setIssueStatus(id, 'stalled')
       const note = String(args?.note ?? '').trim()
       return `问题 #${id} 已标记为已搁置${note ? `,原因:${note}` : ''}。`
-    }
-  },
-  {
-    name: 'assign_issue',
-    kind: 'builtin',
-    needsWx: true,
-    confirm: true,
-    params: {
-      issue_id: { type: 'number', required: true, desc: '问题 id' },
-      assignee: { type: 'string', desc: '跟进人 username(来自 list_team_members);传空串=取消指派' }
-    },
-    description:
-      '指派/取消问题的跟进人(写操作,需按审批策略确认);跟进人须是团队名单里的 username。' +
-      'args: {"issue_id":12,"assignee":"zhangsan"}',
-    run: async (_ctx, args) => {
-      const id = Number(args?.issue_id)
-      if (!Number.isFinite(id) || id <= 0) return '缺少参数 issue_id(问题 id)。'
-      const who = String(args?.assignee ?? '').trim()
-      const ok = setIssueAssignee(id, who || null)
-      if (!ok) return `问题 #${id} 不存在。`
-      return who ? `问题 #${id} 已指派给 ${who}。` : `问题 #${id} 已取消指派。`
     }
   }
 ]

@@ -8,7 +8,7 @@ export interface FeishuSendLogInput {
   targetName: string
   /** 发送内容快照(截断 ≤500 字) */
   content: string
-  /** 来源:notify_issue_new / notify_issue_escalate / test / tool */
+  /** 来源:notify_issue_new / notify_issue_digest / test / tool */
   source: string
   result: 'ok' | 'fail'
   error?: string

@@ -14,7 +14,6 @@ import type { CustomerStored } from '../shared/customerProfile'
 import type {
   ChatMsgItem,
   ChatSessionItem,
-  FeedbackAnalysisState,
   DeriveImageKeysResult,
   LarkDigestConfig,
   FeedbackIssue,
@@ -298,36 +297,6 @@ const api: PreloadApi = {
     issue: {
       list: (wxid: string): Promise<Result<{ issues?: FeedbackIssue[] }>> =>
         ipcRenderer.invoke('cs:issue:list', wxid),
-      overview: (wxid, opts) => ipcRenderer.invoke('cs:issue:overview', wxid, opts),
-      analyze: (
-        wxid: string
-      ): Promise<{ ok: boolean; error?: string; state?: FeedbackAnalysisState }> =>
-        ipcRenderer.invoke('cs:issue:analyze', wxid),
-      cancel: (wxid: string): Promise<{ ok: boolean; error?: string }> =>
-        ipcRenderer.invoke('cs:issue:cancel', wxid),
-      archiveStale: (
-        wxid: string,
-        days: number
-      ): Promise<{ ok: boolean; archived?: number; error?: string }> =>
-        ipcRenderer.invoke('cs:issue:archiveStale', wxid, days),
-      /** 存量去重：dryRun=true 只返回方案（预览），false 才真正合并 */
-      mergeDuplicates: (
-        wxid: string,
-        dryRun?: boolean
-      ): Promise<{
-        ok: boolean
-        clusters?: number
-        merged?: number
-        plan?: Array<{
-          keepId: number
-          keepTitle: string
-          dropIds: number[]
-          dropTitles: string[]
-          groupName: string
-          reasons: string[]
-        }>
-        error?: string
-      }> => ipcRenderer.invoke('cs:issue:mergeDuplicates', wxid, dryRun),
       analyzeGroup: (
         wxid: string,
         groupUsername: string,
@@ -350,16 +319,10 @@ const api: PreloadApi = {
         ipcRenderer.invoke('cs:issue:setGroupScope', wxid, groupUsername, excluded, opts),
       groupSenders: (wxid, groupUsername) =>
         ipcRenderer.invoke('cs:issue:groupSenders', wxid, groupUsername),
-      state: (wxid: string): Promise<{ ok: boolean; state?: FeedbackAnalysisState }> =>
-        ipcRenderer.invoke('cs:issue:state', wxid),
-      clear: (wxid: string): Promise<{ ok: boolean; error?: string }> =>
-        ipcRenderer.invoke('cs:issue:clear', wxid),
       clearGroup: (wxid: string, groupUsername: string): Promise<{ ok: boolean; error?: string }> =>
         ipcRenderer.invoke('cs:issue:clearGroup', wxid, groupUsername),
       setStatus: (id: number, status: string): Promise<{ ok: boolean; error?: string }> =>
         ipcRenderer.invoke('cs:issue:setStatus', id, status),
-      assign: (id: number, username: string | null): Promise<{ ok: boolean; error?: string }> =>
-        ipcRenderer.invoke('cs:issue:assign', id, username),
       confirmDoubt: (id: number): Promise<{ ok: boolean; error?: string }> =>
         ipcRenderer.invoke('cs:issue:confirmDoubt', id),
       detail: (id: number): Promise<Result<{ issue?: FeedbackIssueDetail }>> =>
@@ -373,45 +336,15 @@ const api: PreloadApi = {
           at?: number
           wxid?: string
           added?: number
-          escalate?: number
           settled?: number
         }) => void
       ): (() => void) => {
         const listener = (
           _e: Electron.IpcRendererEvent,
-          payload: {
-            at?: number
-            wxid?: string
-            added?: number
-            escalate?: number
-            settled?: number
-          }
+          payload: { at?: number; wxid?: string; added?: number; settled?: number }
         ): void => callback(payload)
         ipcRenderer.on('cs:issue:changed', listener)
         return () => ipcRenderer.removeListener('cs:issue:changed', listener)
-      },
-      /** 全量重析进度（phase=group 逐群推进；done/cancelled 收尾） */
-      onProgress: (
-        callback: (payload: {
-          wxid?: string
-          phase?: 'group' | 'done' | 'cancelled'
-          done?: number
-          total?: number
-          current?: string
-        }) => void
-      ): (() => void) => {
-        const listener = (
-          _e: Electron.IpcRendererEvent,
-          payload: {
-            wxid?: string
-            phase?: 'group' | 'done' | 'cancelled'
-            done?: number
-            total?: number
-            current?: string
-          }
-        ): void => callback(payload)
-        ipcRenderer.on('cs:issue:progress', listener)
-        return () => ipcRenderer.removeListener('cs:issue:progress', listener)
       }
     },
     team: {

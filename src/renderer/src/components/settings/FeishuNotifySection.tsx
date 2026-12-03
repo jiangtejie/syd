@@ -278,7 +278,7 @@ export function FeishuNotifySection(): React.JSX.Element {
 
       <SwitchRow
         label="启用飞书告警推送"
-        desc="开启后,新问题与盯办提醒会通过机器人推送到下面的接收目标(只推必要信息,可在下方关闭单类事件)。"
+        desc="开启后,新问题会通过机器人推送到下面的接收目标(只推必要信息,可在下方关闭单类事件)。"
         checked={!!config?.enabled}
         onChange={(v) => void onToggleEnabled(v)}
       />
@@ -288,13 +288,6 @@ export function FeishuNotifySection(): React.JSX.Element {
         checked={events.includes('issue_new')}
         onChange={(v) => void onToggleEvent('issue_new', v)}
       />
-      <SwitchRow
-        label="盯办提醒"
-        desc="紧急问题未指派超时、其他问题未指派超时或跟进超时推送(同一条问题 45 分钟内不重复)。"
-        checked={events.includes('issue_escalate')}
-        onChange={(v) => void onToggleEvent('issue_escalate', v)}
-      />
-
       {/* 每日日报：与实时告警分开开关（有人只想要日报），共用上面的接收目标 */}
       <div className="st-subtitle">每日日报</div>
       <SwitchRow

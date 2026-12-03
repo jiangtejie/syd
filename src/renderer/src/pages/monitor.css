@@ -930,3 +930,146 @@
 .mon-chart-empty .ui-empty-title {
   font-size: var(--fs-md);
 }
+
+/* ══════════ 瘦身后的「问题清单」══════════
+ * 只保留：筛选条 + 可点击行 + 右侧证据抽屉。
+ * 不再有 KPI 读数、趋势/分布图、批量维护按钮。
+ */
+.mon-slim-sub {
+  font-size: var(--fs-sm);
+  color: var(--text-3);
+}
+
+.mon-slim-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  align-items: center;
+  margin: var(--sp-3) 0;
+}
+
+.mon-slim-group {
+  max-width: 200px;
+}
+
+.mon-slim-search {
+  width: 240px;
+}
+
+.mon-slim-error {
+  margin-bottom: var(--sp-2);
+  font-size: var(--fs-sm);
+  color: var(--danger);
+}
+
+.mon-slim-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  gap: var(--sp-3);
+  align-items: start;
+}
+
+@media (max-width: 1180px) {
+  .mon-slim-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.mon-slim-list {
+  padding: 0;
+  overflow: hidden;
+}
+
+.mon-slim-row {
+  display: grid;
+  grid-template-columns: 92px 56px minmax(0, 1fr) 160px 132px;
+  gap: var(--sp-3);
+  align-items: center;
+  width: 100%;
+  padding: 10px var(--sp-4);
+  border: 0;
+  border-bottom: 1px solid var(--border-light);
+  background: transparent;
+  color: var(--text-1);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mon-slim-row.is-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding-top: 6px;
+  padding-bottom: 6px;
+  background: var(--bg-sunken);
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+  cursor: default;
+}
+
+.mon-slim-row:not(.is-head):hover {
+  background: var(--bg-hover);
+}
+
+.mon-slim-row.is-active {
+  background: var(--brand-soft);
+}
+
+.mon-slim-type {
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.mon-slim-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.mon-slim-doubt {
+  flex: none;
+}
+
+.mon-slim-group-name {
+  overflow: hidden;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.mon-slim-time {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.mon-slim-age {
+  font-style: normal;
+  color: var(--text-2);
+}
+
+.mon-slim-empty {
+  padding: var(--sp-5);
+}
+
+.mon-slim-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: var(--sp-3);
+}
+
+.mon-slim-pages {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}

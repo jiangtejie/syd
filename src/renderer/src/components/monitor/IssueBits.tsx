@@ -8,41 +8,9 @@ import { statusChip } from '../../lib/monitorChips'
 
 /**
  * 监控页的小基元：
- * - KpiCard：HUD 读数格（数字走 .ui-num 等宽 + 状态点 + 危险/警示仅在有值时染淡底）
  * - StatusChip / SeverityChip：状态与严重度统一成全局 ui-chip 语言（表格 / 抽屉同口径）
  * - IssueActions：抽屉底部的处置动作，统一 ui-btn 语气
  */
-
-/** KPI 读数格：label 上方一行小字，value 是主角（等宽数字），hint 降到 --fs-xs */
-export function KpiCard({
-  label,
-  value,
-  hint,
-  tone
-}: {
-  label: string
-  value: string | number
-  hint?: string
-  tone?: 'danger' | 'warn' | 'ok'
-}): React.JSX.Element {
-  // 有值的危险/警示格才染淡底：0 不该整版泛红，读数条要"安静但有层次"
-  const text = String(value)
-  const hot = text !== '0' && text !== '—' && text !== ''
-  return (
-    <div className={`mon-kpi${tone ? ` tone-${tone}` : ''}${hot ? ' is-hot' : ''}`}>
-      <div className="mon-kpi-label">
-        <span className="mon-kpi-dot" aria-hidden="true" />
-        {label}
-      </div>
-      <div className="mon-kpi-value ui-num">{value}</div>
-      {hint && (
-        <div className="mon-kpi-hint" title={hint}>
-          {hint}
-        </div>
-      )}
-    </div>
-  )
-}
 
 /** 状态语气映射：状态徽标的 is-* 只表达"哪个状态"，语气收敛到 ui-chip 的 ok/warn/bad */
 const STATUS_TONE: Record<string, string> = {

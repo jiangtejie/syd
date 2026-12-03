@@ -118,7 +118,7 @@ function softwareStatusDef(): ToolDef {
                 .map((a) => `- ${a.wxid} 状态:${a.status ?? '-'} 来源:${a.source ?? '-'}`)
                 .join('\n')
             : ''),
-        `监控调度:自动扫描 ${getConfig('issue.autoScan.enabled') === '1' ? '开' : '关'};超时盯办 ${getConfig('issue.escalate.enabled') === '1' ? '开' : '关'}(未指派 ${getConfig('issue.escalateUnassignedHours') || 4}h/紧急 ${getConfig('issue.escalateUrgentHours') || 1}h)`,
+        `监控调度:自动扫描 ${getConfig('issue.autoScan.enabled') === '1' ? '开' : '关'}`,
         `CS 库规模:AI 会话 ${cs.chats}、消息 ${cs.msgs}、问题记录 ${cs.issues}`
       ]
       return lines.join('\n')

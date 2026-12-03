@@ -33,14 +33,10 @@ const base = {
   overdue: 2,
   doubt: 1,
   topBacklog: [
-    { group: '保利星荟店对接群', type: '物流', title: '孜然粉到货', waitText: '2天3小时', assignee: '陈西西' },
+    { group: '保利星荟店对接群', type: '物流', title: '孜然粉到货', waitText: '2天3小时' },
     { group: '南部店物配对接群', type: '售后', title: '鸡爪到不了', waitText: '1天5小时' }
   ],
-  waiting: [{ group: '南部店物配对接群', type: '售后', title: '鸡爪到不了', waitText: '1天5小时' }],
-  topAssignees: [
-    { name: '陈西西', open: 4 },
-    { name: '黄巧', open: 2 }
-  ]
+  waiting: [{ group: '南部店物配对接群', type: '售后', title: '鸡爪到不了', waitText: '1天5小时' }]
 }
 
 console.log('\n[2] 完整日报')
@@ -51,9 +47,8 @@ log(/新增 3 · 已解决 5 · 待处理 12/.test(text), '第一行含新增/�
 log(text.includes('其中无人应 4'), '含无人应')
 log(text.includes('跟进超时 2'), '含跟进超时')
 log(text.includes('疑似 1'), '含疑似')
-log(text.includes('⏰ 积压最久') && text.includes('1. [保利星荟店对接群] 物流·孜然粉到货（等了 2天3小时） · 跟进:陈西西'), '积压条目格式与跟进人')
+log(text.includes('⏰ 积压最久') && text.includes('1. [保利星荟店对接群] 物流·孜然粉到货（等了 2天3小时）'), '积压条目格式')
 log(text.includes('🙋 无人应（客户在等）'), '无人应小节')
-log(text.includes('👤 在手量：陈西西 4 · 黄巧 2'), '在手量一行')
 log(lines.length <= 22, `整体不超过 22 行（手机可读）`, String(lines.length))
 log(!text.includes('undefined'), '不出现 undefined')
 
@@ -68,8 +63,7 @@ const quiet = renderDigest({
   overdue: 0,
   doubt: 0,
   topBacklog: [],
-  waiting: [],
-  topAssignees: []
+  waiting: []
 })
 log(!quiet.includes('其中无人应'), '无人应 0 → 不出现')
 log(!quiet.includes('跟进超时'), '超时 0 → 不出现')

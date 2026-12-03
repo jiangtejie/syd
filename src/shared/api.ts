@@ -1,11 +1,9 @@
 import type { ImageDegradedReason, ImageKind, ImageTier } from './imageTier'
-import type { MonitorData } from './monitorMetrics'
 import type { DeriveImageKeysResult } from './types'
 import type { CustomerStored } from './customerProfile'
 import type { FfmpegStatus } from './ffmpeg'
 import type { LarkDigestConfig, PendingReplyView, SearchHitView, SearchStatusView } from './types'
 import type {
-  FeedbackAnalysisState,
   FeedbackIssue,
   FeedbackIssueDetail,
   FeedbackIssueStatus,
@@ -378,50 +376,6 @@ export interface CsApi {
   }
   issue: {
     list: (wxid: string) => Promise<Result<{ issues?: FeedbackIssue[] }>>
-    /**
-     * 监控总览：KPI/趋势/分布在主进程按全量数据算好，只回传上限内的明细行。
-     * truncated=true 表示明细被截断（总数见 total），历史长时用筛选或「归档历史」收敛。
-     */
-    overview: (
-      wxid: string,
-      opts?: { rangeDays?: number; backlogHours?: number; limit?: number }
-    ) => Promise<
-      Result<{
-        metrics?: MonitorData
-        issues?: FeedbackIssue[]
-        total?: number
-        loaded?: number
-        truncated?: boolean
-      }>
-    >
-    analyze: (
-      wxid: string
-    ) => Promise<{ ok: boolean; state?: FeedbackAnalysisState; error?: string }>
-    /** 取消正在跑的全量重析（按群边界停下，已扫过的群结果保留） */
-    cancel: (wxid: string) => Promise<{ ok: boolean; error?: string }>
-    /** 归档 N 天前已闭环记录（闭环率与趋势照旧统计，仅从活跃列表挪走） */
-    archiveStale: (
-      wxid: string,
-      days: number
-    ) => Promise<{ ok: boolean; archived?: number; error?: string }>
-    /** 存量去重：合并历史锚点漂移留下的重复议题；dryRun=true 只预览方案 */
-    mergeDuplicates: (
-      wxid: string,
-      dryRun?: boolean
-    ) => Promise<{
-      ok: boolean
-      clusters?: number
-      merged?: number
-      plan?: Array<{
-        keepId: number
-        keepTitle: string
-        dropIds: number[]
-        dropTitles: string[]
-        groupName: string
-        reasons: string[]
-      }>
-      error?: string
-    }>
     analyzeGroup: (
       wxid: string,
       groupUsername: string,
@@ -434,7 +388,6 @@ export interface CsApi {
       method?: 'llm' | 'rule'
       count?: number
       lastAt?: number
-      /** 覆盖度：truncated=true 表示单群条数上限截断（窗口比实际覆盖范围更宽） */
       coverage?: { msgs: number; truncated: boolean }
       following?: number
       closed?: number
@@ -444,10 +397,7 @@ export interface CsApi {
       wxid: string,
       groupUsername: string
     ) => Promise<Result<{ issues?: FeedbackIssue[]; excluded?: boolean }>>
-    /**
-     * 群级参与开关：excluded=true 该群不参与**自动**分析（后台增量/收尾/全量重析），
-     * 手动「重新分析」不受影响；archiveOpen=true 顺带归档该群现有 open 记录。
-     */
+    /** 群级参与开关：excluded=true 该群不参与自动分析；archiveOpen=true 顺带归档现有 open 记录 */
     setGroupScope: (
       wxid: string,
       groupUsername: string,
@@ -459,34 +409,15 @@ export interface CsApi {
       wxid: string,
       groupUsername: string
     ) => Promise<Result<{ senders?: Array<{ username: string; name: string; count: number }> }>>
-    state: (wxid: string) => Promise<{ ok: boolean; state?: FeedbackAnalysisState }>
-    clear: (wxid: string) => Promise<{ ok: boolean; error?: string }>
     clearGroup: (wxid: string, groupUsername: string) => Promise<{ ok: boolean; error?: string }>
     setStatus: (id: number, status: FeedbackIssueStatus) => Promise<{ ok: boolean; error?: string }>
-    assign: (id: number, username: string | null) => Promise<{ ok: boolean; error?: string }>
     confirmDoubt: (id: number) => Promise<{ ok: boolean; error?: string }>
     detail: (id: number) => Promise<Result<{ issue?: FeedbackIssueDetail }>>
     groupBadges: (
       wxid: string
     ) => Promise<{ ok: boolean; badges?: Record<string, number>; error?: string }>
     onChanged: (
-      callback: (payload: {
-        at?: number
-        wxid?: string
-        added?: number
-        escalate?: number
-        settled?: number
-      }) => void
-    ) => () => void
-    /** 全量重析进度（逐群推进 + 收尾/取消） */
-    onProgress: (
-      callback: (payload: {
-        wxid?: string
-        phase?: 'group' | 'done' | 'cancelled'
-        done?: number
-        total?: number
-        current?: string
-      }) => void
+      callback: (payload: { at?: number; wxid?: string; added?: number; settled?: number }) => void
     ) => () => void
   }
   team: {

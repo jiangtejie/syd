@@ -4,12 +4,11 @@ import { ageText, fmtTimeShort } from '../../../../shared/monitorMetrics'
 import type {
   FeedbackIssue,
   FeedbackIssueDetail,
-  FeedbackIssueStatus,
-  TeamMemberInfo
+  FeedbackIssueStatus
 } from '../../../../shared/types'
 
 /**
- * 追踪抽屉：状态/严重度/复发标记 + 跟进人指派与默认跟进人建议 + 证据时间线 + 处置动作。
+ * 追踪抽屉：状态/严重度/复发标记 + 证据时间线 + 处置动作。
  * 从 MonitorPage 拆出（页面只负责取数、筛选与布局）。
  *
  * 视觉：右侧浮层面的语言 —— page-card 底 + 顶部一道品牌色细光 + 深色下略强的落影；
@@ -19,13 +18,10 @@ export function IssueDrawer({
   active,
   detail,
   detailLoading,
-  members,
-  ownerName,
   wxid,
   teamUsernames,
   onMarkTeam,
   onClose,
-  onAssign,
   onSetStatus,
   onConfirmDoubt,
   onLocate
@@ -33,15 +29,12 @@ export function IssueDrawer({
   active: FeedbackIssue | null
   detail: FeedbackIssueDetail | null
   detailLoading: boolean
-  members: TeamMemberInfo[]
-  ownerName: (username?: string) => string
   /** 当前微信账号（标记团队客服要用） */
   wxid: string
   /** 已标记的团队客服 username（用于判断是否还要显示「标记同事」） */
   teamUsernames: string[]
   onMarkTeam?: () => void
   onClose: () => void
-  onAssign: (id: number, username: string) => void
   onSetStatus: (id: number, status: FeedbackIssueStatus) => void
   onConfirmDoubt: (id: number) => void
   onLocate: (sessionUsername: string, occurAt: number) => void
@@ -68,7 +61,7 @@ export function IssueDrawer({
           </div>
           <div className="ui-empty-title">选择一条问题</div>
           <div className="ui-empty-desc">
-            这里会展示该问题的证据时间线、跟进人指派与处置状态，处理动作在底部。
+            这里会展示该问题的证据时间线与处置状态，处理动作在底部。
           </div>
           <div className="ui-empty-hint">也可以先按状态 / 类型 / 严重度筛选，再点左侧列表。</div>
         </div>
@@ -81,14 +74,7 @@ export function IssueDrawer({
       <div className="mon-drawer-head">
         <StatusChip issue={active} />
         <span className="mon-drawer-type">{active.type}</span>
-        <button
-          type="button"
-          className="ui-btn is-ghost is-sm mon-x"
-          onClick={() => {
-            onClose()
-            onClose()
-          }}
-        >
+        <button type="button" className="ui-btn is-ghost is-sm mon-x" onClick={() => onClose()}>
           ✕
         </button>
       </div>
@@ -123,43 +109,6 @@ export function IssueDrawer({
           )}
         </div>
       ) : null}
-
-      <div className="mon-drawer-owner">
-        <span className="mon-drawer-owner-label">跟进人</span>
-        <select
-          className="ui-select mon-select mon-owner-select-wide"
-          value={active.assignee ?? ''}
-          onChange={(e) => void onAssign(active.id, e.target.value)}
-          title="指派/更换跟进人（团队成员，空 = 取消指派）"
-        >
-          <option value="">未指派</option>
-          {members.map((m) => (
-            <option key={m.username} value={m.username}>
-              {ownerName(m.username)}
-            </option>
-          ))}
-        </select>
-        {active.assignee ? (
-          <span className="mon-drawer-owner-state">
-            由 <b>{ownerName(active.assignee)}</b> 跟进
-          </span>
-        ) : active.lastReplyBy ? (
-          <button
-            type="button"
-            className="ui-btn is-ghost is-sm"
-            title={`${ownerName(active.lastReplyBy)} 回复过这条问题：点击指派为跟进人`}
-            onClick={() => void onAssign(active.id, active.lastReplyBy ?? '')}
-          >
-            指派给 {ownerName(active.lastReplyBy)}
-          </button>
-        ) : members.length === 0 ? (
-          <span className="mon-drawer-owner-hint">
-            暂无团队成员：对话页右键消息「标记为团队客服」后即可指派
-          </span>
-        ) : (
-          <span className="mon-drawer-owner-hint">指派后列表可按人筛选跟进</span>
-        )}
-      </div>
 
       <div className="mon-drawer-scroll">
         {detailLoading ? (

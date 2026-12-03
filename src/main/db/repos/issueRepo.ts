@@ -374,18 +374,6 @@ export function setIssueStatus(id: number, status: FeedbackIssueStatus, auto = f
  * - 用 archived_from 记住原状态，累计闭环率与趋势照旧统计它们（归档只是从活跃列表里挪走）；
  * - 人工判定「不是问题」的归档(archived_from=open)不受影响，仍是 LLM 反例样本。
  */
-export function archiveResolvedBefore(wxid: string, days: number): number {
-  const d = Math.min(Math.max(Math.floor(days), 1), 3650)
-  const cutoff = Date.now() - d * 24 * 3600_000
-  const info = getDb()
-    .prepare(
-      `UPDATE issue_feedback SET status = 'archived', archived_from = status, updated_at = ?
-       WHERE wxid = ? AND status IN ('done', 'stalled')
-         AND COALESCE(resolved_at, updated_at) < ?`
-    )
-    .run(Date.now(), wxid, cutoff)
-  return info.changes
-}
 
 /**
  * 规则判定的跟进状态写回（确定性，分析器每轮调用）：
@@ -412,11 +400,6 @@ export function setIssueFollowUp(
 }
 
 /** 指派/更换/取消跟进人（团队成员 username；null/空串 = 未指派）。不动 updated_at（处理时间口径） */
-export function setIssueAssignee(id: number, assignee: string | null): boolean {
-  const owner = (assignee ?? '').trim() || null
-  const info = getDb().prepare(`UPDATE issue_feedback SET assignee = ? WHERE id = ?`).run(owner, id)
-  return info.changes > 0
-}
 
 /**
  * 写处理备注（来源：同事在飞书多维表格里填的结论）。
@@ -720,17 +703,6 @@ export function openGroupUsernames(wxid: string): string[] {
 }
 
 /** 是否存在「同群 ≥2 条 open」的可疑重复（自动合并的前置判断：没有就不必做聚类） */
-export function hasDuplicateCandidates(wxid: string): boolean {
-  const row = getDb()
-    .prepare(
-      `SELECT COUNT(*) AS n FROM (
-         SELECT group_username FROM issue_feedback
-         WHERE wxid = ? AND status = 'open' GROUP BY group_username HAVING COUNT(*) > 1
-       )`
-    )
-    .get(wxid) as { n: number } | undefined
-  return (row?.n ?? 0) > 0
-}
 
 /** 按群聚合 open 计数（工作台会话列表徽标） */
 export function countOpenByGroup(wxid: string): Record<string, number> {

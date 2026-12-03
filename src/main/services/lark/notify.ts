@@ -10,14 +10,12 @@ import { sendImText, type FeishuReceiveIdType } from './im'
 import { fmtStamp, fmtTimeShort } from '../../../shared/monitorMetrics'
 import { listIssuesByGroup } from '../../db/repos/issueRepo'
 import { buildGroupIssuesText } from './issueDigest'
-import { openIdOf } from './personMap'
-import { atTag } from './mention'
 import { APP_NAME } from '../../../shared/appInfo'
 
 /**
  * 飞书告警推送(机器人身份,只读业务数据不外发细节的克制口径)。
  * - 目标存 config(`feishu.notify.targets` JSON):群 chat_id 或个人 open_id,各带展示名;
- * - 事件开关:`feishu.notify.events` = issue_new,issue_escalate;
+ * - 事件开关:`feishu.notify.events` = issue_new,issue_digest;
  * - 治理:日限额(`feishu.notify.dailyLimit`,默认 200)+ 事件级节流 + 幂等键 + 审计落库;
  * - 失败只记日志与审计,绝不阻塞问题分析主流程(调用方 fire-and-forget)。
  */
@@ -33,7 +31,7 @@ const KEY_DAILY = 'feishu.notify.dailyLimit'
 const EVENT_MIN_GAP_MS = 60_000
 const MAX_TARGETS = 20
 
-export type FeishuNotifyEvent = 'issue_new' | 'issue_escalate' | 'issue_digest'
+export type FeishuNotifyEvent = 'issue_new' | 'issue_digest'
 
 export interface FeishuNotifyTarget {
   kind: 'chat' | 'user'
@@ -73,10 +71,9 @@ function writeTargets(list: FeishuNotifyTarget[]): void {
 }
 
 function readEvents(): FeishuNotifyEvent[] {
-  const raw = (getConfig(KEY_EVENTS) ?? 'issue_new,issue_escalate').trim()
+  const raw = (getConfig(KEY_EVENTS) ?? 'issue_new').trim()
   const out: FeishuNotifyEvent[] = []
   if (raw.includes('issue_new')) out.push('issue_new')
-  if (raw.includes('issue_escalate')) out.push('issue_escalate')
   if (raw.includes('issue_digest')) out.push('issue_digest')
   return out
 }
@@ -222,11 +219,10 @@ export interface AlertIssue {
   severity?: string
   groupName: string
   occurAt: number
-  assignee?: string
   reason?: string
 }
 
-/** 问题告警推送(新问题 / 盯办升级);未开启或无目标时静默返回 */
+/** 问题告警推送(新问题);未开启或无目标时静默返回 */
 export async function notifyIssueAlert(input: {
   kind: FeishuNotifyEvent
   wxid: string
@@ -236,25 +232,17 @@ export async function notifyIssueAlert(input: {
   if (!cfg.enabled || !cfg.events.includes(input.kind)) return
   if (cfg.targets.length === 0 || input.issues.length === 0) return
 
-  const head =
-    input.kind === 'issue_new'
-      ? `【新问题】${input.issues.length} 条`
-      : `【盯办提醒】${input.issues.length} 条`
+  const head = `【新问题】${input.issues.length} 条`
   const lines = input.issues.slice(0, 10).map((i, n) => {
     const sev = i.severity && i.severity !== '一般' ? `[${i.severity}] ` : ''
-    // 跟进人已知 open_id 就 @ 到他（飞书文本的 @ 是内容里的标签，见 im/mention.ts）
-    const who = i.assignee
-      ? ` · 跟进:${atTag(openIdOf(i.assignee), i.assignee) || i.assignee}`
-      : ' · 未指派'
     const why = i.reason ? ` · ${i.reason}` : ''
-    return `${n + 1}. ${sev}${i.type} ${i.title}(群:${i.groupName || '-'}) 首现 ${fmtStamp(i.occurAt)}${who}${why}`
+    return `${n + 1}. ${sev}${i.type} ${i.title}(群:${i.groupName || '-'}) 首现 ${fmtStamp(i.occurAt)}${why}`
   })
   if (input.issues.length > 10) lines.push(`…等共 ${input.issues.length} 条`)
   const text = [head, ...lines, '', '打开「' + APP_NAME + '」查看详情'].join('\n')
 
   // 幂等键按「事件+时间片+问题集合」派生:同一批问题的重复触发仍由飞书侧去重(不重复轰炸),
-  // 但跨时间片的再次提醒必须发得出去——纯按问题 id 派生时,45 分钟后的再次提醒会带着同一个 uuid,
-  // 被飞书当成重复消息静默丢弃(调度器侧的退避就白设了)。时间片取 45 分钟,与盯办首个退避档对齐。
+  // 跨时间片重新发现同一问题也要能发出去（45 分钟一片）。
   const bucket = Math.floor(Date.now() / (45 * 60_000))
   const key = `${input.kind}-${bucket}-${input.issues
     .slice(0, 6)

@@ -130,8 +130,7 @@ export function listCaps(): CapInfo[] {
     findTool('recent_messages'),
     findTool('send_message'),
     findTool('resolve_issue'),
-    findTool('stall_issue'),
-    findTool('assign_issue')
+    findTool('stall_issue')
   ]) {
     if (!def) continue
     const hint = WHEN_HINT[def.name]

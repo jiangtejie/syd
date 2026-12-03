@@ -1,6 +1,5 @@
 import { getConfig, getConfigBoolean, setConfig } from '../../db/repos/config'
 import { listIssues } from '../../db/repos/issueRepo'
-import { listTeamMembers } from '../../db/repos/teamRepo'
 import { getFeishuNotifyConfig, sendDigestText } from '../lark/notify'
 import { waitText, renderDigest, type DigestData, type DigestItem } from './digestText'
 import { startOfDay } from '../../../shared/monitorMetrics'
@@ -77,13 +76,12 @@ function label(ts: number): string {
   return `${p(d.getMonth() + 1)}-${p(d.getDate())}`
 }
 
-function toItem(i: FeedbackIssue, names: Map<string, string>, now: number): DigestItem {
+function toItem(i: FeedbackIssue, now: number): DigestItem {
   return {
     group: i.groupName || i.groupUsername,
     type: i.type,
     title: (i.title ?? '').slice(0, 30),
-    waitText: waitText(now - i.occurAt),
-    assignee: i.assignee ? names.get(i.assignee) || i.assignee : undefined
+    waitText: waitText(now - i.occurAt)
   }
 }
 
@@ -92,7 +90,6 @@ export function collectDigestData(wxid: string, now = Date.now()): DigestData {
   const issues = listIssues(wxid)
   const today0 = startOfDay(now)
   const yStart = today0 - 86_400_000
-  const names = new Map(listTeamMembers(wxid).map((m) => [m.username, m.label || m.username]))
 
   const created = issues.filter((i) => i.createdAt >= yStart && i.createdAt < today0).length
   const resolved = issues.filter(
@@ -108,17 +105,6 @@ export function collectDigestData(wxid: string, now = Date.now()): DigestData {
   const byOldest = [...openList].sort((a, b) => a.occurAt - b.occurAt).slice(0, TOP_N)
   const waiting = [...noReplyList].sort((a, b) => a.occurAt - b.occurAt).slice(0, TOP_N)
 
-  const perOwner = new Map<string, number>()
-  for (const i of openList) {
-    if (!i.assignee) continue
-    const n = names.get(i.assignee) || i.assignee
-    perOwner.set(n, (perOwner.get(n) ?? 0) + 1)
-  }
-  const topAssignees = [...perOwner.entries()]
-    .map(([name, open]) => ({ name, open }))
-    .sort((a, b) => b.open - a.open)
-    .slice(0, 4)
-
   return {
     dateLabel: label(now),
     created,
@@ -128,9 +114,8 @@ export function collectDigestData(wxid: string, now = Date.now()): DigestData {
     following,
     overdue,
     doubt,
-    topBacklog: byOldest.map((i) => toItem(i, names, now)),
-    waiting: waiting.map((i) => toItem(i, names, now)),
-    topAssignees
+    topBacklog: byOldest.map((i) => toItem(i, now)),
+    waiting: waiting.map((i) => toItem(i, now))
   }
 }
 

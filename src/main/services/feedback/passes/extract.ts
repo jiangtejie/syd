@@ -45,7 +45,6 @@ function toAlertIssue(i: {
   severity?: string
   groupName: string
   occurAt: number
-  assignee?: string
 }): AlertIssue {
   return {
     id: i.id,
@@ -53,8 +52,7 @@ function toAlertIssue(i: {
     title: i.title,
     severity: i.severity,
     groupName: i.groupName,
-    occurAt: i.occurAt,
-    assignee: i.assignee
+    occurAt: i.occurAt
   }
 }
 

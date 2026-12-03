@@ -12,7 +12,6 @@ Electron 桌面应用：读本机微信数据 → 本地库与工作台 → AI �
 | --- | --- | --- |
 | 桌面框架 | Electron 39 + electron-vite 5 | 主进程 / preload / 渲染三端构建；Node 要求 `>=22.12.0`（electron-vite 5 与自检的 `--experimental-strip-types` 两个下限取交集，后者需 ≥22.6）；包管理器 pnpm（`packageManager` 已钉版本） |
 | 渲染端 | React 19 + TypeScript 5.9 + zustand 5 | 页面、状态管理（工作台 / 会话 / toast / 确认框） |
-| 图表 | ECharts 6 | 监控中心与看板的纯函数配置（`renderer/src/pages/monitorCharts.ts` 等） |
 | 样式 | 手写 CSS + 语义设计 token | 双主题（默认深色赛博朋克 / 浅色可切）；token 唯一源 `assets/base.css`，控件基元 `ui-*` |
 | 本地库 | better-sqlite3-multiple-ciphers 13 | cs.db（WAL）+ 打开微信加密库（兼容 SQLCipher / 明文） |
 | 模型 | AI SDK v7（OpenAI 兼容） | 任意兼容 Base URL；预设 OpenAI / DeepSeek / 百炼 / 智谱 / Moonshot / 硅基流动 / 火山方舟 / Ollama |
@@ -36,8 +35,7 @@ preload：contextBridge 暴露 window.api.cs.*（实现即契约，见下）
 历史上出现过「实现加了方法、声明忘了同步」的漂移，这条约束是为此加的。
 
 **版本错位防御**：preload 与主进程改动必须**完全重启应用**才生效（热更新只换渲染端）。
-渲染端因此做了自检与降级：桥缺失时工具栏显示「⚠ 维护功能未加载」；
-主进程较旧（新 IPC 无 handler）时监控页自动退回旧通道并提示「⚠ 主进程版本较旧」。
+渲染端因此做了自检与降级：桥缺失时按钮保持禁用并在日志里给出提示；主进程较旧（新 IPC 无 handler）时调用会失败，重启应用即可恢复。
 
 ---
 
@@ -64,10 +62,9 @@ src/
 │     │  ├─ replyAttribution.ts  回复归属（纯函数，可自检）
 │     │  ├─ textFilters.ts       噪音过滤：纯应答/事务性通知（纯函数，可自检）
 │     │  ├─ groupScope.ts        群级监控开关（采购/供应链/内部群可排除）
-│     │  ├─ duplicates.ts        存量重复议题合并
 │     │  ├─ issueSimilarity.ts   议题同一性判据（纯函数，阈值真实数据标定）
 │     │  ├─ scheduler.ts         后台入口（定时器 + 库变更钩子）
-│     │  └─ passes/              extract / settle / escalate 三条通道 + shared
+│     │  └─ passes/              extract / settle 两条通道 + shared
 │     ├─ ai/                     provider（模型通道）、suggest（建议）、agentLoop/agentTools（迷你 Agent）、
 │     │                          workbench（引擎/工具/审批/工作区）、cap（能力注册表/软件包/工作区工具）
 │     ├─ send/                   发送执行与闸门（队列/频控/熔断/闭环校验/审计）
@@ -81,7 +78,7 @@ src/
 ├─ renderer/src/
 │  ├─ App.tsx                    外壳：标题栏 + 左导航 + 页面区 + ToastHost/ConfirmHost/ErrorBoundary
 │  ├─ pages/                     对话(Workbench) / AI(WorkbenchChat) / 监控 / 客户 / 数据 / 设置
-│  ├─ components/                workbench(消息面板/群问题面板/建议面板) · monitor(抽屉/方案条/KPI) · settings
+│  ├─ components/                workbench(消息面板/群问题面板/建议面板) · monitor(证据抽屉/状态徽标) · settings
 │  ├─ stores/                    workbench / workbenchChat / toast / confirmDialog
 │  └─ lib/                       customers / monitorMetrics(已迁 shared) / monitorChips / teamNames / ui / toolTimeline / imageFit / sessionAvatar
 └─ shared/                       types.ts（领域类型）· api.ts（桥接口真源）· monitorMetrics.ts（BI 纯函数）
@@ -239,21 +236,19 @@ PBKDF2 不可逆，它们无法被合并回口令（真机实测：19 个库 19 
 1. LLM 可指认「与既有待办 #N 是同一条」→ 直接复用其 key（`topic` 字段）；
 2. 附录**优先保住每个 open 议题的锚点行**，让模型看得见原议题；证据合并（key 复用时保留最早锚点）；
 3. 同一性判据兜底（`issueSimilarity.ts`，阈值用真实库标定）：标题 bigram 相似度（真重复 ≥0.40 / 不同主题 ≤0.20）、证据消息重叠覆盖率、同客户+同类型+时间邻近（弱兜底）。
-   判据分**强/弱**：高置信（证据几乎完全重合、标题逐字一致、同客户同类型且证据被包含）由后台自动合并；弱信号只在监控页预览确认。合并保留最早一条（并集证据/最高严重度/并集客户/沿用跟进人），其余归档 `duplicate`。
+   判据只用于**提取时的 key 复用**：命中既有 open 议题就并入同一条，不在库里长成两条。历史遗留的重复条目由人工在监控页处置（保留更完整的一条）。
 
-### 5.5 后台三通道（`scheduler.ts` + `passes/`）
+### 5.5 后台两通道（`scheduler.ts` + `passes/`）
 
 | 通道 | 频率 | 说明 |
 | --- | --- | --- |
 | `passes/extract` | 库变化事件(15s 冷却) + 60s | 近 7 天活跃群前 30 增量提取；无新消息/2 分钟内已尝试 → skipped（零 LLM）；失败不推进水位，下轮补读；**冷启动补扫**每分钟补 1 个无水位的群（不打开面板也能覆盖） |
-| `passes/settle` | 2 分钟 | 对**有 open 问题的群**做规则跟进/收尾判定（零 LLM，跳过联系人 enrich）+ 高置信重复自动合并；只在真正写入时广播 |
-| `passes/escalate` | 60s | 盯办升级：未指派超时（紧急 1h / 其余 4h）、已指派未处理（8h）、跟进超时 → 应用内 + 飞书，退避 45min→90min→3h→6h |
+| `passes/settle` | 2 分钟 | 对**有 open 问题的群**做规则跟进/收尾判定（零 LLM，跳过联系人 enrich）；只在真正写入时广播 |
 
 ### 5.6 统计口径
 
 - 闭环率 =（done + 已闭环后归档）÷（done + open + stalled + 已闭环后归档）；人工「不是问题」的归档不计入闭环，也不作为 LLM 反例。
 - 「今日解决 / 趋势」用 `resolved_at`（置 done/stalled 时写入，重开清空），不受重析刷新 `updated_at` 影响。
-- 监控总览由**主进程按全量聚合**（KPI/趋势/类型/群榜/积压年龄），只回传上限内明细（默认 1000）→ 见 `cs:issue:overview`。
 
 ---
 
@@ -469,7 +464,7 @@ P1 删掉了第二套引擎（`ai/chat/service.ts`）与会话级能力挂载层
 
 ## 8. 外部集成（只剩飞书通知）
 
-新问题 / 盯办升级 / 每日日报 → 群或个人的文本消息：开关、事件级节流、日限额、幂等键按「事件 + 45 分钟时间片 + 问题集合」派生（跨时间片的再次提醒不会被去重吞掉），全部落 `feishu_send_log`。
+新问题 / 每日日报 → 群或个人的文本消息：开关、事件级节流、日限额、幂等键按「事件 + 45 分钟时间片 + 问题集合」派生（跨时间片的再次提醒不会被去重吞掉），全部落 `feishu_send_log`。
 发送身份是设置页配置的自建应用（`lark.appId/appSecret`，safeStorage 加封）；跟进人 → open_id 的映射走通讯录（`lark/contact.ts` + `personMap.ts`），映射不上就留空，绝不猜。
 
 > P1 下线：飞书机器人（长连接收消息）、云文档/多维表格工具、议题双向同步、微信 ClawBot、PostgreSQL 数据上报。
@@ -551,10 +546,10 @@ schema 分三层，改表前先判断属于哪一层（见 `db/schema/`）：
 | `app_config` | 在用 | 全局 KV 配置（见 §12）。**只放配置，不放状态**：分析水位/节流戳曾以 `issue.wm:*` 之类的 JSON 串塞在这里，已迁至下面两张状态表 |
 | `issue_group_state` | 在用 | 每账号每群一行：增量水位（msg_time + sort_seq）+ 自动分析节流戳 + 覆盖度 |
 | `reply_script` / `group_autoreply` / `agent_reply` / `agent_duty_state` | **已下线（P1-C3）** | 数字员工的话术库、群开关、决策记录、值班水位；表与数据保留，不再读写 |
-| `issue_account_state` | 在用 | 每账号一行：最近一次全量重析结果与失败标记 |
+| `issue_account_state` | **已停用（P2）** | 曾记录全量重析结果与失败标记；全量重析入口已删除，表保留 |
 | `key_store` | 在用 | 微信密钥（safeStorage 密文）+ 来源 + 状态 |
 | `send_log` | 在用 | 发送审计（结果/闭环校验/失败原因） |
-| `issue_feedback` / `issue_feedback_msg` | 在用 | 群问题议题与证据（状态/跟进/指派/复发/归档来源） |
+| `issue_feedback` / `issue_feedback_msg` | 在用 | 群问题议题与证据（状态/跟进/复发/归档来源） |
 | `team_member` | 在用 | 团队客服名单（判定「我方同事」的唯一来源） |
 | `ai_agent` | 在用 | 智能体（人设/风格/提示词） |
 | `chat_session` / `chat_message` / `wb_feedback` | 在用 | AI 助手/工作台会话、消息、反馈（👍/👎）。`chat_session` 另带 `summary` + `summary_upto_id`（长会话摘要与水位，见 §6.5） |
@@ -581,7 +576,7 @@ schema 分三层，改表前先判断属于哪一层（见 `db/schema/`）：
 | --- | --- | --- |
 | `key` | `getStatus/list/importKey/test` | 密钥状态/导入/验证 |
 | `wx` | `connect/getSessions/getMessages/getMessagesSince/getAvatar/contactNames/opsStats/startWatch/deriveImageKeys/scanDbKey` | 微信读库、联系人、运营统计、监控、密钥推导/自动获取（可选组件） |
-| `issue` | `list/overview/analyze/analyzeGroup/cancel/state/detail/setStatus/assign/confirmDoubt/groupBadges/mergeDuplicates/archiveStale/clear/clearGroup/listGroup` | 群问题闭环全链路 |
+| `issue` | `list/analyzeGroup/listGroup/setGroupScope/groupSenders/clearGroup/setStatus/confirmDoubt/detail/groupBadges` | 问题清单与群问题面板 |
 | `team` | `list/save/remove` | 团队客服名单 |
 | `reply` | `overview/stats/getSendStatus/resetCircuit/stopAll` | 发送质量与熔断 |
 | `ai` `agent` | 生成候选、智能体 CRUD | AI 建议 |
@@ -593,7 +588,7 @@ schema 分三层，改表前先判断属于哪一层（见 `db/schema/`）：
 | `export` | `chat/business/openFolder/writeFile` | 导出 |
 | `config` `app` `dialog` `logs` | 配置 KV、应用信息、目录选择、日志 | 通用 |
 
-**推送事件**（主进程 → 渲染端）：`cs:wx:dbChanged`、`cs:issue:changed`、`cs:issue:progress`、`cs:export:progress`、`ai:wb`、`app:navigate`。
+**推送事件**（主进程 → 渲染端）：`cs:wx:dbChanged`、`cs:issue:changed`、`cs:export:progress`、`ai:wb`、`app:navigate`。
 
 ---
 
@@ -604,7 +599,7 @@ schema 分三层，改表前先判断属于哪一层（见 `db/schema/`）：
 | AI | `ai.enabled/baseUrl/apiKey/model/temperature/agent/nativeTools`、`wb.allowReasoner`、`wb.skills.enabled/maxOn`、`cap.disable` |
 | 发送 | `send.agentEnabled`、`send.approve`、`send.dailyLimit`、`send.humanizeDelay`、`send.halted`、`inject.enabled` |
 | 检索 | `search.enabled`、`search.indexDays`、`search.pending:<wxid>` |
-| 群问题 | `monitor.scope`、`issue.autoScan.enabled`、`issue.escalate.enabled`、`issue.escalateUrgentHours`、`issue.escalateUnassignedHours`、`issue.escalateAssignedHours`、`issue.autoMergeDuplicates`、`monitor.followUpHours`、`monitor.backlogHours`、`monitor.autoCloseHours`、`monitor.alertSound` |
+| 群问题 | `monitor.scope`、`issue.autoScan.enabled`、`monitor.followUpHours`、`monitor.backlogHours`、`monitor.autoCloseHours`、`monitor.alertSound` |
 | 飞书 | `lark.appId`、`lark.appSecret`、`feishu.notify.enabled/targets/events/dailyLimit`、`lark.digest.*`、`lark.person.*` |
 | 通用 | `cache.path`、`logs.keepDays`、`logs.ringMax`、`notify.enabled`、`media.ffmpegPath`、`wb.defaultWorkspace` |
 | 密钥/媒体 | `img:{wxid}:xorKey`、`img:{wxid}:aesKey`、`key:{wxid}:error` |

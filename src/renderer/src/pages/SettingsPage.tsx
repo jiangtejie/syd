@@ -215,16 +215,10 @@ function SettingsPage(): React.JSX.Element {
   const [followUpHours, setFollowUpHours] = useState(12)
   // 静默收尾阈值(小时；0 = 关闭该策略)
   const [autoCloseHours, setAutoCloseHours] = useState(72)
-  // 已指派未闭环盯办阈值(小时)
-  const [escalateAssignedHours, setEscalateAssignedHours] = useState(8)
-  // 高置信重复议题自动合并(默认开)
-  const [autoMergeIssue, setAutoMergeIssue] = useState(true)
   // 后台自动增量分析(全部活跃群,不限于当前打开的群;默认开)
   const [autoScanIssue, setAutoScanIssue] = useState(true)
   // 分析范围：仅群聊（默认）/ 群聊 + 单聊
   const [scopeAll, setScopeAll] = useState(false)
-  // 盯办提醒(未指派超时/跟进超时升级;默认开)
-  const [escalateIssue, setEscalateIssue] = useState(true)
   // 历史检索索引（设置页只读展示 + 重建；账号取密钥库里的当前有效账号）
   const [searchIdx, setSearchIdx] = useState<{
     enabled: boolean
@@ -328,10 +322,7 @@ function SettingsPage(): React.JSX.Element {
           ? Math.floor(acRaw)
           : 72
       )
-      setEscalateAssignedHours(hours(cfg['issue.escalateAssignedHours'], 8))
       setAutoScanIssue(cfg['issue.autoScan.enabled'] !== '0')
-      setEscalateIssue(cfg['issue.escalate.enabled'] !== '0')
-      setAutoMergeIssue(cfg['issue.autoMergeDuplicates'] !== '0')
       setScopeAll(cfg['monitor.scope'] === 'all')
       setAgentSendEnabled(cfg['send.agentEnabled'] !== '0')
       setAgentSendApprove(cfg['send.approve'] !== '0')
@@ -375,11 +366,7 @@ function SettingsPage(): React.JSX.Element {
 
   /** 保存口径阈值(失焦/回车)：非法值回落默认并回填输入框；静默收尾允许 0(=关闭策略) */
   const saveThreshold = (
-    key:
-      | 'monitor.backlogHours'
-      | 'monitor.followUpHours'
-      | 'monitor.autoCloseHours'
-      | 'issue.escalateAssignedHours',
+    key: 'monitor.backlogHours' | 'monitor.followUpHours' | 'monitor.autoCloseHours',
     value: number,
     fallback: number,
     apply: (v: number) => void
@@ -1023,18 +1010,6 @@ function SettingsPage(): React.JSX.Element {
               onChange={(v) => setNow('notify.enabled', boolStr(v))}
             />
             <IssueSoundRow />
-            <SwitchRow
-              label="盯办升级提醒"
-              desc="未指派超时(紧急>1h/其余>4h)、已指派长期未闭环与跟进超时的问题,后台每分钟巡检、窗口未聚焦时桌面提醒;同一问题的重复提醒间隔递增(45min → 90min → 3h → 6h)。"
-              checked={escalateIssue}
-              onChange={(v) => {
-                setEscalateIssue(v)
-                void configApi?.set('issue.escalate.enabled', v ? '1' : '0')
-                toast.success(
-                  v ? '已开启:未指派超时/跟进超时自动提醒' : '已关闭盯办提醒(监控页仍可见)'
-                )
-              }}
-            />
             <div className="st-subtitle">飞书推送(推到群/同事单聊)</div>
             <FeishuNotifySection />
           </SettingsCard>
@@ -1126,7 +1101,7 @@ function SettingsPage(): React.JSX.Element {
             {/* 问题监控口径 */}
             <SettingsCard
               title="问题监控口径"
-              desc="应用于监控中心 KPI、群问题面板的逾期徽标与排序提示;数值失焦或回车保存,立即生效。这些阈值也决定「通知与提醒」里盯办提醒的触发时机。"
+              desc="应用于群问题面板的逾期徽标与排序提示;数值失焦或回车保存,立即生效。"
             >
               <SwitchRow
                 label="后台自动增量分析"
@@ -1138,16 +1113,6 @@ function SettingsPage(): React.JSX.Element {
                   toast.success(
                     v ? '已开启:新消息事件 + 60s 巡检自动提取' : '已关闭后台自动分析(仍可手动分析)'
                   )
-                }}
-              />
-              <SwitchRow
-                label="自动合并重复议题"
-                desc="后台每 10 分钟巡检:只有高置信重复(证据几乎完全重合 / 标题逐字一致)才自动合并为一条并归档其余;仅「同客户同类型+时间邻近」这类弱信号不自动处理,仍在监控页「合并重复」里预览确认。"
-                checked={autoMergeIssue}
-                onChange={(v) => {
-                  setAutoMergeIssue(v)
-                  void configApi?.set('issue.autoMergeDuplicates', v ? '1' : '0')
-                  toast.success(v ? '已开启自动合并重复议题' : '已关闭自动合并(仍可手动合并)')
                 }}
               />
               <SwitchRow
@@ -1214,36 +1179,6 @@ function SettingsPage(): React.JSX.Element {
                   onKeyDown={(e) => {
                     if (e.key === 'Enter')
                       saveThreshold('monitor.autoCloseHours', autoCloseHours, 72, setAutoCloseHours)
-                  }}
-                />
-              </FieldRow>
-              <FieldRow
-                label="已指派未闭环阈值"
-                hint="小时:问题已指派跟进人但超过该时长仍未闭环,同样计入盯办升级"
-              >
-                <input
-                  type="number"
-                  min={1}
-                  max={720}
-                  className="st-input st-th-input"
-                  value={escalateAssignedHours}
-                  onChange={(e) => setEscalateAssignedHours(Number(e.target.value))}
-                  onBlur={() =>
-                    saveThreshold(
-                      'issue.escalateAssignedHours',
-                      escalateAssignedHours,
-                      8,
-                      setEscalateAssignedHours
-                    )
-                  }
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter')
-                      saveThreshold(
-                        'issue.escalateAssignedHours',
-                        escalateAssignedHours,
-                        8,
-                        setEscalateAssignedHours
-                      )
                   }}
                 />
               </FieldRow>

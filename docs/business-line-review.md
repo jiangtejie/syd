@@ -224,3 +224,35 @@
 - 工具面：`ai/cap/catalog.ts`（11 业务 + 6 软件 + 6 飞书 + 12 工作区），内置技能默认启用「静态建站」（`ai/workbench/skills.ts:267`）
 - 调度开销：`feedback/scheduler.ts`（60s tick）、`passes/extract.ts`（7 天 / 前 30 群 / 600ms 节奏）
 - 历史判断：`docs/improvement-backlog.md` C1（出站通道）、C2（单聊）、C4（live 是假承诺）
+
+
+---
+
+## 10. P2 执行记录：监控瘦身（2026-12）
+
+按「A 方案」执行：保留**问题清单 + 证据时间线 + 标记同事 + 已处理/搁置/不是问题**，
+删除 KPI、趋势/类型/群榜/积压年龄图表、全量重析/取消、指派跟进人、盯办升级、合并重复、归档历史、快照导出与清空入口。
+
+### 删除清单
+
+| 层 | 删除内容 |
+| --- | --- |
+| 页面 | `MonitorPage` 由 1090 行重写为 ~430 行的清单页（筛选 + 分页 + 抽屉）；删除 `monitorCharts.ts`、`EChart.tsx`、`PlanBanner.tsx`、`useChartTheme.ts`、`lib/theme.ts` |
+| 组态 | 设置页删除「自动合并重复议题 »盯办升级提醒」「已指派未闭环阈值」；飞书事件删除 `issue_escalate` |
+| 引擎 | 删除 `passes/escalate.ts`、`duplicates.ts`；analyzer 删除 `analyzeIssues/cancelIssuesAnalysis/readState/进度出口`；settle 不再自动合并 |
+| 契约 | `cs:issue:*` 由 20 个通道收到 10 个（list/analyzeGroup/listGroup/setGroupScope/groupSenders/clearGroup/setStatus/confirmDoubt/detail/groupBadges）；api/preload 同步 |
+| 工具 | 删除 `assign_issue`（能力面 25 → 24） |
+| 日程 | 删除 `computeMonitorData`（共享指标只保留时间/等待文案）与 KPI 组件 |
+| 依赖 | 移除 `echarts`（lockfile 同步） |
+
+### 指标
+
+- 39 个文件变更，**+491 / −2,900 行**；6 个文件整删；
+- `cs:issue:*` 通道 20 → 10；能力 25 → 24；依赖 12 → 11（echarts 移除）；
+- `typecheck` / `lint` / `test:all`（30 步，digest 自检同步去掉了跟进人断言）/ `build` 全绿。
+
+### 保留的边界
+
+- 问题数据（含历史 `assignee` 字段、`archived` 状态）不删表、不迁数据：已有记录仍能读，只是不再提供指派/归档入口；
+- 跟进/收尾判定、自动提取、群问题面板、同事标记、在聊天中定位保持不变；
+- 日报仍推送「新增/已解决/待处理/无人应/跟进超时/疑似」，不再有「在手量（按跟进人）」。

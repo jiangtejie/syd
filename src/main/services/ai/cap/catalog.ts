@@ -79,10 +79,6 @@ export const WHEN_HINT: Record<string, { oneLine: string; when: string }> = {
   stall_issue: {
     oneLine: '把问题标记为已搁置(写操作,按审批策略确认)',
     when: '用户说“这个问题先搁置 / 暂不处理”时'
-  },
-  assign_issue: {
-    oneLine: '指派/取消问题的跟进人(写操作,按审批策略确认)',
-    when: '用户要求把问题分给某位同事跟进时'
   }
 }
 

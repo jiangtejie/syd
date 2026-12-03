@@ -22,21 +22,15 @@ import {
   type OpenTopicRow
 } from '../../db/repos/issueRepo'
 import {
-  clearAccountFail,
   clearAccountState,
   clearGroupState,
-  getAccountFail,
-  getAccountRunState,
   getGroupStamp,
   getGroupWatermark,
-  saveAccountFail,
-  saveAccountRunState,
   saveGroupStamp,
   saveGroupWatermark,
   type GroupStamp,
   type GroupWatermark
 } from '../../db/repos/issueStateRepo'
-import { inMonitorScope, listExcludedGroups } from './groupScope'
 import { getDb } from '../../db/database'
 import { topicSame, type TopicFacts } from './issueSimilarity'
 import { ruleExtract } from './ruleExtract'
@@ -53,12 +47,7 @@ import {
   UNREPLIED_MERGE_MS,
   type LlmRow
 } from './shared'
-import type {
-  ChatMessage,
-  FeedbackAnalysisState,
-  FeedbackIssue,
-  FeedbackIssueStatus
-} from '../../../shared/types'
+import type { ChatMessage, FeedbackIssue, FeedbackIssueStatus } from '../../../shared/types'
 
 /**
  * 群问题反馈分析器 —— **编排入口**（看板 + 工作台）。
@@ -68,8 +57,7 @@ import type {
  * - ruleExtract.ts 规则提取（LLM 不可用/失败时的兜底：关键词聚类 + 末尾未回复）
  * - llmExtract.ts  LLM 提取（分批消费主区、按段排版、行号回映射、议题级归一化）
  * - reconcile.ts   规则型跟进/收尾判定（跟进中 / 待处理 / 静默收尾 / 超期搁置）
- * - duplicates.ts  存量重复议题合并（人工预览 + 高置信自动）
- * - 本文件         读取窗口与水位、单群/全量分析编排、进度与取消、对外状态与维护入口
+ * - 本文件         读取窗口与水位、单群分析编排、对外维护入口
  *
  * 关键口径：
  * - 窗口：增量按水位（时间 + 序号双线）；首次/重算按自然日窗口；
@@ -80,11 +68,6 @@ import type {
  *   锚点超出回溯范围 → 超期自动搁置(stalled)。LLM 只负责语义闭环（客户确认/已解决）；
  * - 落库策略：稳定 key upsert（含 key 漂移兜底合并），重复分析不重置人工处理状态。
  */
-
-const WINDOW_DAYS = 7
-
-/** 分析的群数上限（按活跃度取最新） */
-const MAX_GROUPS = 30
 
 /** 工作台单群分析节流：距上次尝试（成功或失败）短于该值时自动触发直接跳过（force 忽略） */
 const GROUP_AUTO_REANALYZE_MS = 2 * 60_000
@@ -579,147 +562,9 @@ export interface IssueProgress {
   current?: string
 }
 
-type IssueProgressSink = (p: IssueProgress) => void
-let progressSink: IssueProgressSink | null = null
-
-/** 注入进度出口（IPC 层注册 → 渲染端 cs:issue:progress）；传 null 取消注册 */
-export function setIssueProgressSink(fn: IssueProgressSink | null): void {
-  progressSink = fn
-}
-
-/** 已请求取消的账号（按群边界停下：当前群跑完即中止，已产出的结果保留） */
-const cancelRequested = new Set<string>()
-
-/** 请求取消该账号正在跑的全量重析 */
-export function cancelIssuesAnalysis(wxid: string): void {
-  if (wxid) cancelRequested.add(wxid)
-}
-
-/** 分析并写库（带 in-flight 保护，按账号串行） */
-const runningWxids = new Map<string, Promise<void>>()
-
-export async function analyzeIssues(
-  wxid: string
-): Promise<{ ok: boolean; error?: string; state?: FeedbackAnalysisState }> {
-  const inFlight = runningWxids.get(wxid)
-  if (inFlight) {
-    await inFlight
-    return { ok: true, state: readState(wxid) }
-  }
-  let resolveRun!: () => void
-  const runPromise = new Promise<void>((r) => (resolveRun = r))
-  runningWxids.set(wxid, runPromise)
-  try {
-    const provider = createAiProvider('issue-analyze')
-    const method: 'llm' | 'rule' = provider ? 'llm' : 'rule'
-
-    const sessionsRes = wxService.getSessions(wxid)
-    if (!sessionsRes.ok || !sessionsRes.sessions) {
-      return { ok: false, error: sessionsRes.error || '读取会话失败' }
-    }
-    const now = Date.now()
-    const today = new Date(now)
-    today.setHours(0, 0, 0, 0)
-    const windowStart = today.getTime() - (WINDOW_DAYS - 1) * 24 * 3600_000
-
-    const excluded = listExcludedGroups(wxid)
-    const candidates = sessionsRes.sessions
-      .filter(
-        (s) =>
-          inMonitorScope(s) &&
-          !excluded.has(s.username) &&
-          s.lastTimestamp >= windowStart &&
-          s.displayName.trim() !== ''
-      )
-      .sort((a, b) => b.lastTimestamp - a.lastTimestamp)
-    const groups = candidates.slice(0, MAX_GROUPS)
-    // 覆盖度透明：活跃群超过上限时只扫前 N 个，UI 明示，不再静默截断
-    const capped = candidates.length > groups.length
-
-    let upserted = 0
-    let scanned = 0
-    let cancelled = false
-    cancelRequested.delete(wxid)
-    progressSink?.({ wxid, phase: 'group', done: 0, total: groups.length })
-    // 逐群走 analyzeGroupIssues（force）：统一按群锁、自动闭环，避免与工作台单群分析并发撞车
-    for (const g of groups) {
-      if (cancelRequested.has(wxid)) {
-        cancelled = true
-        break
-      }
-      const r = await analyzeGroupIssues(wxid, g.username, g.displayName, {
-        days: WINDOW_DAYS,
-        force: true
-      })
-      if (r.ok && r.count) upserted += r.count
-      scanned += 1
-      progressSink?.({
-        wxid,
-        phase: 'group',
-        done: scanned,
-        total: groups.length,
-        current: g.displayName
-      })
-    }
-    cancelRequested.delete(wxid)
-    progressSink?.({
-      wxid,
-      phase: cancelled ? 'cancelled' : 'done',
-      done: scanned,
-      total: groups.length
-    })
-
-    const payload = {
-      at: Date.now(),
-      method,
-      count: upserted,
-      groups: scanned,
-      groupsTotal: groups.length,
-      capped,
-      cancelled
-    }
-    saveAccountRunState(wxid, payload)
-    clearAccountFail(wxid) // 成功后清除历史失败标记
-    const state: FeedbackAnalysisState = {
-      running: false,
-      wxid,
-      method,
-      lastAt: payload.at,
-      issueCount: listIssues(wxid).length
-    }
-    return { ok: true, state }
-  } catch (e) {
-    const error = e instanceof Error ? e.message : String(e)
-    saveAccountFail(wxid, error)
-    const state = readState(wxid)
-    return { ok: false, error, state: { ...state, running: false } }
-  } finally {
-    runningWxids.delete(wxid)
-    resolveRun()
-  }
-}
-
 /** 该群是否已有增量水位（后台调度只对已建水位的群做增量；未扫过的群由「打开群/手动」首次全量，避免冷启动风暴） */
 export function hasGroupWatermark(wxid: string, groupUsername: string): boolean {
   return getGroupWatermark(wxid, groupUsername) !== null
-}
-
-/** 读取最近一次分析记录（issue_account_state 持久化；失败标记会随 state.error 返回） */
-export function readState(wxid: string): FeedbackAnalysisState {
-  const state: FeedbackAnalysisState = { running: runningWxids.has(wxid), wxid }
-  const run = getAccountRunState(wxid)
-  if (run) {
-    if (run.method) state.method = run.method
-    state.lastAt = run.at
-    if (run.groups !== undefined) state.groups = run.groups
-    if (run.groupsTotal !== undefined) state.groupsTotal = run.groupsTotal
-    if (run.capped) state.groupsCapped = true
-    if (run.cancelled) state.cancelled = true
-    state.issueCount = listIssues(wxid).length
-  }
-  const fail = getAccountFail(wxid)
-  if (fail?.error) state.error = fail.error.slice(0, 200)
-  return state
 }
 
 export function listFeedbackIssues(wxid: string): FeedbackIssue[] {
@@ -746,7 +591,5 @@ const INCR_TAIL_ROWS = 40
 
 // ── 对外保持原有入口（拆模块后调用方无需改动）──
 export { ISSUE_TYPES } from './shared'
-export { mergeDuplicateIssues } from './duplicates'
-export type { DuplicateMergePlanItem, DuplicateMergeResult } from './duplicates'
 export { reconcileGroupFollowups } from './reconcile'
 export type { ReconcileResult } from './reconcile'

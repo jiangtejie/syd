@@ -10,8 +10,7 @@ import { SenderMarkFold } from './SenderMarkFold'
 import type {
   FeedbackIssue,
   FeedbackIssueDetail,
-  FeedbackIssueStatus,
-  TeamMemberInfo
+  FeedbackIssueStatus
 } from '../../../../shared/types'
 
 /**
@@ -24,41 +23,6 @@ import type {
 
 const DAYS_OPTIONS = [1, 2, 3, 7]
 const DAYS_KEY = 'cs.gipDays'
-
-/** 展开区：跟进人指派（团队成员；空 = 未指派） */
-function OwnerPicker({
-  issue,
-  members,
-  nameOf
-}: {
-  issue: FeedbackIssue | FeedbackIssueDetail
-  members: TeamMemberInfo[]
-  nameOf: (u?: string) => string
-}): React.JSX.Element {
-  const assign = useWorkbenchStore((s) => s.assignGroupIssue)
-  return (
-    <label className="gip-owner" title="指派/更换跟进人（团队成员，空 = 取消指派）">
-      <span className="gip-owner-label">跟进人</span>
-      <select
-        className="ui-select gip-select gip-owner-select"
-        value={issue.assignee ?? ''}
-        onChange={(e) => void assign(issue.id, e.target.value || null)}
-      >
-        <option value="">未指派</option>
-        {members.map((m) => (
-          <option key={m.username} value={m.username}>
-            {nameOf(m.username)}
-          </option>
-        ))}
-      </select>
-      {members.length === 0 && (
-        <span className="gip-owner-hint">
-          暂无团队成员：对话页右键消息「标记为团队客服」后可指派
-        </span>
-      )}
-    </label>
-  )
-}
 
 /** 展开区状态操作 */
 function StatusActions({
@@ -118,8 +82,6 @@ function IssueTimeline({
   detail,
   issue,
   onLocate,
-  members,
-  nameOf,
   wxid,
   teamUsernames,
   onMarkTeam
@@ -127,8 +89,6 @@ function IssueTimeline({
   detail: FeedbackIssueDetail | null
   issue: FeedbackIssue
   onLocate: (ts: number) => void
-  members: TeamMemberInfo[]
-  nameOf: (u?: string) => string
   wxid: string
   teamUsernames: string[]
   onMarkTeam: () => void
@@ -183,7 +143,6 @@ function IssueTimeline({
         ))}
       </div>
       <div className="gip-detail-foot">
-        <OwnerPicker issue={cur} members={members} nameOf={nameOf} />
         <StatusActions issue={cur} />
         <button
           type="button"
@@ -232,9 +191,8 @@ function GroupIssuesPanel(): React.JSX.Element {
   const locateIssueAt = useWorkbenchStore((s) => s.locateIssueAt)
   const activeSessionId = useWorkbenchStore((s) => s.activeSessionId)
   const wxid = useWorkbenchStore((s) => s.wxid)
-  const assignIssue = useWorkbenchStore((s) => s.assignGroupIssue)
   const [teamReloadKey, setTeamReloadKey] = useState(0)
-  const { members, nameOf } = useTeamNames(wxid, teamReloadKey)
+  const { members } = useTeamNames(wxid, teamReloadKey)
   const teamUsernames = useMemo(() => members.map((m) => m.username), [members])
   const [expandedId, setExpandedId] = useState<number | null>(null)
   const [feishuSending, setFeishuSending] = useState(false)
@@ -360,7 +318,7 @@ function GroupIssuesPanel(): React.JSX.Element {
       void confirmAsk({
         title: '本群不再纳入问题监控',
         message:
-          `排除后：本群不再自动提取问题、也不做跟进/收尾判定（不再占用待办与盯办提醒）。` +
+          `排除后：本群不再自动提取问题、也不做跟进/收尾判定（不再占用待办提醒）。` +
           (openCount > 0
             ? `\n\n现有 ${openCount} 条待处理/跟进中记录将一并归档（可在「已归档」里重新打开）。`
             : '') +
@@ -445,27 +403,6 @@ function GroupIssuesPanel(): React.JSX.Element {
                     首现 {fmtTime(it.occurAt)} · 证据 {it.msgCount} 条
                     {it.method === 'llm' ? ' · AI 提炼' : ' · 规则'}
                   </span>
-                  {/* 跟进人从标题行搬到这里：它和「首现/证据/提炼方式」同类（都是元信息），
-                      挤在标题行会按 40~60px 的代价吃掉标题宽度；一键指派按钮也比在标题行里好点得多 */}
-                  {it.assignee ? (
-                    <em className="gip-owner-tag" title={`跟进人：${nameOf(it.assignee)}`}>
-                      {nameOf(it.assignee)}
-                    </em>
-                  ) : it.lastReplyBy ? (
-                    <button
-                      type="button"
-                      className="gip-owner-sug"
-                      title={`${nameOf(it.lastReplyBy)} 回复过这条问题：点击指派为跟进人`}
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        void assignIssue(it.id, it.lastReplyBy ?? null)
-                      }}
-                    >
-                      + 指派给{nameOf(it.lastReplyBy)}
-                    </button>
-                  ) : (
-                    <em className="gip-owner-none">未指派</em>
-                  )}
                 </span>
               </span>
               <span className="gip-cell-x gip-caret">{expanded ? '▾' : '▸'}</span>
@@ -479,8 +416,6 @@ function GroupIssuesPanel(): React.JSX.Element {
                     detail={detail}
                     issue={it}
                     onLocate={locate}
-                    members={members}
-                    nameOf={nameOf}
                     wxid={wxid ?? ''}
                     teamUsernames={teamUsernames}
                     onMarkTeam={() => setTeamReloadKey((k) => k + 1)}

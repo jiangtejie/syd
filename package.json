@@ -70,7 +70,6 @@
     "@larksuiteoapi/node-sdk": "^1.73.3",
     "ai": "^7.0.91",
     "better-sqlite3-multiple-ciphers": "^13.0.3",
-    "echarts": "^6.1.0",
     "exceljs": "^4.4.0",
     "fzstd": "^0.1.1",
     "react-markdown": "^10.1.0",

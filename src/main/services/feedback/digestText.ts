@@ -13,7 +13,6 @@ export interface DigestItem {
   title: string
   /** 已等待时长文案，如「2天3小时」 */
   waitText: string
-  assignee?: string
 }
 
 export interface DigestData {
@@ -37,8 +36,6 @@ export interface DigestData {
   topBacklog: DigestItem[]
   /** 无人应清单 */
   waiting: DigestItem[]
-  /** 按跟进人的在手量 */
-  topAssignees: Array<{ name: string; open: number }>
 }
 
 /** 等待时长文案：2天3小时 / 5小时20分 / 18分钟 */
@@ -53,8 +50,7 @@ export function waitText(ms: number): string {
 }
 
 function itemLine(n: number, it: DigestItem): string {
-  const who = it.assignee ? ` · 跟进:${it.assignee}` : ''
-  return `${n}. [${it.group || '-'}] ${it.type}·${it.title}（等了 ${it.waitText}）${who}`
+  return `${n}. [${it.group || '-'}] ${it.type}·${it.title}（等了 ${it.waitText}）`
 }
 
 export function renderDigest(d: DigestData): string {
@@ -76,10 +72,6 @@ export function renderDigest(d: DigestData): string {
   if (d.waiting.length > 0) {
     out.push('', '🙋 无人应（客户在等）')
     d.waiting.forEach((it, i) => out.push(itemLine(i + 1, it)))
-  }
-
-  if (d.topAssignees.length > 0) {
-    out.push('', '👤 在手量：' + d.topAssignees.map((a) => `${a.name} ${a.open}`).join(' · '))
   }
 
   if (

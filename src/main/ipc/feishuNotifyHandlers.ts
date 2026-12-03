@@ -79,8 +79,7 @@ export function registerFeishuNotifyHandlers(): void {
   })
 
   ipcMain.handle('cs:feishu:notify:setEvent', (_e, evt: string, on: boolean) => {
-    const name: FeishuNotifyEvent | null =
-      evt === 'issue_new' || evt === 'issue_escalate' ? evt : null
+    const name: FeishuNotifyEvent | null = evt === 'issue_new' ? evt : null
     if (!name) return { ok: false as const, error: '未知事件' }
     try {
       setFeishuNotifyEvent(name, !!on)
