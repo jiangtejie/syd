@@ -64,6 +64,10 @@ export const WHEN_HINT: Record<string, { oneLine: string; when: string }> = {
     oneLine: '查看历史消息索引状态（条数/会话数/待回填）',
     when: '用户问“历史能搜到吗/索引好了吗”时'
   },
+  messages_digest: {
+    oneLine: '按时间窗汇总各会话最近消息（今天谁找过我 / 哪些没回）',
+    when: '用户问“今天谁找过我/今天发生了什么/哪些客户在等我回”时'
+  },
   send_message: {
     oneLine: '发送文本消息给指定客户/群(写操作,执行前需人工确认)',
     when: '用户明确要求给某个客户/群发送微信消息时'

@@ -37,6 +37,14 @@ buildSync({
   format: 'cjs',
   outfile: textBundle
 })
+const timeBundle = join(workDir, 'timeWindow.cjs')
+buildSync({
+  entryPoints: [join(root, 'src/main/services/search/timeWindow.ts')],
+  bundle: true,
+  platform: 'node',
+  format: 'cjs',
+  outfile: timeBundle
+})
 const {
   clearIndex,
   ensureSearchSchema,
@@ -45,9 +53,11 @@ const {
   insertMessageRows,
   searchMessages,
   setCursor,
-  toFtsPhrase
+  toFtsPhrase,
+  digestSessions
 } = require(bundle)
 const { indexableText } = require(textBundle)
+const { resolveDigestWindow } = require(timeBundle)
 
 let failed = 0
 const ok = (cond, label, extra = '') => {
@@ -63,10 +73,50 @@ try {
   ensureSearchSchema(db)
 
   const rows = [
-    { sessionId: 'g1@chatroom', sessionName: '保利星荟店对接群', sortSeq: 101, createTime: 1_700_000_000_000, senderUsername: 'wxid_a', senderName: '陈西西', isSend: false, localType: 1, text: '王姐说那批孜然粉明天到' },
-    { sessionId: 'g1@chatroom', sessionName: '保利星荟店对接群', sortSeq: 102, createTime: 1_700_000_100_000, senderUsername: null, senderName: '我', isSend: true, localType: 1, text: '好的，我查一下到货进度' },
-    { sessionId: 'g2@chatroom', sessionName: '南部店物配对接群', sortSeq: 201, createTime: 1_700_000_200_000, senderUsername: 'wxid_b', senderName: '黄巧', isSend: false, localType: 1, text: '鸡爪今天到不了，换供应商' },
-    { sessionId: 'u1', sessionName: '王姐', sortSeq: 301, createTime: 1_700_000_300_000, senderUsername: 'wxid_w', senderName: '王姐', isSend: false, localType: 34, text: '发票开好了拍照发你' }
+    {
+      sessionId: 'g1@chatroom',
+      sessionName: '保利星荟店对接群',
+      sortSeq: 101,
+      createTime: 1_700_000_000_000,
+      senderUsername: 'wxid_a',
+      senderName: '陈西西',
+      isSend: false,
+      localType: 1,
+      text: '王姐说那批孜然粉明天到'
+    },
+    {
+      sessionId: 'g1@chatroom',
+      sessionName: '保利星荟店对接群',
+      sortSeq: 102,
+      createTime: 1_700_000_100_000,
+      senderUsername: null,
+      senderName: '我',
+      isSend: true,
+      localType: 1,
+      text: '好的，我查一下到货进度'
+    },
+    {
+      sessionId: 'g2@chatroom',
+      sessionName: '南部店物配对接群',
+      sortSeq: 201,
+      createTime: 1_700_000_200_000,
+      senderUsername: 'wxid_b',
+      senderName: '黄巧',
+      isSend: false,
+      localType: 1,
+      text: '鸡爪今天到不了，换供应商'
+    },
+    {
+      sessionId: 'u1',
+      sessionName: '王姐',
+      sortSeq: 301,
+      createTime: 1_700_000_300_000,
+      senderUsername: 'wxid_w',
+      senderName: '王姐',
+      isSend: false,
+      localType: 34,
+      text: '发票开好了拍照发你'
+    }
   ]
 
   console.log('\n[1] 写入与去重')
@@ -95,7 +145,11 @@ try {
   const r4 = searchMessages(db, wxid, { query: '到货', sessionId: 'g1@chatroom' })
   ok(r4.hits.length === 1, '按会话过滤', String(r4.hits.length))
   const r5 = searchMessages(db, wxid, { query: '到', sinceMs: 1_700_000_150_000 })
-  ok(r5.hits.length === 1 && r5.hits[0].sessionId === 'g2@chatroom', '按时间下限过滤', String(r5.hits.length))
+  ok(
+    r5.hits.length === 1 && r5.hits[0].sessionId === 'g2@chatroom',
+    '按时间下限过滤',
+    String(r5.hits.length)
+  )
   const r6 = searchMessages(db, wxid, { query: '我', limit: 1 })
   ok(r6.hits.length === 1, 'limit 生效（单字查询）', String(r6.hits.length))
   const r7 = searchMessages(db, wxid, { query: '不存在的词' })
@@ -113,18 +167,52 @@ try {
   ok(getCursor(db, wxid, 'g1@chatroom')?.lastSortSeq === 102, '游标写入')
   setCursor(db, wxid, 'g1@chatroom', { lastSortSeq: 50, lastTs: 1 })
   ok(getCursor(db, wxid, 'g1@chatroom')?.lastSortSeq === 102, '旧游标不会把新游标推回去')
-  setCursor(db, wxid, 'g1@chatroom', { lastSortSeq: 103, lastTs: 1_700_000_110_000, backfillDone: true })
+  setCursor(db, wxid, 'g1@chatroom', {
+    lastSortSeq: 103,
+    lastTs: 1_700_000_110_000,
+    backfillDone: true
+  })
   ok(getCursor(db, wxid, 'g1@chatroom')?.backfillDone === true, 'backfill_done 保留')
 
   console.log('\n[7] 哪些消息该进索引（纯函数）')
-  const m = (patch) => ({ localId: 1, serverId: '', serverSeq: 0, localType: 1, createTime: 1, sortSeq: 9, isSend: false, senderUsername: null, parsedContent: '', rawContent: '', ...patch })
-  ok(indexableText(m({ localType: 1, parsedContent: '孜然粉明天到' })) === '孜然粉明天到', '普通文本')
-  ok(indexableText(m({ localType: 34, parsedContent: '[语音] 8″ 鸡爪到不了' })) === '鸡爪到不了', '语音取转写正文')
-  ok(indexableText(m({ localType: 34, parsedContent: '[语音] 8″' })) === null, '没转写的语音不入索引')
+  const m = (patch) => ({
+    localId: 1,
+    serverId: '',
+    serverSeq: 0,
+    localType: 1,
+    createTime: 1,
+    sortSeq: 9,
+    isSend: false,
+    senderUsername: null,
+    parsedContent: '',
+    rawContent: '',
+    ...patch
+  })
+  ok(
+    indexableText(m({ localType: 1, parsedContent: '孜然粉明天到' })) === '孜然粉明天到',
+    '普通文本'
+  )
+  ok(
+    indexableText(m({ localType: 34, parsedContent: '[语音] 8″ 鸡爪到不了' })) === '鸡爪到不了',
+    '语音取转写正文'
+  )
+  ok(
+    indexableText(m({ localType: 34, parsedContent: '[语音] 8″' })) === null,
+    '没转写的语音不入索引'
+  )
   ok(indexableText(m({ localType: 3, parsedContent: '[图片]' })) === null, '纯图片占位跳过')
-  ok(indexableText(m({ localType: 49, parsedContent: '[文件] 合同.pdf' })) === '合同.pdf', '文件保留文件名')
-  ok(indexableText(m({ localType: 10000, parsedContent: '撤回了一条消息' })) === null, '系统消息跳过')
-  ok(indexableText(m({ localType: 1, parsedContent: '你好', sortSeq: 0 })) === null, 'sort_seq 缺失不入索引（游标依赖它）')
+  ok(
+    indexableText(m({ localType: 49, parsedContent: '[文件] 合同.pdf' })) === '合同.pdf',
+    '文件保留文件名'
+  )
+  ok(
+    indexableText(m({ localType: 10000, parsedContent: '撤回了一条消息' })) === null,
+    '系统消息跳过'
+  )
+  ok(
+    indexableText(m({ localType: 1, parsedContent: '你好', sortSeq: 0 })) === null,
+    'sort_seq 缺失不入索引（游标依赖它）'
+  )
 
   console.log('\n[8] 重建（清空索引）')
   const removed = clearIndex(db, wxid)
@@ -132,6 +220,64 @@ try {
   ok(indexStats(db, wxid).messages === 0, '元数据清空')
   ok(searchMessages(db, wxid, { query: '孜然粉' }).hits.length === 0, 'FTS 表同步清空（不留孤儿）')
   ok(getCursor(db, wxid, 'g1@chatroom') === null, '游标一起清（否则重建会跳过历史）')
+  console.log('\n[9] 摘要时间窗（固定 now=2026-12-03 18:00 本地）')
+  const NOW = new Date(2026, 11, 3, 18, 0, 0, 0).getTime()
+  const wToday = resolveDigestWindow({ now: NOW })
+  ok(
+    wToday.ok &&
+      wToday.sinceMs === new Date(2026, 11, 3, 0, 0, 0, 0).getTime() &&
+      wToday.untilMs === NOW,
+    '今天 = 本地零点到现在'
+  )
+  const wYest = resolveDigestWindow({ now: NOW, date: 'yesterday' })
+  ok(wYest.sinceMs === new Date(2026, 11, 2, 0, 0, 0, 0).getTime(), '昨天从 00:00 开始')
+  ok(
+    wYest.untilMs === new Date(2026, 11, 3, 0, 0, 0, 0).getTime() - 1,
+    '昨天到今天 00:00 前 1ms 结束'
+  )
+  const wDays = resolveDigestWindow({ now: NOW, days: 7 })
+  ok(wDays.sinceMs === NOW - 7 * 86400000, '最近 N 天按 24h 回溯')
+  const wDay = resolveDigestWindow({ now: NOW, date: '2026-11-30' })
+  ok(
+    wDay.sinceMs === new Date(2026, 10, 30, 0, 0, 0, 0).getTime() &&
+      wDay.untilMs === new Date(2026, 11, 1, 0, 0, 0, 0).getTime() - 1,
+    '指定日期 = 本地整天'
+  )
+  ok(resolveDigestWindow({ now: NOW, date: '2026-02-30' }).ok === false, '非法日期明确报错')
+  ok(resolveDigestWindow({ now: NOW, date: 'nonsense' }).ok === false, '无法识别的写法报错')
+
+  console.log('\n[10] 跨会话摘要（每会话只取尾部）')
+  insertMessageRows(db, wxid, rows) // [8] 清过索引，这里重新灌一份
+  const since = 1_700_000_000_000
+  const until = 1_700_000_400_000
+  const dg = digestSessions(db, wxid, { sinceMs: since, untilMs: until })
+  ok(dg.length === 3, '按会话分组', String(dg.length))
+  ok(dg[0].sessionId === 'u1' && dg[1].sessionId === 'g2@chatroom', '按最后消息时间倒序')
+  const g1 = dg.find((g) => g.sessionId === 'g1@chatroom')
+  ok(
+    g1 && g1.count === 2 && g1.messages.length === 2,
+    'g1 两条全在',
+    JSON.stringify(g1 && { c: g1.count, m: g1.messages.length })
+  )
+  ok(
+    g1 && g1.messages[0].text.includes('孜然粉') && g1.messages[1].isSend === true,
+    '消息按时间升序，带是否我方'
+  )
+  const dg1 = digestSessions(db, wxid, { sinceMs: since, untilMs: until, perSession: 1 })
+  ok(
+    dg1.find((g) => g.sessionId === 'g1@chatroom').messages.length === 1,
+    'perSession 只留最后一条'
+  )
+  const dgUn = digestSessions(db, wxid, { sinceMs: since, untilMs: until, onlyUnanswered: true })
+  ok(
+    dgUn.length === 2 && dgUn.every((g) => g.lastIsSend === false),
+    'onlyUnanswered 过滤掉已回会话',
+    String(dgUn.length)
+  )
+  ok(
+    digestSessions(db, wxid, { sinceMs: until + 1, untilMs: until + 1000 }).length === 0,
+    '空窗口返回空数组'
+  )
 } finally {
   try {
     if (db) db.close()

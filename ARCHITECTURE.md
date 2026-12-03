@@ -306,7 +306,8 @@ P1 删掉了第二套引擎（`ai/chat/service.ts`）与会话级能力挂载层
 
 `msg_index`（元数据）+ `msg_fts`（FTS5，trigram）+ `msg_index_cursor`（增量水位与回填断点）。
 连账号即回填最近 30 天（每轮 6 会话 × 4 页，断点续扫），库变更 60s 节流增量；
-工具 `search_messages` / `search_status` 经能力注册表暴露；对话页搜索框走同一 IPC。中文 ≥3 字走 FTS、2 字以内走 LIKE。
+工具 `search_messages` / `search_status` / `messages_digest` 经能力注册表暴露；对话页搜索框走同一 IPC。
+`messages_digest` 按时间窗把每个会话的最后若干条分组返回（可只列「最后一条是客户」的），供模型做「今天谁找过我」这类总结。中文 ≥3 字走 FTS、2 字以内走 LIKE。
 详见 `docs/search-layer-design.md`。
 
 ## 7. 发送执行与闸门（`send/*`）

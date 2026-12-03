@@ -9,7 +9,8 @@ import { listTeamMembers } from '../../../db/repos/teamRepo'
 import { issueStatusLabel } from '../issueLabel'
 import { getSessions, getMessages } from '../../wechat/wxService'
 import { getDb } from '../../../db/database'
-import { searchMessages } from '../../../db/searchStore'
+import { digestSessions, searchMessages } from '../../../db/searchStore'
+import { resolveDigestWindow } from '../../search/timeWindow'
 import { searchStatus } from '../../search/indexer'
 import { enqueueSend } from '../../send/sendService'
 import { fmtStamp } from '../../../../shared/monitorMetrics'
@@ -421,6 +422,68 @@ export const BUILTIN_TOOLS: ToolDef[] = [
           return `${stamp} [${h.sessionName}] ${h.senderName}: ${h.snippet}`
         })
         .join('\n')
+    }
+  },
+  {
+    name: 'messages_digest',
+    kind: 'builtin',
+    needsWx: true,
+    params: {
+      date: { type: 'string', desc: 'today / yesterday / YYYY-MM-DD（默认今天）' },
+      days: { type: 'number', desc: '最近 N 天（优先于 date，1-90）' },
+      only_unanswered: { type: 'boolean', desc: '只列「最后一条是客户发的」会话（谁在等我回）' },
+      max_sessions: { type: 'number', desc: '最多几个会话（1-20，默认 6）' },
+      per_session: { type: 'number', desc: '每会话最多几条消息（1-50，默认 12）' }
+    },
+    description:
+      '按时间窗汇总每个会话最近的消息（跨会话）。用于回答「今天谁找过我」「今天发生了什么」' +
+      '「哪些客户在等我回」这类需要先扫一遍再总结的问题。only_unanswered=true 时只保留最后一条是客户发的会话。' +
+      'args: {"date":"today","only_unanswered":true}',
+    run: async (ctx, args) => {
+      const days = Number(args.days) || 0
+      const win = resolveDigestWindow({ date: String(args.date ?? ''), days })
+      if (!win.ok) return win.error ?? '时间范围无效'
+      const maxSessions = Math.min(Math.max(Math.floor(Number(args.max_sessions) || 6), 1), 20)
+      const perSession = Math.min(Math.max(Math.floor(Number(args.per_session) || 12), 1), 50)
+      const onlyUnanswered = args.only_unanswered === true
+      const idxState = searchStatus(ctx.wxid)
+      if (idxState.messages === 0) {
+        return idxState.pending > 0
+          ? '历史消息索引正在建立（还有 ' + idxState.pending + ' 个会话待回填），稍后再试。'
+          : '历史消息索引为空：请先连接微信账号，后台会回填最近 30 天。'
+      }
+      const sessions = digestSessions(getDb(), ctx.wxid, {
+        sinceMs: win.sinceMs,
+        untilMs: win.untilMs,
+        maxSessions,
+        perSession,
+        onlyUnanswered
+      })
+      if (sessions.length === 0) {
+        return `${win.label}没有${onlyUnanswered ? '等你回复的' : ''}消息。`
+      }
+      const total = sessions.reduce((n, s) => n + s.count, 0)
+      const lines: string[] = [
+        `时间范围：${win.label} · ${sessions.length} 个会话 · ${total} 条消息` +
+          (onlyUnanswered ? '（只列最后一条是客户的会话）' : '')
+      ]
+      const clip = (t: string, n: number): string => (t.length > n ? t.slice(0, n) + '…' : t)
+      sessions.forEach((sg, i) => {
+        const isGroup = sg.sessionId.includes('@chatroom')
+        lines.push(
+          '',
+          `[${i + 1}] ${sg.sessionName}（${isGroup ? '群' : '单聊'}，${sg.count} 条，最后：${sg.lastIsSend ? '我方' : '客户'}）`
+        )
+        for (const m of sg.messages) {
+          const d = new Date(m.ts)
+          const hm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+          lines.push(`${hm} ${m.senderName}: ${clip(m.text, 120)}`)
+        }
+      })
+      // 工作台的证据/工具输出上限是 4000 字符；这里主动收口，避免尾部被静默截断
+      let text = lines.join('\n')
+      if (text.length > 3800) text = `${text.slice(0, 3800)}\n…（已截断：缩小时间窗或减少会话数）`
+      return text
     }
   },
   {

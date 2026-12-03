@@ -292,6 +292,105 @@ export function indexStats(
   }
 }
 
+export interface DigestMessage {
+  ts: number
+  senderName: string
+  isSend: boolean
+  text: string
+}
+
+export interface DigestSession {
+  sessionId: string
+  sessionName: string
+  count: number
+  firstTs: number
+  lastTs: number
+  /** 该会话最后一条是否我方发出（false = 客户在等） */
+  lastIsSend: boolean
+  messages: DigestMessage[]
+}
+
+/**
+ * 按时间窗取「每个会话最近若干条」用于跨会话摘要（今天谁找过我 / 今天发生了什么）。
+ *
+ * 只返回摘要需要的字段，并且**每会话只取最后 N 条**：模型要的是「谁在说什么」，
+ * 不是完整记录；全量会把上下文吃光，也会把成本打上去。
+ */
+export function digestSessions(
+  db: Database.Database,
+  wxid: string,
+  opts: {
+    sinceMs: number
+    untilMs: number
+    maxSessions?: number
+    perSession?: number
+    /** true = 只保留「最后一条是客户发的」会话（谁在等我回） */
+    onlyUnanswered?: boolean
+  }
+): DigestSession[] {
+  const maxSessions = Math.min(Math.max(Math.floor(opts.maxSessions ?? 6), 1), 20)
+  const perSession = Math.min(Math.max(Math.floor(opts.perSession ?? 12), 1), 50)
+  const groups = db
+    .prepare(
+      `SELECT session_id, MAX(session_name) AS session_name, COUNT(*) AS n,
+              MIN(create_time) AS first_ts, MAX(create_time) AS last_ts
+         FROM msg_index
+        WHERE wxid = ? AND create_time >= ? AND create_time <= ?
+        GROUP BY session_id
+        ORDER BY last_ts DESC`
+    )
+    .all(wxid, Math.floor(opts.sinceMs), Math.floor(opts.untilMs)) as Array<{
+    session_id: string
+    session_name: string
+    n: number
+    first_ts: number
+    last_ts: number
+  }>
+
+  const tailStmt = db.prepare(
+    `SELECT create_time, sender_name, is_send, text
+       FROM msg_index
+      WHERE wxid = ? AND session_id = ? AND create_time >= ? AND create_time <= ?
+      ORDER BY create_time DESC, id DESC
+      LIMIT ?`
+  )
+
+  const out: DigestSession[] = []
+  // 只看窗口内最近的若干会话：即便过滤掉「已回」的，也不至于为一条答案扫几百个会话
+  const groupsScanned = groups.slice(0, maxSessions * 5)
+  for (const g of groupsScanned) {
+    const raw = tailStmt.all(
+      wxid,
+      g.session_id,
+      Math.floor(opts.sinceMs),
+      Math.floor(opts.untilMs),
+      perSession
+    ) as Array<{ create_time: number; sender_name: string; is_send: number; text: string }>
+    if (raw.length === 0) continue
+    const messages = raw
+      .map((r) => ({
+        ts: r.create_time,
+        senderName: r.sender_name,
+        isSend: r.is_send === 1,
+        text: r.text
+      }))
+      .reverse()
+    const lastIsSend = messages[messages.length - 1]?.isSend === true
+    if (opts.onlyUnanswered && lastIsSend) continue
+    out.push({
+      sessionId: g.session_id,
+      sessionName: g.session_name || g.session_id,
+      count: Number(g.n) || messages.length,
+      firstTs: Number(g.first_ts) || messages[0].ts,
+      lastTs: Number(g.last_ts) || messages[messages.length - 1].ts,
+      lastIsSend,
+      messages
+    })
+    if (out.length >= maxSessions) break
+  }
+  return out
+}
+
 /** 清掉某账号的索引（可重建：派生数据，不是用户资产） */
 export function clearIndex(db: Database.Database, wxid: string): number {
   let removed = 0

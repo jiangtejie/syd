@@ -106,6 +106,11 @@ const WB_PRESETS: Array<{ label: string; text: string; hint: string }> = [
     hint: '今日待跟进清单'
   },
   {
+    label: '今天谁找过我',
+    text: '用 messages_digest 看今天有哪些会话有新消息：先列出最后一条由客户发出、我还没回复的（按等待时长），再简要总结今天的主要话题与需要我跟进的事。',
+    hint: '今天谁找过我'
+  },
+  {
     label: '近 7 天问题汇总',
     text: '汇总近 7 天各群反馈的问题：按群与类型归类，标注仍待处理的条数与严重程度，指出 2-3 个最值得优先处理的。',
     hint: '近 7 天群问题汇总'
