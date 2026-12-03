@@ -29,11 +29,7 @@ import {
 } from './services/wechat/injectShots'
 import { clearPlainDbCache } from './services/wechat/decrypt'
 import { listTables } from './db/schema'
-import {
-  reconcileInterruptedTasks,
-  startDbHousekeeping,
-  stopDbHousekeeping
-} from './db/housekeeping'
+import { startDbHousekeeping, stopDbHousekeeping } from './db/housekeeping'
 import { consumeCrashMarker, installCrashGuard } from './services/crashGuard'
 import { getConfigBoolean } from './db/repos/config'
 import { APP_NAME } from '../shared/appInfo'
@@ -53,12 +49,9 @@ import { registerCustomerHandlers } from './ipc/customerHandlers'
 import { registerExportHandlers } from './ipc/exportHandlers'
 import { registerWorkbenchHandlers } from './ipc/workbenchHandlers'
 import { registerLogHandlers } from './ipc/logsHandlers'
-import { registerReportHandlers } from './ipc/reportHandlers'
 import { registerFeishuNotifyHandlers } from './ipc/feishuNotifyHandlers'
-import { startReportScheduler, stopReportScheduler } from './services/report/scheduler'
 import { createLogger } from './services/logging'
 import { startMediaHousekeeping, stopMediaHousekeeping } from './services/media/mediaCache'
-import { migrateArchiveLayout } from './services/report/mediaArchive'
 
 const appLog = createLogger('app')
 import { stopAllWatches, setOnDbChangedNotify } from './services/wechat/watchService'
@@ -336,8 +329,7 @@ function buildAppMenu(): void {
 }
 
 // 崩溃兜底尽早注册：启动早期（建库/迁移）崩掉时也要留痕，否则用户只说「软件自己关了」，
-// 开发拿不到堆栈。同时记下进程启动时刻，供下面的「启动对账」判定哪些任务是上一进程遗留的。
-const processStartedAt = Date.now()
+// 开发拿不到堆栈。
 installCrashGuard()
 
 // 单实例锁：客服工作台只允许一个实例
@@ -379,13 +371,6 @@ if (!app.requestSingleInstanceLock()) {
       }
     }
 
-    // 启动对账：上一个进程留下的「运行中」任务改判 interrupted。
-    // 断电/杀进程/升级重启后这些行不会被任何东西收尾，界面会一直显示「运行中」，
-    // 运营以为通道还在跑，实际它再也不会自动跑（数字员工停摆最隐蔽）。
-    const rec = reconcileInterruptedTasks(getDb(), processStartedAt)
-    if (rec.reportRun > 0) {
-      appLog.warn(`启动对账：中断任务改判 report_run ${rec.reportRun}`)
-    }
     // 上次是异常退出？写一条 error 日志（设置页日志可查），不再只表现为「软件自己关了」
     const crash = consumeCrashMarker()
     if (crash) {
@@ -429,7 +414,6 @@ if (!app.requestSingleInstanceLock()) {
     registerExportHandlers()
     registerWorkbenchHandlers()
     registerLogHandlers()
-    registerReportHandlers()
     registerFeishuNotifyHandlers()
     registerMediaProtocol()
 
@@ -437,17 +421,8 @@ if (!app.requestSingleInstanceLock()) {
     startInjectShotsHousekeeping()
     // 媒体展示缓存 + 语音缓存:同一节奏的容量治理(归档目录不参与,见 media/mediaCache.ts)
     startMediaHousekeeping()
-    // 历史归档目录迁移(散落在 media 根的归档 → archive/;非破坏、配置门控、幂等)
-    try {
-      migrateArchiveLayout()
-    } catch (err) {
-      appLog.warn(`归档目录迁移失败: ${err instanceof Error ? err.message : String(err)}`)
-    }
     // 审计表保留期清理(feishu_send_log / send_log)
     startDbHousekeeping()
-
-    // 数据上报·定时任务:恢复启用的任务调度
-    startReportScheduler()
 
     // 微信库变更 → 新消息提醒（节流 + 聚焦抑制）
     setOnDbChangedNotify(notifyNewMessage)
@@ -478,7 +453,6 @@ app.on('window-all-closed', () => {
 
 app.on('before-quit', () => {
   isQuitting = true
-  stopReportScheduler()
   closeDb()
   stopAllWatches()
   stopIssueScheduler()

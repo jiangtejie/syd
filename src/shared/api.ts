@@ -30,11 +30,7 @@ import type {
   TeamMemberInfo,
   ChatSessionItem,
   ChatMsgItem,
-  AiChatEvent,
-  ReportJobInfo,
-  ReportJobInput,
-  ReportPgTarget,
-  ReportRunInfo
+  AiChatEvent
 } from './types'
 export interface KeyActionResult {
   success: boolean
@@ -778,31 +774,5 @@ export interface CsApi {
     onEvent: (
       callback: (evt: AiChatEvent & { sessionId?: number; runId?: string }) => void
     ) => () => void
-  }
-  report: {
-    list: () => Promise<Result<{ jobs?: ReportJobInfo[] }>>
-    save: (input: ReportJobInput) => Promise<{ ok: boolean; id?: number; error?: string }>
-    remove: (id: number) => Promise<{ ok: boolean; error?: string }>
-    setEnabled: (id: number, enabled: boolean) => Promise<{ ok: boolean; error?: string }>
-    runNow: (id: number) => Promise<{ ok: boolean; summary?: string; error?: string }>
-    cancel: (id: number) => Promise<{ ok: boolean; error?: string }>
-    onProgress: (
-      callback: (payload: {
-        jobId: number
-        running: boolean
-        phase?: 'sessions' | 'media' | 'done'
-        status?: string
-        summary?: string
-        total?: number
-        done?: number
-        added?: number
-        elapsedMs?: number
-      }) => void
-    ) => () => void
-    testConn: (opts: {
-      target?: ReportPgTarget
-      jobId?: number
-    }) => Promise<{ ok: boolean; error?: string }>
-    history: (id: number) => Promise<Result<{ runs?: ReportRunInfo[] }>>
   }
 }

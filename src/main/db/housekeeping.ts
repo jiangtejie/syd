@@ -54,9 +54,6 @@ export function pruneAuditTables(): PruneResult {
   return out
 }
 
-// 启动对账的实现在 db/reconcile.ts（独立模块，可离线自检）：见那里的注释。
-export { reconcileInterruptedTasks, type ReconcileResult } from './reconcile'
-
 let timer: NodeJS.Timeout | null = null
 
 /** 启动即清一轮 + 每 6h 一次（幂等：同一进程只挂一次） */

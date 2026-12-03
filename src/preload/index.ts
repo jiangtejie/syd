@@ -19,8 +19,6 @@ import type {
   LarkDigestConfig,
   FeedbackIssue,
   FeedbackIssueDetail,
-  ReportJobInfo,
-  ReportRunInfo,
   TeamMemberInfo,
   KeySource,
   DbChangedPayload,
@@ -758,30 +756,6 @@ const api: PreloadApi = {
         ipcRenderer.invoke('cs:app:clearCache'),
       setTheme: (mode: 'light' | 'dark' | 'system'): Promise<{ ok: boolean; dark?: boolean }> =>
         ipcRenderer.invoke('cs:app:setTheme', mode)
-    },
-    report: {
-      list: (): Promise<Result<{ jobs?: ReportJobInfo[] }>> => ipcRenderer.invoke('cs:report:list'),
-      save: (input): Promise<{ ok: boolean; id?: number; error?: string }> =>
-        ipcRenderer.invoke('cs:report:save', input),
-      remove: (id: number): Promise<{ ok: boolean; error?: string }> =>
-        ipcRenderer.invoke('cs:report:remove', id),
-      setEnabled: (id: number, enabled: boolean): Promise<{ ok: boolean; error?: string }> =>
-        ipcRenderer.invoke('cs:report:setEnabled', id, enabled),
-      runNow: (id: number): Promise<{ ok: boolean; summary?: string; error?: string }> =>
-        ipcRenderer.invoke('cs:report:runNow', id),
-      cancel: (id: number): Promise<{ ok: boolean; error?: string }> =>
-        ipcRenderer.invoke('cs:report:cancel', id),
-      onProgress: (callback) => {
-        const listener = (
-          _e: Electron.IpcRendererEvent,
-          payload: Parameters<typeof callback>[0]
-        ): void => callback(payload)
-        ipcRenderer.on('cs:report:progress', listener)
-        return () => ipcRenderer.removeListener('cs:report:progress', listener)
-      },
-      testConn: (opts) => ipcRenderer.invoke('cs:report:testConn', opts),
-      history: (id: number): Promise<Result<{ runs?: ReportRunInfo[] }>> =>
-        ipcRenderer.invoke('cs:report:history', id)
     }
   }
 }

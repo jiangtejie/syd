@@ -256,7 +256,9 @@ main/db/reconcile.ts                     ~43   ← 只剩 report_run 一个数�
 | `main/index.ts` | :60、:64、:68、:442、:459、:467、:498 | 删 `registerReportHandlers`、`startReportScheduler/stopReportScheduler`、`migrateArchiveLayout()` |
 | `main/index.ts` | :33 import、:392–394 调用 | 对账的唯一数据源（`report_run`）随本提交消失 → 整个调用与 import 删掉 |
 | `main/db/reconcile.ts` | 全文件 | 删（只剩 `report_run` 分支）；`scripts/task-reconcile-selftest.mjs` 与 `test:reconcile` 同步删 |
-| `renderer/src/pages/SettingsPage.tsx` | :15、:598、:657–661 | 删 `'report'` tab 与面板 |
+| `renderer/src/pages/SettingsPage.tsx` | :15、:598、:657–661 | 删 `'report'` tab 与面板（`SettingsTab` 联合类型与 `SETTINGS_TAB_KEYS` 同步） |
+| `main/db/housekeeping.ts` | :57–58 | 删 `reconcileInterruptedTasks` 的转出口（reconcile.ts 已删） |
+| `main/index.ts` | :333 | `processStartedAt` 只服务对账，删除后成未使用变量 |
 
 ### C. 契约 / 数据 / 测试
 
@@ -264,11 +266,16 @@ main/db/reconcile.ts                     ~43   ← 只剩 report_run 一个数�
 - `shared/types.ts`：`ReportPgTarget / ReportChatScope / ReportScheduleKind / ReportJobInput / ReportJobInfo / ReportRunInfo`。
 - 表：`report_job`、`report_cursor`、`report_run` —— 停写不 DROP。
 - 依赖：`pg` + `@types/pg` 从 `package.json` 移除（**electron 打包后会少一个 native/纯 JS 依赖树**）。
-- 脚本：删 `scripts/task-reconcile-selftest.mjs` 与 `package.json` 的 `test:reconcile`（`test:all` 同步）。
+- 脚本：删 `scripts/task-reconcile-selftest.mjs` 与 `test:reconcile`；**`report-voice-selftest.mjs` 改名为 `voice-text-selftest.mjs`**（它 80% 测的是 `media/voiceText.ts`，只有第 7 节测 `report/messageText.ts`，删该节后保留），`test:report-voice` → `test:voice-text`；删 `report-voice-pg-smoke.mjs` 与 `test:report-voice-pg`。
 - 文档：`docs/report-tasks-design.md` 删除。
 
 ### D. 验收
 `npm run typecheck && npm run lint && npm run test:all`
+
+### E. 执行记录（2026-12）
+- 实际：**22 个文件变更 / +13 / -3,829 行**（12 删除 + 1 重命名 + 1 文档）；`test:all` 全绿。
+- 偏差：① `housekeeping.ts` 里有 `reconcile` 的转出口，删文件后必须一起删；② `processStartedAt` 只服务对账，删除后变未使用变量；③ `report-voice-selftest` 不能整删——它大部分测的是 `media/voiceText.ts`（语音文本口径，产品仍在用），改名为 `voice-text-selftest` 并只删第 7 节；④ `messageText.ts` 随上报一起删，其 5 条断言不再保留。
+- 结果：`pg` 依赖移除，`test:all` 从 32 步降到 29 步（`test:report-voice`→`test:voice-text`、删 `test:reconcile`/`test:report-voice-pg`）。
 
 ---
 

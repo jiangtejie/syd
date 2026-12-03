@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * 上报链路的语音自检（纯函数，零依赖）：
- *   node --experimental-strip-types scripts/report-voice-selftest.mjs
+ * 语音文本口径自检（纯函数，零依赖）：
+ *   node --experimental-strip-types scripts/voice-text-selftest.mjs
  *
  * 为什么值得钉死：语音是唯一「消息里只有占位、真内容在别处」的类型 ——
  * 读取层合流、落库两列、转写挑选、归档命名四处口径只要有一处写歪，
@@ -20,7 +20,6 @@ import {
   voiceRowOf,
   voiceTimeCandidates
 } from '../src/main/services/media/voiceText.ts'
-import { contentFor, localTypeName } from '../src/main/services/report/messageText.ts'
 
 let failed = 0
 const log = (ok, name, detail) => {
@@ -133,13 +132,6 @@ const colNoXml = voiceColumnsOf({ localType: 34, parsedContent: '[语音] 6″ �
 log(colNoXml.voiceText === '嗯' && colNoXml.voiceDurationMs === 6000, 'XML 缺时长时用内容里的秒数兜底')
 const colText = voiceColumnsOf({ localType: 1, parsedContent: '你好' })
 log(colText.voiceText === null && colText.voiceDurationMs === null, '非语音 → 两列全 null')
-
-console.log('\n[7] 类型名与占位正文（不受语音改动影响）')
-log(localTypeName({ localType: 34 }) === '语音消息', '34 → 语音消息（chat-sync 命名）')
-log(localTypeName({ localType: 1 }) === '文本消息', '1 → 文本消息')
-log(localTypeName({ localType: 49, fileName: 'a.pdf' }) === '文件消息', '49 型按字段细分')
-log(contentFor({ parsedContent: '[语音] 8″ 文本' }, '语音消息') === '[语音] 8″ 文本', '有解析结果就用解析结果')
-log(contentFor({ parsedContent: '' }, '语音消息') === '[语音]', '解析为空 → 类型占位')
 
 console.log(failed === 0 ? '\n全部通过 ✅' : `\n${failed} 项未通过 ❌`)
 process.exit(failed === 0 ? 0 : 1)

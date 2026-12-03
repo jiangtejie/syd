@@ -12,7 +12,6 @@ import WorkbenchReliabilitySection from '../components/settings/WorkbenchReliabi
 import AiRunPanel from '../components/settings/AiRunPanel'
 import { FeishuNotifySection } from '../components/settings/FeishuNotifySection'
 import WorkbenchSkillsSection from '../components/settings/WorkbenchSkillsSection'
-import ReportJobsSection from '../components/settings/ReportJobsSection'
 import { LogSection } from '../components/settings/LogSection'
 import { FieldRow, SettingsCard, StatusPill, SwitchRow } from '../components/settings/ui'
 import { toast } from '../stores/toast'
@@ -163,7 +162,7 @@ function IssueSoundRow(): React.JSX.Element {
 }
 
 /** 设置页 Tab 板块 */
-type SettingsTab = 'wechat' | 'ai' | 'send' | 'other' | 'workbench' | 'report' | 'logs'
+type SettingsTab = 'wechat' | 'ai' | 'send' | 'other' | 'workbench' | 'logs'
 
 const SETTINGS_TAB_KEYS: readonly SettingsTab[] = [
   'wechat',
@@ -171,7 +170,6 @@ const SETTINGS_TAB_KEYS: readonly SettingsTab[] = [
   'send',
   'other',
   'workbench',
-  'report',
   'logs'
 ]
 /** 记住上次所选 Tab（localStorage，首次进入默认「微信数据」） */
@@ -525,7 +523,6 @@ function SettingsPage(): React.JSX.Element {
             ['workbench', 'AI 工作台'],
             ['send', '发送与频控'],
             ['other', '偏好与数据'],
-            ['report', '定时任务'],
             ['logs', '日志']
           ] as Array<[SettingsTab, string]>
         ).map(([key, label]) => (
@@ -572,12 +569,6 @@ function SettingsPage(): React.JSX.Element {
 
           {/* 技能卡由 WorkbenchSkillsSection 自带卡头（此前外面又包了一层，标题重复） */}
           <WorkbenchSkillsSection />
-        </div>
-      )}
-
-      {tab === 'report' && (
-        <div className="st-tab-panel">
-          <ReportJobsSection />
         </div>
       )}
 
