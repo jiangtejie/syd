@@ -599,7 +599,7 @@ schema 分三层，改表前先判断属于哪一层（见 `db/schema/`）：
 | AI | `ai.enabled/baseUrl/apiKey/model/temperature/agent/nativeTools`、`wb.allowReasoner`、`wb.skills.enabled/maxOn`、`cap.disable` |
 | 发送 | `send.agentEnabled`、`send.approve`、`send.dailyLimit`、`send.humanizeDelay`、`send.halted`、`inject.enabled` |
 | 检索 | `search.enabled`、`search.indexDays`、`search.pending:<wxid>` |
-| 群问题 | `monitor.scope`、`issue.autoScan.enabled`、`monitor.followUpHours`、`monitor.backlogHours`、`monitor.autoCloseHours`、`monitor.alertSound` |
+| 群问题 | `monitor.scope`、`issue.autoScan.enabled`、`monitor.followUpHours`、`monitor.autoCloseHours`、`monitor.alertSound` |
 | 飞书 | `lark.appId`、`lark.appSecret`、`feishu.notify.enabled/targets/events/dailyLimit`、`lark.digest.*`、`lark.person.*` |
 | 通用 | `cache.path`、`logs.keepDays`、`logs.ringMax`、`notify.enabled`、`media.ffmpegPath`、`wb.defaultWorkspace` |
 | 密钥/媒体 | `img:{wxid}:xorKey`、`img:{wxid}:aesKey`、`key:{wxid}:error` |

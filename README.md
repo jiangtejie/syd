@@ -258,7 +258,6 @@ npm run test:win         # 仅微信窗口识别 + 搜索结果行/会话标题�
 | --- | --- | --- |
 | `issue.autoScan.enabled` | 1 | 后台自动增量提取（含新群冷启动补扫，每分钟 1 个群） |
 | `monitor.followUpHours` | 12 | 跟进超时阈值 |
-| `monitor.backlogHours` | 48 | 积压超时阈值 |
 | `monitor.autoCloseHours` | 72 | 静默收尾阈值（0 = 关闭） |
 | `monitor.alertSound` | 1 | 新问题提示音 |
 | `send.agentEnabled` / `send.approve` | — | AI 参与发送 / 需人工审批 |

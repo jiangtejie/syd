@@ -429,22 +429,6 @@ export interface FeedbackIssueDetail extends FeedbackIssue {
 }
 
 /** 分析任务运行态（看板按钮与提示用） */
-export interface FeedbackAnalysisState {
-  running: boolean
-  wxid?: string
-  method?: FeedbackIssueMethod
-  error?: string
-  lastAt?: number
-  issueCount?: number
-  /** 上次全量重析实际覆盖的群数 */
-  groups?: number
-  /** 窗口内活跃群总数（groups < groupsTotal 说明被 MAX_GROUPS 截断） */
-  groupsTotal?: number
-  /** 活跃群超过单次扫描上限（UI 明示未覆盖全部群） */
-  groupsCapped?: boolean
-  /** 上次全量重析被用户取消（已扫过的群结果保留） */
-  cancelled?: boolean
-}
 
 export interface FeedbackTypeCount {
   type: FeedbackIssueType

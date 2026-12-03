@@ -23,7 +23,7 @@ export function cfgHours(key: string, fallback: number): number {
   return Number.isFinite(n) && n > 0 ? Math.floor(n) : fallback
 }
 
-/** 数据变更广播：渲染端据此刷新列表/徽标；added=新问题数，escalate=盯办条数，settled=收尾写入条数 */
+/** 数据变更广播：渲染端据此刷新列表/徽标；added=新问题数，settled=收尾写入条数 */
 export function sendChanged(wxid: string, extra: { added?: number; settled?: number }): void {
   for (const win of BrowserWindow.getAllWindows()) {
     win.webContents.send('cs:issue:changed', { at: Date.now(), wxid, ...extra })

@@ -102,7 +102,7 @@ export function registerIssueHandlers(): void {
   })
 
   /**
-   * 群级参与开关：excluded=true 该群不再参与自动分析（后台增量 / 收尾巡检 / 全量重析）；
+   * 群级参与开关：excluded=true 该群不再参与自动分析（后台增量 / 收尾巡检）；
    * archiveOpen=true 时顺带把现有 open 记录归档（archived_from='excluded'，可重新打开）。
    */
   ipcMain.handle(

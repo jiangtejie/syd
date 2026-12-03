@@ -140,9 +140,7 @@ function WorkbenchApprovalSection(): React.JSX.Element {
         {errorTip && <span className="st-bad">{errorTip}</span>}
       </div>
       <div className="ag-scope">
-        作用于所有需要确认的写操作工具:代发微信消息、标记问题已解决/搁置、指派跟进人、工作区写/删、
-        AI 生图等。**同时作用于「AI 页」与「飞书/IM 渠道」两条链路**:
-        飞书里下指令触发写操作时,人工审批模式会先在飞书会话里发确认卡片(回复「确认」执行),完全访问模式则直接执行。
+        作用于所有需要确认的写操作工具:代发微信消息、标记问题已解决/搁置、工作区写/删、AI 生图等。
         「始终允许」名单优先于默认策略;会话级「本轮允许」为临时放行,不在此保存。
       </div>
     </div>

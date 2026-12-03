@@ -23,7 +23,7 @@ interface Props {
  * 契约：本组件只回传一次用户选择，不做任何关闭动作 —— 宿主 onResolve 负责 close()。
  * 历史坑（务必别改回去）：旧实现确认按钮先调 onClose() 再调 onConfirm()，而 onClose 会把
  * Promise 以 false 结掉并清空 options，随后的 onConfirm 变成空操作 —— 于是「确认」永远等于
- * 「取消」，表现为「排除监控 / 合并重复 / 清空重析」这类按钮点了没反应。
+ * 「取消」，表现为「排除监控 / 清空重析」这类按钮点了没反应。
  */
 function ConfirmDialog({ options, onResolve }: Props): React.JSX.Element | null {
   const cancelRef = useRef<HTMLButtonElement>(null)

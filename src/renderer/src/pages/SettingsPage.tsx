@@ -211,7 +211,6 @@ function SettingsPage(): React.JSX.Element {
   const [clearArmed, setClearArmed] = useState(false)
   const [version, setVersion] = useState('')
   // 问题监控口径(小时):积压超时 / 跟进超时
-  const [backlogHours, setBacklogHours] = useState(48)
   const [followUpHours, setFollowUpHours] = useState(12)
   // 静默收尾阈值(小时；0 = 关闭该策略)
   const [autoCloseHours, setAutoCloseHours] = useState(72)
@@ -313,7 +312,6 @@ function SettingsPage(): React.JSX.Element {
         const n = Number(v)
         return Number.isFinite(n) && n > 0 ? Math.floor(n) : fb
       }
-      setBacklogHours(hours(cfg['monitor.backlogHours'], 48))
       setFollowUpHours(hours(cfg['monitor.followUpHours'], 12))
       // 自动收尾允许 0（=关闭），不能用上面的 hours()（它把 0 当非法值回落默认）
       const acRaw = Number(cfg['monitor.autoCloseHours'])
@@ -366,7 +364,7 @@ function SettingsPage(): React.JSX.Element {
 
   /** 保存口径阈值(失焦/回车)：非法值回落默认并回填输入框；静默收尾允许 0(=关闭策略) */
   const saveThreshold = (
-    key: 'monitor.backlogHours' | 'monitor.followUpHours' | 'monitor.autoCloseHours',
+    key: 'monitor.followUpHours' | 'monitor.autoCloseHours',
     value: number,
     fallback: number,
     apply: (v: number) => void
@@ -1125,23 +1123,6 @@ function SettingsPage(): React.JSX.Element {
                   toast.success(v ? '已开启：单聊也会被分析' : '已恢复：仅分析群聊')
                 }}
               />
-              <FieldRow label="积压超时阈值" hint="小时:问题首现超过该时长未闭环即标为「积压超时」">
-                <input
-                  type="number"
-                  min={1}
-                  max={720}
-                  className="st-input st-th-input"
-                  value={backlogHours}
-                  onChange={(e) => setBacklogHours(Number(e.target.value))}
-                  onBlur={() =>
-                    saveThreshold('monitor.backlogHours', backlogHours, 48, setBacklogHours)
-                  }
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter')
-                      saveThreshold('monitor.backlogHours', backlogHours, 48, setBacklogHours)
-                  }}
-                />
-              </FieldRow>
               <FieldRow
                 label="跟进超时阈值"
                 hint="小时:客服回复后超过该时长仍未闭环即标为「跟进超时」"
