@@ -6,6 +6,9 @@
 >
 > **失效项（2026-09 追加）**：涉及 `GrowthPage.tsx` / `components/growth/*` / `growth*.css` 的章节与表格行
 > 已随营销模块**整体下线**失效；行内保留原样以存证，不要再按它们排期。
+
+> **失效项（2026-12 P1 追加）**：值班页（DutyPage/duty.css）、运营看板（DashboardPage/dashboard.css）、
+> 客户页的「数字员工」批量条已下线；涉及它们的行数、交互与信息架构结论只作历史记录。
 >
 > **组件已删（2026-11 追加）**：`components/ui/Modal.tsx` 与 `Feedback.tsx`（`Spinner/Empty/ErrBar`）
 > 建好后**一直零 import**，已随死代码清理删除（见 `improvement-backlog.md` A6）；只被它们使用的

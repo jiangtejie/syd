@@ -5,7 +5,6 @@ import { getConfig } from '../../../db/repos/config'
 import { listAccounts as listKeyAccounts } from '../../keyStoreService'
 import { fmtStamp } from '../../../../shared/monitorMetrics'
 import { getSessions } from '../../wechat/wxService'
-import { listFeedbackIssues } from '../../feedback/analyzer'
 import type { ToolCtx, ToolDef } from '../chat/skills'
 
 /**
@@ -71,40 +70,6 @@ function csStats(): { chats: number; msgs: number; issues: number } {
   }
 }
 
-/** 问题聚合(按绑定账号) */
-function issueAgg(
-  wxid: string,
-  days: number
-): {
-  open: number
-  done: number
-  doubt: number
-  urgent: number
-  overdue: number
-  newIn: number
-} {
-  const list = listFeedbackIssues(wxid)
-  const from = Date.now() - days * 86_400_000
-  let open = 0
-  let done = 0
-  let doubt = 0
-  let urgent = 0
-  let overdue = 0
-  let newIn = 0
-  for (const it of list) {
-    if (it.status === 'open') {
-      open++
-      if (it.needConfirm) doubt++
-      if (it.severity === '紧急') urgent++
-      if (it.followUpOverdue) overdue++
-    } else if (it.status === 'done') {
-      done++
-    }
-    if ((it.createdAt ?? 0) >= from) newIn++
-  }
-  return { open, done, doubt, urgent, overdue, newIn }
-}
-
 function defOf(
   name: string,
   needsWx: boolean,
@@ -128,7 +93,7 @@ function defOf(
 
 /** 全部软件能力 defs(注册表目录与执行链共用) */
 export function softwareToolDefs(): ToolDef[] {
-  return [softwareStatusDef(), dataScopeDef(), biStatsDef(), memoryViewDef(), exportPreviewDef()]
+  return [softwareStatusDef(), dataScopeDef()]
 }
 
 export function findSoftwareTool(name: string): ToolDef | undefined {
@@ -199,104 +164,4 @@ function dataScopeDef(): ToolDef {
       )
     }
   )
-}
-
-function biStatsDef(): ToolDef {
-  return defOf(
-    'bi_stats',
-    true,
-    '业务统计(只读):问题 待办/跟进/紧急/今日/近7日/疑似 + 高频群 + 活跃会话。args:{}',
-    async (wxid) => {
-      const agg = issueAgg(wxid, 7)
-      const dayStart = new Date()
-      dayStart.setHours(0, 0, 0, 0)
-      const today = issueAgg(wxid, 1)
-      // 高频问题群 Top5
-      let topGroups: string[] = []
-      try {
-        const freq = new Map<string, number>()
-        for (const it of listFeedbackIssues(wxid)) {
-          const g = it.groupName || it.groupUsername || ''
-          if (g) freq.set(g, (freq.get(g) ?? 0) + 1)
-        }
-        topGroups = [...freq.entries()]
-          .sort((a, b) => b[1] - a[1])
-          .slice(0, 5)
-          .map(([g, n]) => `${g}×${n}`)
-      } catch {
-        topGroups = []
-      }
-      let activeSessions = 0
-      const sessions = readSessions(wxid)
-      if (sessions.ok && sessions.sessions) {
-        activeSessions = sessions.sessions.filter(
-          (s) => (s.lastTimestamp ?? 0) >= dayStart.getTime()
-        ).length
-      }
-      const lines = [
-        `问题(近7日):待处理/未回复 ${agg.open} 条;已闭环 ${agg.done};疑似待确认 ${agg.doubt};紧急待办 ${agg.urgent};跟进超时 ${agg.overdue};7 日新增 ${agg.newIn}(今日 ${today.newIn})`,
-        `活跃:今日有消息的微信会话 ${activeSessions} 个`,
-        topGroups.length > 0 ? `高频问题群:${topGroups.join('、')}` : '',
-        '(口径:问题=监控问题库;会话=已解密微信会话的当日最后消息)'
-      ]
-      return lines.filter(Boolean).join('\n')
-    }
-  )
-}
-
-function memoryViewDef(): ToolDef {
-  return defOf(
-    'memory_view',
-    false,
-    '查看当前会话的长期上下文来源(只读):常驻记忆功能已下线,上下文仅来自本会话历史与项目知识注入。args:{}',
-    async () => '常驻记忆/知识库功能已下线:当前上下文只包含本会话历史与智能体人设,没有跨会话记忆。'
-  )
-}
-
-function exportPreviewDef(): ToolDef {
-  return defOf(
-    'export_preview',
-    true,
-    '估算可导出数据范围(只读,不执行导出):会话构成与消息量级、AI 会话、问题记录。args:{}',
-    async (wxid) => {
-      const sessions = readSessions(wxid)
-      const db = getDb()
-      let aiMsgs = 0
-      let aiChats = 0
-      try {
-        const row = db
-          .prepare(
-            `SELECT COUNT(*) AS m FROM chat_message WHERE session_id IN (SELECT id FROM chat_session WHERE wxid = ?)`
-          )
-          .get(wxid) as { m: number }
-        aiMsgs = row?.m ?? 0
-        aiChats = listAiSessionsCount(wxid)
-      } catch {
-        /* ignore */
-      }
-      const issueCnt = (
-        db.prepare(`SELECT COUNT(*) AS n FROM issue_feedback WHERE wxid = ?`).get(wxid) as {
-          n: number
-        }
-      ).n
-      const head = [
-        '可导出内容(全部在 导出 页人工执行,AI 不直接导出):',
-        `微信会话 ${sessions.ok && sessions.sessions ? sessions.sessions.length : '(数据未就绪)'} 个(含群聊;支持按会话导出 txt/html/json)`,
-        `AI 助手会话 ${aiChats} 个、消息约 ${aiMsgs} 条(cs 库)`,
-        `问题记录 ${issueCnt} 条(监控问题,可随会话导出或单独汇总)`
-      ]
-      return head.join('\n')
-    }
-  )
-}
-
-function listAiSessionsCount(wxid: string): number {
-  try {
-    const row = getDb()
-      .prepare(`SELECT COUNT(*) AS n FROM chat_session WHERE wxid = ?`)
-      .get(wxid) as { n: number }
-    return row?.n ?? 0
-  } catch {
-    return 0
-  }
 }

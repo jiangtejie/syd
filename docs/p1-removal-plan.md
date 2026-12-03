@@ -2,7 +2,8 @@
 
 > 目标：把「客服团队中台」的外围清掉，只留「读微信 / 看对话 / 要回复建议 / 问一句」。
 > 范围：值班、飞书 Base/云文档/机器人、IM 通道、PostgreSQL 上报、运营看板。**不含**发送改造、监控瘦身、客户/导出合并、索引层（见 §9）。
-> 口径：删除 **65 个文件（63 TS/TSX + 2 CSS）/ ≈20.0k 行（29.6%）**、**55 个 IPC**、**14 张表停止读写**、**2 个依赖**、**5 个自检脚本**。
+> 口径（2026-12 完成）：**65 个源文件删除 / 源码净减 21,330 行（-31.6%）**、**55 条 `cs:*` 通道**、**14 张表停止读写**、**2 个运行时依赖**、**5 个自检脚本**；`typecheck / lint / test:all / build` 全绿。
+> 文中的“文件 / 行数”是各步骤**计划时**的口径，实际执行记录见每节的 `E. 执行记录`。
 
 ---
 
@@ -310,15 +311,24 @@ renderer/src/pages/dashboard.css       471
 
 ## C6 · 收尾
 
-1. `package.json`：删 `pg`、`@types/pg`、`qrcode`、`@types/qrcode`；`pnpm install` 后确认 `pnpm-lock.yaml` 变化。
-2. `package.json` scripts：删 `test:lark`、`test:lark-uid`、`test:matcher`、`test:reconcile`；`test:monitor` 只留 monitor-selection；`test:all` 同步；`test:digest` 夹具已改。
-3. `shared/types.ts`：清 `toolCnName` 里所有已删工具名（`lark_*`、`feishu_*`、`im_channels_status`、`export_preview`、`bi_stats`）。
-4. `main/db/schema/base.ts`：为 14 张停用表加一行注释「P1 起停用，保留数据」；**不要 DROP**（`migrations.ts` 有删表事故前科）。
-5. 文档：README「功能全景」「技术栈」「配置键速查」、ARCHITECTURE 目录树与 §11 IPC 表、`docs/ui-architecture-audit.md` 的页面清单。
-6. 指标对比：源码行数、IPC 数、表数、`out/` 体积、安装包体积、冷启动、`npm run test:all` 时长。
-7. 最后再跑：`npm run typecheck && npm run lint && npm run test:all && npm run build`。
+### A. 实际做了什么
 
-**预期终值**：源码 ≈47.6k 行（-30%）、IPC 174→≈119（-32%）、表 28→14（停用）、运行时依赖 12→9、自检脚本 49→44。
+1. **依赖**：`pg` / `@types/pg` / `qrcode` / `@types/qrcode` 移除，`pnpm install --lockfile-only` 同步 `pnpm-lock.yaml`（16 → 14 个运行时依赖）。
+2. **脚本**：删 `test:lark` / `test:lark-uid` / `test:matcher` / `test:reconcile`；`test:monitor` 只留 monitor-selection；`test:report-voice` 改名 `test:voice-text`；`test:all` 29 步。
+3. **死代码**：
+   - `lark/client.ts`：删 drive/docx/wiki 类型声明与 `larkUploadMedia/larkDownloadMedia`（只服务已删的 Base 附件），`LarkApi` 收窄到 `request`；权限提示不再提 bitable/docx。
+   - `lark/baseMapping.ts` **整文件删除**：只用 `personMap` 需要的 `personFieldValue/parseManualMap`，已并入 `personMap.ts`（287 行 → 0）。
+   - `db/housekeeping.ts`：不再清理 `im_audit`（表停用），只清 feishu_send_log / send_log / ai_run。
+   - `WorkbenchPage` 里的 `'duty'`（C3 漏项）在 C5 修掉。
+4. **工具面**：删 `export_preview` / `bi_stats` / `memory_view` 三个「向模型介绍本软件」的能力（能力 28 → 25）。
+5. **表注释**：`schema/base.ts` 给 4 组停用表加「P1 起停用，表与数据保留」；**未 DROP**。
+6. **文档**：README（功能全景/后端能力/技术栈/目录/门禁/首次配置/隐私/设计文档）、ARCHITECTURE（§1/§3/§6.4/§8/§9/§10/§11/§12/§14；§15 改为「已下线模块」并吸收 §16）、`improvement-backlog` 与 `ui-architecture-audit` 加 P1 抬头说明。
+
+### B. 验收与终值（2026-12）
+
+`npm run typecheck` / `lint` / `test:all` / `build` 全绿。终值：源码 **46,272 行 / 216 文件**（起点 67,602 / 278）；`cs:*` 通道 **191 → 136**；能力 **35 → 25**；运行时依赖 **16 → 14**；`out/` 产物 **4.39 MB**；`test:all` **29 步**。
+
+> 迁移脚本（`pnpm-lock.yaml`）会随本提交一起入库；表一律保留，回滚不需要数据迁移。
 
 ---
 

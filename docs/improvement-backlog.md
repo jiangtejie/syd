@@ -1,5 +1,8 @@
 # 私域运营 · 改进与优化清单（审核版）
 
+> **2026-12 P1 变更**：值班/数字员工（C3）、飞书 Base 与云文档（C1）、IM 通道（C2）、PostgreSQL 上报（C4）、运营看板（C5）已从代码中删除。
+> 本文中涉及这些模块的条目只作历史存档；C4（数字员工 live 是假承诺）**已通过删除解决**。
+> 当前清单与执行记录见 [p1-removal-plan.md](p1-removal-plan.md)。
 > 来源：2026-09 一轮代码级审计（4 个并行子代理 + 主审抽验），每条结论都有 `file:line` 证据。
 > 定位：**这份文件是排期用的唯一入口**，不要在别处再开第二份清单。
 > 体例：A = 已落地；B = 1–2 周内可做；C = 需要产品决策；D = 明确别做（附理由）。
@@ -60,7 +63,7 @@
    （`im/wechatClawService.ts:18-25`，目前只承载 AI 会话）接进客户/议题闭环；③ 接受不做主动触达。
 2. **单聊**：三条引擎全部 `s.isGroup`（`feedback/passes/extract.ts:102`、`agent/duty.ts:117`、`feedback/analyzer.ts:627`）。
    私域成交主战场在闭环外 —— 要不要做「单聊轻闭环」？
-4. **数字员工 live**：`feedback/passes/reply.ts:32-33` 显示 live 只改轮询间隔；
+4. ~~**数字员工 live**~~：**已通过删除解决（P1-C3）**，无需再决策；原文：`feedback/passes/reply.ts:32-33` 显示 live 只改轮询间隔；
    `services/agent/` 全目录发送与通知调用**均为 0**；决策状态无人改（`setReplyStatus` 挂钩已随 A6 删除）。
    要么接发送通道，要么把「正式模式」文案改掉 —— **不能让 UI 承诺一个不存在的能力**。
 5. **坐席/绩效**：`team_member` 只有 `(account_wxid, username, label)`，全仓无 user/role/seat 表。

@@ -55,6 +55,7 @@ export const CORE_TABLES: string[] = [
   )`,
 
   // IM 审计/任务（合并原 im_command_log + im_task：一条入站 = 一行，任务生命周期挂同一行）
+  // P1-C2 起停用：IM 通道已删，表与数据保留
   `CREATE TABLE IF NOT EXISTS im_audit (
     id INTEGER PRIMARY KEY,
     account_id INTEGER,
@@ -158,6 +159,7 @@ export const CORE_TABLES: string[] = [
   )`,
 
   // ── 数字员工（值班自动应答）：话术库 / 群级开关 / 决策记录 / 值班水位 ──
+  // P1-C3 起停用：模块已删，表与数据保留（不 DROP，历史可导出）
   /*
    * 话术库：数字员工的「口径」。优先命中话术、LLM 只兜底 —— 口径统一才敢无人值守。
    * patterns = JSON [{type:'kw'|'re', value}]：关键词或正则，命中即用（确定性、可审计）。
@@ -231,6 +233,7 @@ export const CORE_TABLES: string[] = [
   )`,
 
   // 飞书多维表格同步映射：Base 没有唯一键，靠这张表把「本地行 ↔ Base record_id」钉住（幂等 upsert 的根）
+  // P1-C1 起停用：议题同步已删，表与数据保留
   `CREATE TABLE IF NOT EXISTS lark_sync_map (
     kind TEXT NOT NULL,
     local_id INTEGER NOT NULL,
@@ -357,6 +360,7 @@ export const CORE_TABLES: string[] = [
   )`,
 
   // ── 数据上报·定时任务：任务配置 / 增量游标 / 运行历史 ──
+  // P1-C4 起停用：模块已删，表与数据保留
   `CREATE TABLE IF NOT EXISTS report_job (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL,

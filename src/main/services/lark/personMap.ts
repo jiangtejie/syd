@@ -1,8 +1,28 @@
 import { getConfig, setConfig } from '../../db/repos/config'
 import { getContactScope } from './contact'
-// 纯函数放 baseMapping(可离线自检),这里转出保持引用路径
-import { parseManualMap, personFieldValue } from './baseMapping'
-export { parseManualMap, personFieldValue }
+// ── 人员列(飞书成员)的两个纯函数:随 Base 同步一起从 baseMapping 收进来 ──
+
+/** 人员字段的写入值:飞书要求 [{id: open_id}] */
+export function personFieldValue(openId: string): Array<{ id: string }> {
+  return [{ id: openId }]
+}
+
+/**
+ * 解析「称呼=open_id」的多行文本(手工映射):容错空行、# 注释、中英文等号与全角冒号。
+ * 映射错一个人就是把 A 的问题派给 B —— 这也是它当初单独成文件、可离线自检的原因。
+ */
+export function parseManualMap(text: string): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const raw of (text ?? '').split(/\r?\n/)) {
+    const line = raw.trim()
+    if (!line || line.startsWith('#')) continue
+    const m = /^(.+?)\s*[=＝:：]\s*(ou_[A-Za-z0-9]+)$/.exec(line)
+    if (!m) continue
+    const name = m[1].trim()
+    if (name) out[name] = m[2]
+  }
+  return out
+}
 import { createLogger } from '../logging'
 
 const personLog = createLogger('lark')

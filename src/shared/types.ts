@@ -564,8 +564,6 @@ export const TOOL_CN_NAMES: Record<string, string> = {
   send_message: '发送消息',
   software_status: '软件状态',
   data_scope: '数据范围',
-  bi_stats: '数据统计',
-  export_preview: '导出预览',
   workspace_list: '浏览工作区',
   workspace_read: '读取文件',
   workspace_search: '搜索文件',

@@ -8,8 +8,8 @@ import { openSecret } from '../secrets'
  * 凭证来自 设置 → AI 助手 → 飞书应用凭证 的 lark.appId / lark.appSecret(safeStorage 加封)。
  * 未配置时, 调用方返回可行动的提示, 而不是抛错。
  *
- * 权限提醒: 应用身份能读到的文档, 必须显式把该应用加为文档协作者(分享 → 添加协作者),
- * 且应用已在开放平台开通对应只读权限并发布版本; 否则接口返回 403 / 权限类错误码。
+ * 现在的用途只有「发消息 + 读通讯录(把跟进人映射成 open_id)」;
+ * 云文档/多维表格能力与 IM 通道已在 P1 下线, 这里只保留最小调用面。
  */
 
 export type LarkCredSource = 'config' | 'none'
@@ -22,33 +22,6 @@ export interface LarkCredential {
 
 /** 本模块只声明用到的 SDK 方法, 避免引入 SDK 的巨型类型 */
 export interface LarkApi {
-  bitable: {
-    appTable: {
-      list: (payload: unknown) => Promise<unknown>
-      create: (payload: unknown) => Promise<unknown>
-    }
-    appTableField: {
-      list: (payload: unknown) => Promise<unknown>
-      create: (payload: unknown) => Promise<unknown>
-      update: (payload: unknown) => Promise<unknown>
-    }
-    appTableView: {
-      list: (payload: unknown) => Promise<unknown>
-      create: (payload: unknown) => Promise<unknown>
-    }
-    appTableRecord: {
-      list: (payload: unknown) => Promise<unknown>
-      create: (payload: unknown) => Promise<unknown>
-      update: (payload: unknown) => Promise<unknown>
-      delete: (payload: unknown) => Promise<unknown>
-      batchCreate: (payload: unknown) => Promise<unknown>
-      batchUpdate: (payload: unknown) => Promise<unknown>
-    }
-  }
-  /** 云文档素材上传(证据图片 → Base 附件列的 file_token) */
-  drive: { v1: { media: { uploadAll: (payload: unknown) => Promise<unknown> } } }
-  docx: { document: { rawContent: (payload: unknown) => Promise<unknown> } }
-  wiki: { space: { getNode: (payload: unknown) => Promise<unknown> } }
   /** 原始调用逃生口(SDK 自动补 domain 与鉴权头;url 不带前导斜杠) */
   request: (payload: {
     method?: string
@@ -76,7 +49,7 @@ export function getLarkCredential(): LarkCredential {
 let clientCache: { appId: string; api: LarkApi } | null = null
 
 /** 已配置则返回 SDK 客户端;未配置返回 null(调用方用 noCredentialHint() 提示用户) */
-export function larkApiClient(): { api: LarkApi; cred: LarkCredential } | null {
+function larkApiClient(): { api: LarkApi; cred: LarkCredential } | null {
   const cred = getLarkCredential()
   if (!cred.appId || !cred.appSecret) return null
   if (clientCache && clientCache.appId === cred.appId) {
@@ -115,98 +88,18 @@ export async function larkCall<T>(
   }
 }
 
-/**
- * 上传素材（drive/v1/medias/upload_all）。
- *
- * **不能套 larkCall**：实测 SDK 的 `drive.v1.media.uploadAll` 不返回统一的
- * `{code, msg, data}` 包装，而是直接把 `{file_token, version}` 放在顶层 ——
- * 走 larkCall 会拿到一个空的 data，`file_token` 永远是 undefined（第一次实测就是这样翻车的）。
- */
-export async function larkUploadMedia(payload: {
-  file_name: string
-  parent_type: string
-  parent_node: string
-  size: number
-  file: unknown
-}): Promise<{ ok: true; fileToken: string } | { ok: false; error: string }> {
-  const c = larkApiClient()
-  if (!c) return { ok: false, error: noCredentialHint() }
-  try {
-    const res = (await c.api.drive.v1.media.uploadAll({ data: payload })) as {
-      file_token?: string
-      code?: number
-      msg?: string
-    } | null
-    const code = res?.code
-    if (typeof code === 'number' && code !== 0) {
-      return {
-        ok: false,
-        error: `${res?.msg || '素材上传失败'}(code=${code})${larkErrorHint(code)}`
-      }
-    }
-    const token = (res?.file_token ?? '').trim()
-    if (!token) return { ok: false, error: '素材上传成功但没有返回 file_token' }
-    return { ok: true, fileToken: token }
-  } catch (e) {
-    return { ok: false, error: larkTransportError(e) }
-  }
-}
-
-/**
- * 下载云文档素材（drive/v1/medias/:file_token/download）。
- *
- * **不能套 larkCall**：这是二进制接口，SDK 返回文件流而非 {code,msg,data} 包装，
- * 套 larkCall 会拿到空 data（与上面 uploadAll 是同一类坑）。这里用 tenant_access_token + fetch 直取。
- */
-export async function larkDownloadMedia(
-  fileToken: string
-): Promise<{ ok: true; buf: Buffer } | { ok: false; error: string }> {
-  const token = (fileToken ?? '').trim()
-  if (!token) return { ok: false, error: '缺少 file_token' }
-  const c = larkApiClient()
-  if (!c) return { ok: false, error: noCredentialHint() }
-  try {
-    const tm = (
-      c.api as unknown as {
-        tokenManager?: { getTenantAccessToken(): Promise<string> }
-      }
-    ).tokenManager
-    const access = tm ? await tm.getTenantAccessToken() : ''
-    if (!access) return { ok: false, error: '取不到 tenant_access_token（请检查凭证是否有效）' }
-    const res = await fetch(
-      `https://open.feishu.cn/open-apis/drive/v1/medias/${encodeURIComponent(token)}/download`,
-      { headers: { Authorization: `Bearer ${access}` } }
-    )
-    if (!res.ok) {
-      const body = await res.text().catch(() => '')
-      return {
-        ok: false,
-        error: `下载失败(http ${res.status})${body ? `：${body.slice(0, 200)}` : ''}`
-      }
-    }
-    const buf = Buffer.from(await res.arrayBuffer())
-    if (buf.length === 0)
-      return { ok: false, error: '下载到空文件（可能无权限或 file_token 已失效）' }
-    return { ok: true, buf }
-  } catch (e) {
-    return { ok: false, error: larkTransportError(e) }
-  }
-}
-
-export function noCredentialHint(): string {
+function noCredentialHint(): string {
   return '未配置飞书应用凭证: 请到 设置 → AI 助手 → 飞书应用凭证 填写 App ID / App Secret。'
 }
 
 /** 已知错误码 → 可行动提示(未知码只回显 code/msg) */
-export function larkErrorHint(code: number | undefined): string {
+function larkErrorHint(code: number | undefined): string {
   switch (code) {
-    case 99991663:
-      return ' —— 应用未被授权访问该文档: 请在飞书里打开该文档 → 分享 → 添加协作者, 把本应用加为「可阅读」;'
     case 99991672:
       return (
-        ' —— 应用缺少接口权限: 请在开放平台「权限管理」按提示开通所需权限(读: bitable:app:readonly / ' +
-        '云文档 docx:document:readonly / 通讯录 contact:user.id:readonly; **写入议题同步还需要 bitable:app**), ' +
-        '发布版本后重试; 接口返回的 msg 里通常带一键授权链接;'
+        ' —— 应用缺少接口权限: 请在开放平台「权限管理」开通「以应用身份发消息」与 ' +
+        '(需要 @ 同事时)「通讯录 contact:user.id:readonly」, 发布版本后重试; ' +
+        '接口返回的 msg 里通常带一键授权链接;'
       )
     case 99991661:
       return ' —— 应用凭证无效或应用已停用: 请检查 App ID / App Secret, 并确认应用版本已发布;'
@@ -215,17 +108,13 @@ export function larkErrorHint(code: number | undefined): string {
         ' —— 通讯录可见范围为空或未包含该部门: 请到开放平台「权限管理 → 数据权限」把通讯录可见范围' +
         '设为「全部员工」或指定部门(通常需企业管理员审批), 发布版本后重试;'
       )
-    case 1254005:
-    case 1254300:
-    case 1254302:
-      return ' —— 多维表格权限不足: 请把本应用加为该 Base 的协作者(分享 → 添加协作者), 并确认已开通 bitable 只读权限;'
     default:
       return ''
   }
 }
 
 /** 网络/HTTP 异常 → 人话(axios 错误带 response) */
-export function larkTransportError(e: unknown): string {
+function larkTransportError(e: unknown): string {
   const err = e as {
     message?: string
     response?: { status?: number; data?: { code?: number; msg?: string } }

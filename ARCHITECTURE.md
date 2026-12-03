@@ -16,7 +16,7 @@ Electron 桌面应用：读本机微信数据 → 本地库与工作台 → AI �
 | 样式 | 手写 CSS + 语义设计 token | 双主题（默认深色赛博朋克 / 浅色可切）；token 唯一源 `assets/base.css`，控件基元 `ui-*` |
 | 本地库 | better-sqlite3-multiple-ciphers 13 | cs.db（WAL）+ 打开微信加密库（兼容 SQLCipher / 明文） |
 | 模型 | AI SDK v7（OpenAI 兼容） | 任意兼容 Base URL；预设 OpenAI / DeepSeek / 百炼 / 智谱 / Moonshot / 硅基流动 / 火山方舟 / Ollama |
-| 其他 | pg 8（上报）、飞书 Node SDK、fzstd（zstd）、exceljs、qrcode | — |
+| 其他 | 飞书 Node SDK（仅通知）、fzstd（zstd）、exceljs | — |
 | 打包 | electron-builder 26 | win / mac / linux |
 
 ---
@@ -24,11 +24,11 @@ Electron 桌面应用：读本机微信数据 → 本地库与工作台 → AI �
 ## 2. 进程架构与共享契约
 
 ```
-主进程 main：窗口/托盘/菜单 + cs.db + 微信库解密读库监控 + 群问题引擎 + AI + 发送注入 + 上报 + 飞书
+主进程 main：窗口/托盘/菜单 + cs.db + 微信库解密读库监控 + 群问题引擎 + AI + 发送注入 + 飞书通知
    ▲ ipcRenderer.invoke                      │ webContents.send（事件推送）
 preload：contextBridge 暴露 window.api.cs.*（实现即契约，见下）
    ▲
-渲染进程 renderer：七个页面 + zustand；只经 window.api 调 IPC，不直连任何库
+渲染进程 renderer：五个页面 + 设置 + zustand；只经 window.api 调 IPC，不直连任何库
 ```
 
 **桥接口唯一真源**：`src/shared/api.ts` 定义 `PreloadApi`/`CsApi`，preload 以 `const api: PreloadApi = {…}` 对着它编译，
@@ -51,8 +51,8 @@ src/
 │  │  ├─ database.ts             cs.db 单例（WAL、busy_timeout、mmap）
 │  │  ├─ schema.ts               建表 + 增量列迁移（ensureColumn）+ 索引
 │  │  └─ repos/                  数据访问：config / keyStore / issueRepo / teamRepo / chatRepo /
-│  │                             imRepo / imFileRepo / imAuditRepo / reportRepo / sendLog …
-│  ├─ ipc/                       按域注册 handler（18 命名空间 / 104 通道，见 §11）
+│  │                             customerRepo / sendLog / aiRunRepo …
+│  ├─ ipc/                       按域注册 handler（见 §11）
 │  └─ services/
 │     ├─ wechat/                 解密/定位/读库/监控/注入/企微（见 §4）
 │     ├─ feedback/               群问题闭环引擎（见 §5）
@@ -68,13 +68,10 @@ src/
 │     │  ├─ issueSimilarity.ts   议题同一性判据（纯函数，阈值真实数据标定）
 │     │  ├─ scheduler.ts         后台入口（定时器 + 库变更钩子）
 │     │  └─ passes/              extract / settle / escalate 三条通道 + shared
-│     ├─ agent/                  数字员工值班：matcher（话术判定，纯函数）、duty（值班通道）、starters（推荐话术）
 │     ├─ ai/                     provider（模型通道）、suggest（建议）、agentLoop/agentTools（迷你 Agent）、
-│     │                          chat（AI 助手）、workbench（引擎/工具/审批/工作区）、cap（能力注册表/分层/软件包）
+│     │                          workbench（引擎/工具/审批/工作区）、cap（能力注册表/软件包/工作区工具）
 │     ├─ send/                   发送执行与闸门（队列/频控/熔断/闭环校验/审计）
-│     ├─ report/                 定时任务 · 数据上报（chat_sync → PostgreSQL）
-│     ├─ lark/                   飞书：client/api/im/contact/notify/tools
-│     ├─ im/                     外部 IM 渠道（飞书长连接、微信 ClawBot）+ 渠道文件
+│     ├─ lark/                   飞书通知：client（凭证/调用）、im（发消息）、contact/personMap（跟进人 → open_id）
 │     ├─ media/                  图片 .dat 解密、表情、视频缓存、语音 SILK→WAV、密钥推导
 │     ├─ export/                 会话/业务导出
 │     ├─ logging.ts  paths.ts    统一日志、缓存分区与路径策略
@@ -82,8 +79,8 @@ src/
 ├─ preload/                      contextBridge（index.ts 实现 + 15 行 index.d.ts）
 ├─ renderer/src/
 │  ├─ App.tsx                    外壳：标题栏 + 左导航 + 页面区 + ToastHost/ConfirmHost/ErrorBoundary
-│  ├─ pages/                     对话(Workbench) / AI(WorkbenchChat) / 监控 / 看板 / 客户 / 数据 / 设置
-│  ├─ components/                workbench(消息面板/群问题面板/建议面板/文件托盘) · monitor(抽屉/方案条/KPI) · settings
+│  ├─ pages/                     对话(Workbench) / AI(WorkbenchChat) / 监控 / 客户 / 数据 / 设置
+│  ├─ components/                workbench(消息面板/群问题面板/建议面板) · monitor(抽屉/方案条/KPI) · settings
 │  ├─ stores/                    workbench / workbenchChat / toast / confirmDialog
 │  └─ lib/                       customers / monitorMetrics(已迁 shared) / monitorChips / teamNames / ui / toolTimeline / imageFit / sessionAvatar
 └─ shared/                       types.ts（领域类型）· api.ts（桥接口真源）· monitorMetrics.ts（BI 纯函数）
@@ -281,14 +278,15 @@ PBKDF2 不可逆，它们无法被合并回口令（真机实测：19 个库 19 
 
 标准 agent 循环：`engine`（多轮 + 工具调用 + 事件流）· `tools`（能力注册表派生的工具面）· `skills`（技能说明）· `approval`（写操作审批）· `context`/`memo`（会话上下文与备忘录）· `events`（`ai:wb` 推向渲染端）。会话可绑定**工作区目录**，智能体可读写其文件。
 
-### 6.4 AI 助手与能力分层（`ai/chat/*` + `ai/cap/*`）
+### 6.4 能力注册表（`ai/cap/*`）
 
-多会话助手，工具来自 `cap/registry.ts`（唯一清单：分组/停用/审批标记）与 `cap/tiers`（会话级能力分层，`chat_session.caps`）、`cap/software`（软件能力包）、`cap/mounts`、`cap/meta`（元工具，让模型自查可用能力）。
-引擎服务的是 **IM 渠道**（飞书机器人 / 微信 ClawBot），事件走 `ai:chat` + `registerEventSink`；工作台引擎服务渲染端，事件走 `ai:wb`。两者是不同 surface，不是新旧替换关系。
+工具的唯一清单在 `cap/registry.ts`（分组 / 停用 / 审批标记），元数据在 `cap/catalog.ts`（纯数据，可离线自检），能力实现分散在 `chat/skills.ts`（微信业务）、`cap/software.ts`（软件状态/数据范围）、`cap/wsTools.ts`（工作区读写、CSV/Excel）。
 
-### 6.5 上下文窗口与长会话压缩（`ai/contextWindow.ts`，两个引擎共用）
+P1 删掉了第二套引擎（`ai/chat/service.ts`）与会话级能力挂载层（`mounts/tiers/meta`）：它们只服务 IM 通道，而 IM 通道已下线。现在只有一个引擎 —— 工作台引擎（`ai/workbench/engine.ts`），事件走 `ai:wb`。
 
-**为什么单独一份**：工作台引擎与 IM 助手引擎原本各写了一遍同样的算法（单条 6000 字截断、总量预算、40 条上限、「保留最近一半 + 旧段摘要」、每行 400 字、摘要输入 24k、输出 1400 字）。复制之后只有一边改了常量，缺陷就只长在其中一份上：
+### 6.5 上下文窗口与长会话压缩（`ai/contextWindow.ts`）
+
+**为什么单独一份**：工作台引擎与（已下线的）IM 助手引擎原本各写了一遍同样的算法（单条 6000 字截断、总量预算、40 条上限、「保留最近一半 + 旧段摘要」、每行 400 字、摘要输入 24k、输出 1400 字）。复制之后只有一边改了常量，缺陷就只长在其中一份上：
 
 - 工作台裁剪上限 24k **小于**压缩触发阈值 36k → 24k~36k 之间先静默丢行、永远等不到压缩；助手侧预算 48k 大于阈值，同样的代码却没这个 bug。
 - 压缩可见性的修复也只落了一份（工作台落 `compact` 行 + 推 `compaction` 事件，助手侧什么都没有）。
@@ -459,21 +457,13 @@ PBKDF2 不可逆，它们无法被合并回口令（真机实测：19 个库 19 
 
 ---
 
-## 8. 外部集成
+## 8. 外部集成（只剩飞书通知）
 
-### 8.1 飞书（`lark/*` + `im/feishuService.ts`）
+新问题 / 盯办升级 / 每日日报 → 群或个人的文本消息：开关、事件级节流、日限额、幂等键按「事件 + 45 分钟时间片 + 问题集合」派生（跨时间片的再次提醒不会被去重吞掉），全部落 `feishu_send_log`。
+发送身份是设置页配置的自建应用（`lark.appId/appSecret`，safeStorage 加封）；跟进人 → open_id 的映射走通讯录（`lark/contact.ts` + `personMap.ts`），映射不上就留空，绝不猜。
 
-- **通知**：新问题 / 盯办升级 → 群或个人的文本消息（开关、事件级节流、日限额、幂等键按「事件 + 45 分钟时间片 + 问题集合」派生，跨时间片的再次提醒不会被去重吞掉），全部落 `feishu_send_log`。
-- **机器人**：长连接收消息/图片/文件 → 按接收策略（`all` 私聊全收 + 群聊 @）、身份分级 → 任务化处理 → 回复（`im_audit`/`im_chat_map`/`im_file_record`）。
-- **云文档工具**：Docx/Wiki/Sheets/Base/妙记/画板等经 lark-cli 工具注册表暴露给 AI（见 `docs/feishu-cloud-doc-design.md`）。
-
-### 8.2 外部 IM 渠道（`im/*`）
-
-飞书与微信 ClawBot 账号管理（凭证 safeStorage 加封）、渠道接收文件按 `files/` 分区归档（上限/保留期可配）、会话桥接到本地 AI 会话。
-
-### 8.3 数据上报（`report/*`）
-
-`chat_sync` 任务把会话/消息/媒体增量写入**你自己的 PostgreSQL**：游标增量（`report_cursor`）、媒体归档（`media_path`）、进度事件、取消、运行历史（`report_job`/`report_run`）。见 `docs/report-tasks-design.md`。
+> P1 下线：飞书机器人（长连接收消息）、云文档/多维表格工具、议题双向同步、微信 ClawBot、PostgreSQL 数据上报。
+> 它们各自引入了一整套凭据/权限/失败重试与第二运行时，与「聊天记录助理」定位无关；清单见 `docs/p1-removal-plan.md`。
 
 ---
 
@@ -514,10 +504,10 @@ PBKDF2 不可逆，它们无法被合并回口令（真机实测：19 个库 19 
   渲染端只提交新值、只读到「已保存」；解密失败（换机器/换系统账号）按未配置处理并提示重填。
   产物：识别文本写到语音缓存目录下与 WAV 同名的 `.txt`（`media/voiceTranscript.ts` 读取，
   消息读取层 enrich 后由 `decorateVoiceTranscripts` 并进 `parsedContent`）——
-  界面、议题分析、数字员工读到同一份文本；`.txt` 不参与容量淘汰（只清 `.wav`）。
+  界面与议题分析读到同一份文本；`.txt` 不参与容量淘汰（只清 `.wav`）。
   失败面：错误码/信息/RequestId 原样回给界面（`AuthFailure.*`、`RequestLimitExceeded` 等），识别为空串时报「没听清」。
-- **转写文本如何进入分析与数字员工**：消息读取层在 enrich 后调用 `decorateVoiceTranscripts`，
-  把已缓存的转写并进 `parsedContent`（`[语音] N″ 文本`）。这样**界面、议题分析、数字员工读到的是同一份内容**，
+- **转写文本如何进入分析**：消息读取层在 enrich 后调用 `decorateVoiceTranscripts`，
+  把已缓存的转写并进 `parsedContent`（`[语音] N″ 文本`）。这样**界面与议题分析读到的是同一份内容**，
   不需要各自去读文件；批量同步路径（`skipEnrich`）不做这次文件探测，避免拖慢上报。
 - **表情/视频**：表情解析、视频缓存到 media 分区。
 - **缓存容量治理**（`media/mediaCache.ts` + 纯策略 `media/mediaCachePolicy.ts`）：
@@ -532,14 +522,6 @@ PBKDF2 不可逆，它们无法被合并回口令（真机实测：19 个库 19 
   现在几何全部走纯函数：自然尺寸与 `src` 绑定（换图即作废、等新图 onLoad 重测），显示宽高 = 原图宽高 × 同一个缩放系数（不取整，避免小图被舍入歪比例），
   自适应可用区与 `overlays.css` 同口径（92vw / 80vh 减去弹层内边距与工具栏），窗口缩放时自适应状态会重算；解密中与加载失败各有中性提示，不再闪占位图。
   自检钉死两条不变量：**显示宽高比 == 原图宽高比**、**自适应结果放得进弹层**。
-- **上报归档独立成目录**：`<cache>/media/<账号>/archive/`。以前归档与展示缓存是**同一个文件**，
-  一次缓存清理就会让用户 PG 里的 `media_path` 指向空气；现在归档只复制不淘汰，`media_path`
-  写 `media/<账号>/archive/<文件>`（由绝对路径反推，不再拼 basename）。历史散落在 media 根的归档
-  由一次性迁移复制进 `archive/`（非破坏：只复制不删除，配置门控 + 幂等）；旧 PG 行在那之后由
-  **路径修复**兜底（`repairMediaPaths`：旧路径已不在、archive 下有同名文件 → 改写 `media_path`，
-  游标按 `create_time` 升序单调推进，避免每轮重扫历史）。
-- **渠道文件**：`im/channelFiles` 统一归档 + 限额策略 + 管理面板。
-
 ---
 
 ## 10. 本地数据模型（cs.db）
@@ -558,10 +540,7 @@ schema 分三层，改表前先判断属于哪一层（见 `db/schema/`）：
 | --- | --- | --- |
 | `app_config` | 在用 | 全局 KV 配置（见 §12）。**只放配置，不放状态**：分析水位/节流戳曾以 `issue.wm:*` 之类的 JSON 串塞在这里，已迁至下面两张状态表 |
 | `issue_group_state` | 在用 | 每账号每群一行：增量水位（msg_time + sort_seq）+ 自动分析节流戳 + 覆盖度 |
-| `reply_script` | 在用 | 话术库（数字员工的口径）：意图 + 触发模式（关键词/正则）+ 回复模板 + 风险等级 A/B/C |
-| `group_autoreply` | 在用 | 群级自动回复开关与模式（shadow/live）；未建行 = 继承全局默认 |
-| `agent_reply` | 在用 | 决策与回复记录（影子与实发共用）：依据哪条话术、为什么发、发出去没有、人工反馈 |
-| `agent_duty_state` | 在用 | 值班水位（每群决策到哪条消息），与议题提取水位彼此独立 |
+| `reply_script` / `group_autoreply` / `agent_reply` / `agent_duty_state` | **已下线（P1-C3）** | 数字员工的话术库、群开关、决策记录、值班水位；表与数据保留，不再读写 |
 | `issue_account_state` | 在用 | 每账号一行：最近一次全量重析结果与失败标记 |
 | `key_store` | 在用 | 微信密钥（safeStorage 密文）+ 来源 + 状态 |
 | `send_log` | 在用 | 发送审计（结果/闭环校验/失败原因） |
@@ -569,43 +548,40 @@ schema 分三层，改表前先判断属于哪一层（见 `db/schema/`）：
 | `team_member` | 在用 | 团队客服名单（判定「我方同事」的唯一来源） |
 | `ai_agent` | 在用 | 智能体（人设/风格/提示词） |
 | `chat_session` / `chat_message` / `wb_feedback` | 在用 | AI 助手/工作台会话、消息、反馈（👍/👎）。`chat_session` 另带 `summary` + `summary_upto_id`（长会话摘要与水位，见 §6.5） |
-| `im_channel_account` / `im_chat_map` / `im_audit` / `im_file_record` | 在用 | 外部 IM 渠道、会话映射、审计、接收文件索引 |
+| `im_channel_account` / `im_chat_map` / `im_audit` / `im_file_record` | **已下线（P1-C2）** | 外部 IM 渠道、会话映射、审计、接收文件索引；表与数据保留 |
 | `feishu_send_log` | 在用 | 飞书通知审计（目标/内容/结果/幂等） |
-| `report_job` / `report_run` / `report_cursor` | 在用 | 定时上报任务、运行历史、增量游标 |
+| `report_job` / `report_run` / `report_cursor` | **已下线（P1-C4）** | 定时上报任务、运行历史、增量游标；表与数据保留 |
+| `lark_sync_map` / `lark_media_map` / `lark_evidence_attach` | **已下线（P1-C1）** | 议题 ↔ 多维表格映射、证据附件映射 |
 | `customer_profile` / `customer_tag` | 在用 | 客户档案与标签（会话同步只写微信侧事实，绝不碰用户填的字段）。表名不叫 `customer`：`reserved.ts` 里有旧形状 DDL，同名会撞 `IF NOT EXISTS` |
 | `session` / `tier_rule` / `knowledge_item` / `reply_decision` | 预留（**不再建表**） | 门控/转人工、条件规则、知识库、决策状态机。DDL 留在 `schema/reserved.ts`，接入时再搬进 `base.ts` —— 此前每次新建库都建出这些空表，导致「库里有的表 ≠ 代码在用的表」 |
 | `phrase_book` / `skill_package` / `agent_memory` / `ai_custom_tool` / `ai_mcp_server` | 已下线 | 老库残留，由数据迁移一次性删除（`schema/reserved.ts` 的 `LEGACY_TABLES`） |
 
-审计类表（`im_audit` / `feishu_send_log` / `send_log`）按 `created_at` 保留 `db.retentionDays` 天（默认 90，0=不清理），
-由 `db/housekeeping.ts` 启动即清一轮 + 每 6h 一次；三张表都补了 `created_at` 索引（此前零索引）。
+审计类表（`feishu_send_log` / `send_log` / `ai_run`）按保留期清理，由 `db/housekeeping.ts` 启动即清一轮 + 每 6h 一次。
+已下线模块的表不再写入也不再清理（历史数据留着，需要时可导出）。
 证据表另加唯一索引 `(issue_id, seq)`，防止重复追加导致 `msgCount` 虚高。
 
 ---
 
 ## 11. IPC 一览
 
-渲染端只经 `window.api.cs.<域>.<方法>` 调用；**18 个命名空间 / 104 个通道**，按域注册在 `src/main/ipc/*.ts`：
+渲染端只经 `window.api.cs.<域>.<方法>` 调用，按域注册在 `src/main/ipc/*.ts`：
 
 | 域 | 代表通道 | 说明 |
 | --- | --- | --- |
 | `key` | `getStatus/list/importKey/test` | 密钥状态/导入/验证 |
 | `wx` | `connect/getSessions/getMessages/getMessagesSince/getAvatar/contactNames/opsStats/startWatch/deriveImageKeys/scanDbKey` | 微信读库、联系人、运营统计、监控、密钥推导/自动获取（可选组件） |
 | `issue` | `list/overview/analyze/analyzeGroup/cancel/state/detail/setStatus/assign/confirmDoubt/groupBadges/mergeDuplicates/archiveStale/clear/clearGroup/listGroup` | 群问题闭环全链路 |
-| `duty` | `status/scripts/scriptSave/scriptRemove/scriptToggle/scriptImport/seedStarters/groups/groupsSet/groupOne/groupSet/replies/feedback/run/preview` | 数字员工：话术库、群开关（批量）、决策记录、手动值班、回放预演 |
 | `team` | `list/save/remove` | 团队客服名单 |
 | `reply` | `overview/stats/getSendStatus/resetCircuit/stopAll` | 发送质量与熔断 |
 | `ai` `agent` | 生成候选、智能体 CRUD | AI 建议 |
 | `wb` | `listChats/searchChats/messages/create/stop/retry/approve/workspace/skills/trustTool/…` | AI 工作台 |
 | `crypto` | `discover/readiness/warmup/onboard` | **解密一体化**：账号发现、体检、预热解密、一键接入 |
 | `media` | `decryptImage/decryptVideo/resolveEmoji/testImageDecrypt/voiceWav/voiceTranscript/asrStatus/asrSaveSecret` | 媒体解密与云语音转写 |
-| `files` | `policy/prune/remove/reveal` | 渠道文件管理 |
-| `im` | `list/save/remove/toggle/clawQrPoll` | 外部 IM 渠道 |
-| `feishu` `lark` | `notify/audit/contact/status/test` | 飞书通知与云文档 |
-| `report` | `list/save/remove/setEnabled/runNow/cancel/history/testConn` | 定时上报 |
+| `feishu` | `notify/digest/contact` | 飞书通知、每日日报、通讯录（跟进人 → open_id） |
 | `export` | `chat/business/openFolder/writeFile` | 导出 |
 | `config` `app` `dialog` `logs` | 配置 KV、应用信息、目录选择、日志 | 通用 |
 
-**推送事件**（主进程 → 渲染端）：`cs:wx:dbChanged`、`cs:issue:changed`、`cs:issue:progress`、`cs:export:progress`、`cs:report:progress`、`ai:wb`、`app:navigate`。
+**推送事件**（主进程 → 渲染端）：`cs:wx:dbChanged`、`cs:issue:changed`、`cs:issue:progress`、`cs:export:progress`、`ai:wb`、`app:navigate`。
 
 ---
 
@@ -616,9 +592,8 @@ schema 分三层，改表前先判断属于哪一层（见 `db/schema/`）：
 | AI | `ai.enabled/baseUrl/apiKey/model/temperature/agent/nativeTools`、`wb.allowReasoner`、`wb.skills.enabled/maxOn`、`cap.disable` |
 | 发送 | `send.agentEnabled`、`send.approve`、`send.dailyLimit`、`send.humanizeDelay`、`send.halted`、`inject.enabled` |
 | 群问题 | `issue.autoScan.enabled`、`issue.escalate.enabled`、`issue.escalateUrgentHours`、`issue.escalateUnassignedHours`、`issue.escalateAssignedHours`、`issue.autoMergeDuplicates`、`monitor.followUpHours`、`monitor.backlogHours`、`monitor.autoCloseHours`、`monitor.alertSound` |
-| 飞书 | `lark.appId`、`lark.appSecret`、`lark.defaultUrl`、`feishu.notify.enabled/targets/events/dailyLimit` |
-| 上报 | `report.*`（任务本体存 `report_job`） |
-| 通用 | `cache.path`、`logs.keepDays`、`logs.ringMax`、`notify.enabled`、`media.ffmpegPath`、`imFiles.autoClean/keepDays/maxBytes`、`wb.defaultWorkspace` |
+| 飞书 | `lark.appId`、`lark.appSecret`、`feishu.notify.enabled/targets/events/dailyLimit`、`lark.digest.*`、`lark.person.*` |
+| 通用 | `cache.path`、`logs.keepDays`、`logs.ringMax`、`notify.enabled`、`media.ffmpegPath`、`wb.defaultWorkspace` |
 | 密钥/媒体 | `img:{wxid}:xorKey`、`img:{wxid}:aesKey`、`key:{wxid}:error` |
 | 解密/缓存 | `wechat.decrypt.verifyPages`（默认 true：逐页 HMAC 校验）、`wechat.plainCacheMaxMB`（3072）、`wechat.plainCacheMaxFiles`（20）、`wechat.voiceCacheMaxMB`（256）、`wechat.voiceCacheMaxFiles`（500） |
 | 语音转写（腾讯云） | `asr.tencent.secretId`、`asr.tencent.secretKey`（safeStorage 密文，存 `enc:<base64>`）、`asr.tencent.region`（ap-guangzhou）、`asr.tencent.engine`（16k_zh）、`asr.tencent.voiceFormat`（silk）、`asr.tencent.timeoutMs`（20000） |
@@ -638,8 +613,6 @@ schema 分三层，改表前先判断属于哪一层（见 `db/schema/`）：
 npm run typecheck     # tsc --noEmit（主进程 + 渲染端）
 npm run lint          # ESLint（Prettier 规则内含）
 npm run test:feedback # 跟进判定「回复归属」+ 议题同一性判据 回归自检（真实数据标定）
-npm run test:matcher  # 数字员工话术判定（真实群原话当夹具）
-npm run test:lark     # 飞书同步字段映射（状态往返/跟进人匹配/冲突比对，纯函数）
 npm run test:digest   # 日报文案（时长文案/空口径/行数上限，纯函数）
 npm run test:send     # 发送前目标唯一性与文本比对（纯函数）
 npm run test:ai-context   # 上下文窗口：阈值恒小于预算（24k~36k 静默丢上下文回归）、水位不重复摘要、dropped 可见
@@ -663,58 +636,18 @@ npm run build         # typecheck + electron-vite 三端构建
 
 ---
 
-## 15. 数字员工（值班自动应答）
+## 15. 已下线模块（P1，2026-12）
 
-定位：这套东西**不只是监看台**，还要作为「数字员工」部署在闲置电脑上替人值班。
-当前阶段 = **一期影子模式**：判定照跑、结果只记录不发送，用来校准话术与风险分级。
+为了让代码与产品定位对齐，P1 删掉了四块「与聊天记录本身无关」的能力。表与历史数据保留，代码已移除：
 
-**通道**：`passes/reply.ts` 挂在既有调度器上，与议题引擎三条通道并列但**开关独立**
-（`agent.reply.enabled`，关掉问题自动扫描不该让值班停摆）。影子期约 110s 一轮、live 期 50s 一轮，
-群与群之间留 150ms 间隔；每群一轮只处理「最新一条（合并客户连发）」，冷却 90s。
+| 模块 | 当时的形态 | 为什么删 | 执行记录 |
+| --- | --- | --- | --- |
+| 数字员工 / 值班 | 话术库 + 关键词/正则匹配 + 风险分级 + 影子记录 + 回放预演 | 只记录不发送（`status` 恒为 shadow，而 UI 显示「可发送」），是「生产无人消费的决策」 | C3 |
+| 飞书 Base 双向同步 + 云文档工具 | 议题同步到多维表格、冲突比对、证据附件上传、6 个云文档能力 | 用表格当协作后端；每 2 分钟「先拉后推」+ 多机孤儿清理风险 | C1 |
+| IM 通道 | 飞书机器人 + 微信 ClawBot + 第二套 Agent 运行时 | 只在桌面端常驻时可用；为此维护 `ai/chat/service.ts` 与能力挂载层 | C2 |
+| PostgreSQL 上报 + 运营看板 | 定时 ETL、游标、媒体归档、BI 看板 | 桌面端不该跑数据仓库；看板是管理者视角 | C4/C5 |
 
-**判定（纯函数）**：`agent/matcher.ts` —— 先否决（我方/同事已发言、纯应答、事务性通知、非文本、过短），
-再按优先级命中话术（关键词/正则），未命中交 LLM 兜底；风险 `C` 一律转人工。
-「请求 ≠ 通知」的口径落在 `feedback/textFilters.ts`：带 `发我/给我/吗/吧/多久` 等请求信号时不算事务性通知，
-「收到 + 自称动作（我去安排）」算回执不算诉求。
-
-**与议题引擎的关系**：两边各自水位、互不干扰 —— 议题引擎回答「这是不是一个要跟的问题」，
-值班通道回答「这条消息要不要回、怎么回」；同事已发言时两边都退让（同一份团队名单）。
-
-**安全边界（一期硬约束）**：不发送；非文本（图片/语音/文件）一律转人工；只承诺动作不承诺事实；
-`agent_reply` 用唯一索引 `(group_username, trigger_seq)` 保证同一条消息只决策一次。
-
-**为什么先影子**：话术覆盖与误回只能在真实消息上看出来。真实数据回放（307 条客户侧消息 + 15 条推荐话术）
-得到：会按话术回 77 条（物流 35 / 缺货先发 18 / 到货 6 / 对账单 6 / 发票 4…）、转人工 5 条（退款、合同）、
-非文本转人工 41 条、纯应答或通知跳过 37 条、需 LLM 兜底 147 条 —— 兜底占比偏高说明话术还没覆盖「系统下单异常」
-这类真实高频场景（已补模板），也说明图片/语音理解是二期必须补的能力。
-
-## 16. 飞书协作面（议题同步）
-
-定位：把单机看板变成「同事也能看、也能处理」的协作面。选择飞书多维表格而不是自建 Web，
-理由是可验证性优先 —— 先用最低成本验证「同事到底会不会用」，再决定要不要上控制面/数据面架构。
-
-**模块**：`services/lark/baseSync.ts`（同步主体）+ `baseMapping.ts`（字段映射，纯函数可自检）
-+ `baseSyncScheduler.ts`（每 2 分钟，先拉后推）+ `db/repos/larkSyncRepo.ts`（映射与协作列已知值）。
-
-**为什么需要 `lark_sync_map`**：Base 没有唯一键约束，写前无法按字段去重；这张表记
-`(kind, local_id) → record_id`，并额外保存 `remote_status/remote_assignee`（上次同步时 Base 上的值）。
-后者是「区分同事改动 vs 自己刚写的值」的唯一依据 —— 少了它，推送与拉取会互相覆盖。
-
-**方向与冲突**：只推不覆盖协作列；只拉「状态/跟进人」两列；冲突时本地权威（本地 updated_at 更晚则
-保留本地，下一轮把本地值写回 Base）。这些判定全在 `baseMapping.ts` 里，用
-`npm run test:lark` 钉死（状态往返、跟进人匹配、脱敏、冲突比对、hash 稳定性）。
-
-**回写列**：状态 / 跟进人 / 处理备注（三列白名单）。处理备注落到 `issue_feedback.note`，
-并纳入「人工字段快照」——重算会删 open 行，不纳入的话同事的结论会被无声清掉。
-
-**影子记录推送**：`syncRepliesOut` 把 `agent_reply` 的判定/意图/拟回复/风险/人工反馈推到「数字员工回复」表，
-与议题同步同样的幂等策略（映射表 + hash 跳过）；触发消息默认截断 120 字。
-
-**每日日报**（`services/feedback/digest.ts` + `digestText.ts`）：挂在既有 60s tick 上「到点且当天未发」才发，
-独立开关（`lark.digest.*`）但共用飞书通知的接收目标与日限额；文案渲染是纯函数，
-`npm run test:digest` 钉死时长文案、空口径不出现、空日报兜底、行数上限（手机可读）。
-
-**未做**：卡片交互（采纳/驳回/审批）、飞书侧改动「人工反馈」回写本地。
+逐文件、逐 IPC、逐表的清单与每步的验证结果见 `docs/p1-removal-plan.md`。
 
 ## 17. 待完善与已知边界
 
@@ -722,8 +655,8 @@ npm run build         # typecheck + electron-vite 三端构建
   > 原文这里还列着 `customer`（客户档案），**已失效**：客户档案已落库为 `customer_profile` + `customer_tag`（`schema/customer.ts`），客户页是「会话实时态叠档案持久态」，不再只由会话+问题派生。表名刻意不叫 `customer`，因为 `reserved.ts` 里躺着旧形状 DDL，同名会撞 `IF NOT EXISTS` 导致列对不上。
 - **密钥存储已统一加封**：微信 DB 密钥走 `key_store` + safeStorage；图片解密密钥（`img:<wxid>:aesKey/xorKey`）读写两侧统一走 `secrets.ts` 的 `sealSecret/openSecret`，启动时按前缀迁移存量明文。
   > 原文写「图片密钥仍是 `app_config` 明文，敏感度不同但应统一」，**已失效**（见 `cryptoReadiness.ts` 写侧与 `mediaService.ts` 读侧）。
-- **数字员工只到影子模式**：发送通道（live）未开；图片/语音不理解；单聊不管；话术匹配是关键词/正则，没有语义召回。
-- **数字员工的前置条件**：「我方同事」名单不全时会去回同事的话 —— 上线前必须把名单标全（群问题面板的「同事标记」可批量补）。
+- **单聊仍不在分析范围内**：群问题提取只处理群聊（`s.isGroup`），单聊只有回复建议。这是「聊天记录助理」下一步要补的。
+- **没有检索层**：模型只能读某个会话最近 N 条消息，不能跨会话/按时间检索历史（无 FTS、无向量、无摘要库）。
 - **约束偏松**：核心表 `NOT NULL` 覆盖率低（靠代码纪律保证），布尔/枚举列无 `CHECK`；`AUTOINCREMENT` 用法不统一（审计表用，核心表不用）。
 - **密钥自动探测**：`registry` 来源尚未实现，目前靠手动导入（图片密钥可从本机模板推导，见 §4.2）。
 - **语音转写走云侧**：需要腾讯云凭据（`SecretId/SecretKey`）与开通「语音识别」服务；未配置时语音只播放不转写。

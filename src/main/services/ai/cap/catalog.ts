@@ -91,24 +91,6 @@ export const SOFTWARE_CAPS: Array<{
     needsWx: true,
     oneLine: '数据覆盖范围:会话构成/时间跨度/记录量级(只读)',
     when: '用户问“能看到多少数据、数据全不全、最早到什么时候”时'
-  },
-  {
-    name: 'bi_stats',
-    needsWx: true,
-    oneLine: '业务统计:问题/会话/消息量与 7 日趋势(只读)',
-    when: '用户问“最近业务量、趋势、排行、日报口径”时'
-  },
-  {
-    name: 'memory_view',
-    needsWx: false,
-    oneLine: '查看当前可用的长期上下文来源(只读)',
-    when: '用户问“你记得什么、有哪些上下文可用”时'
-  },
-  {
-    name: 'export_preview',
-    needsWx: true,
-    oneLine: '导出数据范围估算(会话/消息/目标数,不执行导出)',
-    when: '用户问“能导出什么、导多少”时'
   }
 ]
 
