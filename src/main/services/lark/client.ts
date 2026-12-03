@@ -1,28 +1,23 @@
 import * as lark from '@larksuiteoapi/node-sdk'
 import { getConfig } from '../../db/repos/config'
-import { getImAccountConfig, listImAccounts } from '../../db/repos/imRepo'
 import { openSecret } from '../secrets'
 
 /**
  * 飞书应用凭证与 SDK 客户端(应用身份 tenant_access_token)。
  *
- * 凭证来源优先级:
- *   1. 设置 → AI 助手 → 飞书云文档 的 lark.appId / lark.appSecret(safeStorage 加封);
- *   2. 复用 IM 渠道里已保存的飞书自建应用(im_channel_account, channel=feishu)。
- * 两者都没有时, 工具会返回可行动的配置提示, 而不是抛错。
+ * 凭证来自 设置 → AI 助手 → 飞书应用凭证 的 lark.appId / lark.appSecret(safeStorage 加封)。
+ * 未配置时, 调用方返回可行动的提示, 而不是抛错。
  *
  * 权限提醒: 应用身份能读到的文档, 必须显式把该应用加为文档协作者(分享 → 添加协作者),
  * 且应用已在开放平台开通对应只读权限并发布版本; 否则接口返回 403 / 权限类错误码。
  */
 
-export type LarkCredSource = 'config' | 'im' | 'none'
+export type LarkCredSource = 'config' | 'none'
 
 export interface LarkCredential {
   appId: string
   appSecret: string
   source: LarkCredSource
-  /** 来源为 IM 渠道时的账号名(设置页展示用) */
-  accountName?: string
 }
 
 /** 本模块只声明用到的 SDK 方法, 避免引入 SDK 的巨型类型 */
@@ -70,33 +65,12 @@ export function getLarkCredential(): LarkCredential {
   const appSecret = openSecret(getConfig('lark.appSecret'))
   const key = `${appId}\n${appSecret}`
   if (credCache && credCache.key === key) return credCache.value
-  let value: LarkCredential
-  if (appId && appSecret) {
-    value = { appId, appSecret, source: 'config' }
-  } else {
-    value = fromImAccounts()
-  }
+  const value: LarkCredential =
+    appId && appSecret
+      ? { appId, appSecret, source: 'config' }
+      : { appId: '', appSecret: '', source: 'none' }
   credCache = { key, value }
   return value
-}
-
-/** 复用 IM 渠道的飞书自建应用凭证(启用中的账号优先) */
-function fromImAccounts(): LarkCredential {
-  try {
-    const rows = listImAccounts().filter((r) => r.channel === 'feishu')
-    rows.sort((a, b) => b.enabled - a.enabled || a.created_at - b.created_at)
-    for (const r of rows) {
-      const cfg = getImAccountConfig(r.id)
-      const appId = (cfg.appId ?? '').trim()
-      const appSecret = openSecret(cfg.appSecret)
-      if (appId && appSecret) {
-        return { appId, appSecret, source: 'im', accountName: r.name }
-      }
-    }
-  } catch {
-    /* IM 表缺失/损坏时视为未配置 */
-  }
-  return { appId: '', appSecret: '', source: 'none' }
 }
 
 let clientCache: { appId: string; api: LarkApi } | null = null
@@ -220,10 +194,7 @@ export async function larkDownloadMedia(
 }
 
 export function noCredentialHint(): string {
-  return (
-    '未配置飞书应用凭证: 请到 设置 → AI 助手 → 飞书云文档 填写 App ID / App Secret, ' +
-    '或在 设置 → IM 渠道 添加一个飞书机器人账号(可直接复用其凭证)。'
-  )
+  return '未配置飞书应用凭证: 请到 设置 → AI 助手 → 飞书应用凭证 填写 App ID / App Secret。'
 }
 
 /** 已知错误码 → 可行动提示(未知码只回显 code/msg) */
@@ -278,7 +249,6 @@ export function larkConfigStatus(): {
   configured: boolean
   source: LarkCredSource
   appIdMasked: string
-  accountName?: string
   defaultUrl: string
 } {
   const cred = getLarkCredential()
@@ -286,7 +256,6 @@ export function larkConfigStatus(): {
     configured: !!cred.appId && !!cred.appSecret,
     source: cred.source,
     appIdMasked: cred.appId ? `${cred.appId.slice(0, 8)}…${cred.appId.slice(-4)}` : '',
-    accountName: cred.accountName,
     defaultUrl: (getConfig('lark.defaultUrl') ?? '').trim()
   }
 }

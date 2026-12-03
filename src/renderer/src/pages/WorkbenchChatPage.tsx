@@ -12,7 +12,6 @@ import { formatSessionTime } from '../lib/ui'
 import { useWorkbenchStore } from '../stores/workbench'
 import { toast } from '../stores/toast'
 import { confirmAsk } from '../stores/confirmDialog'
-import { ChannelFileTray } from '../components/workbench/ChannelFileTray'
 import { ToolTimeline } from '../components/workbench/ToolTimeline'
 import {
   EvidenceChips,
@@ -1087,8 +1086,6 @@ export default function WorkbenchChatPage(): React.JSX.Element {
             </>
           )}
         </div>
-        {/* 收到的渠道文件(飞书图片/文件):查看与管理,防数据膨胀 */}
-        <ChannelFileTray />
         {/* 会话工具:导出当前 / 清空全部 */}
         <div className="wb-side-foot">
           <button

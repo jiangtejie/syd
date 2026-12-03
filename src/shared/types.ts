@@ -504,84 +504,6 @@ export interface AiChatEvent {
   text?: string
 }
 
-// ── IM 渠道(飞书机器人 / 微信 ClawBot) ──
-
-/** 渠道类型:feishu=飞书机器人;wechat_claw=微信官方 ClawBot(iLink) */
-export type ImChannelKind = 'feishu' | 'wechat_claw'
-
-/**
- * 接收策略(飞书渠道):
- *  - off       仅推送:不建立长连接、不接收任何消息;
- *  - allowlist 只收白名单内同事的私聊,拒收所有群消息(默认推荐);
- *  - all        私聊全收 + 群聊 @ 机器人(白名单非空时仍会过滤)。
- */
-export type ImChannelReceiveMode = 'off' | 'allowlist' | 'all'
-
-export interface ImChannelAccount {
-  id: number
-  channel: ImChannelKind
-  name: string
-  enabled: boolean
-  createdAt: number
-  updatedAt: number
-  /** 绑定的微信业务账号(wxid;设置后该渠道会话具备 L1 业务查询能力) */
-  wxid?: string
-  /** 业务查询白名单(渠道用户标识,逗号分隔;绑定账号后非空即启用) */
-  allowUsers?: string
-  /** 接收策略(默认按 all 兼容历史账号) */
-  receiveMode?: ImChannelReceiveMode
-  /** 指令权限名单(open_id → viewer/operator/admin);白名单内未列出者默认 operator */
-  permissions?: Record<string, string>
-  /** 实时连接状态(查询时由主进程填充) */
-  status?: 'connected' | 'connecting' | 'stopped' | 'error'
-  statusText?: string
-}
-
-export interface ImChannelAccountInput {
-  id?: number
-  channel: ImChannelKind
-  name: string
-  appId: string
-  appSecret: string
-  /** 微信 ClawBot 网关(默认 https://ilinkai.weixin.qq.com) */
-  baseUrl?: string
-  /** 微信 ClawBot bot_token(加密存储,不回显) */
-  clawToken?: string
-  enabled?: boolean
-  /** 绑定的微信业务账号(wxid;可空=通用对话) */
-  wxid?: string
-  /** 业务查询白名单(逗号分隔的用户标识;空=不限制) */
-  allowUsers?: string
-  /** 接收策略:off 仅推送 / allowlist 只收白名单私聊(拒群)/ all 全收 */
-  receiveMode?: ImChannelReceiveMode
-  /** 指令权限名单(open_id → viewer/operator/admin);白名单内未列出者默认 operator */
-  permissions?: Record<string, string>
-}
-
-// ── IM 审计/任务 + 飞书通知/通讯录(主进程产出 → 渲染端消费;避免 preload 手抄一份) ──
-
-/** im_audit 行:入站审计 + 任务生命周期 */
-export interface ImAuditEntry {
-  id: number
-  accountId: number
-  chatId: string
-  sessionId: number | null
-  senderOpenId: string
-  chatType: string
-  kind: string
-  text: string
-  status: string
-  progress: string
-  result: string
-  replyLen: number
-  tools: string
-  elapsedMs: number
-  error: string
-  createdAt: number
-  startedAt: number | null
-  finishedAt: number | null
-}
-
 /** 飞书通知接收目标 */
 export interface FeishuNotifyTargetInfo {
   kind: 'chat' | 'user'
@@ -644,7 +566,6 @@ export const TOOL_CN_NAMES: Record<string, string> = {
   data_scope: '数据范围',
   bi_stats: '数据统计',
   export_preview: '导出预览',
-  im_channels_status: 'IM 通道状态',
   workspace_list: '浏览工作区',
   workspace_read: '读取文件',
   workspace_search: '搜索文件',

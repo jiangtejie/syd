@@ -99,12 +99,6 @@ export const SOFTWARE_CAPS: Array<{
     when: '用户问“最近业务量、趋势、排行、日报口径”时'
   },
   {
-    name: 'im_channels_status',
-    needsWx: false,
-    oneLine: 'IM 渠道(飞书机器人等)账号连接状态',
-    when: '用户问“机器人接了吗、飞书状态如何”时'
-  },
-  {
     name: 'memory_view',
     needsWx: false,
     oneLine: '查看当前可用的长期上下文来源(只读)',

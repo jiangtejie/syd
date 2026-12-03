@@ -160,7 +160,7 @@ renderer/src/components/settings/useAuditPolling.ts       68   ← 同上
 | `main/db/reconcile.ts` | :18、:30–35 | 删 `im_audit` 那条 UPDATE（`report_run` 留到 C4；文件此时只剩一半） |
 | `main/ipc/feishuNotifyHandlers.ts` | :17、:170 | 删 `cs:feishu:audit:list`（审计面板随 IM 一起走） |
 | `main/ipc/workbenchHandlers.ts` | :42–43、:315–316、:384–385 | 删 `dropSession / dropSessionCapTier` 两个 import 与 4 处调用（挂载层最后残留） |
-| `main/services/ai/cap/software.ts` | :6、:50、:274–300 | 删 `im_channels_status` 工具与 `imRepo` 依赖（顺带删 `export_preview`、`bi_stats`——它们的宿主也在本计划里消失） |
+| `main/services/ai/cap/software.ts` | :6、:48–55、:145、:175–181、:272–297 | 删 `im_channels_status` 工具、`imAccountsStatus` 与 `imRepo` 依赖；`software_status` 里的「IM 渠道」段同步删。**`export_preview` / `bi_stats` 保留**（宿主模块 P1 不删，留给 P2 的导出降级一起处理） |
 | `main/services/lark/client.ts` | :3、:86–95 | 删「复用 IM 渠道里保存的飞书应用」兜底，只读 `lark.appId/appSecret` |
 | `renderer/src/pages/SettingsPage.tsx` | :25、:596、:615–619 | 删 `ImSection`、`'im'` tab 与其面板 |
 | `renderer/src/pages/WorkbenchChatPage.tsx` | :15、:1091 | 删 `ChannelFileTray` |
@@ -168,15 +168,20 @@ renderer/src/components/settings/useAuditPolling.ts       68   ← 同上
 ### C. 契约 / 数据 / 测试
 
 - `shared/api.ts`：`files`（295–339）、`im`（596–627）；`preload/index.ts`：`files`（227–261）、`im`（500–536）。
-- `shared/types.ts`：`ImChannelKind / ImChannelReceiveMode / ImChannelAccount / ImChannelAccountInput / ImAuditEntry / AiChatEvent`（`AiChatEvent` 只有 IM 用）。
+- `shared/types.ts`：`ImChannelKind / ImChannelReceiveMode / ImChannelAccount / ImChannelAccountInput / ImAuditEntry`。**`AiChatEvent` 保留**——它不是 IM 专属，`wb.onEvent` 在用。
 - 表：`im_channel_account`、`im_chat_map`、`im_file_record`、`im_audit` —— 停写不 DROP。
 - 依赖：`qrcode`（仅 ClawBot 扫码登录用）从 `package.json` 移除。
 - 脚本：`test:reconcile` 的 `im_audit` 断言改掉；`tool-registry-selftest` 再减 1 项。
 - 文档：`docs/feishu-command-automation-assessment.md`、`docs/feishu-send-message-assessment.md`（机器人相关）可删。
 
 ### D. 验收
-`npm run typecheck && npm run lint && npm run test:reconcile && npm run test:registry`
+`npm run typecheck && npm run lint && npm run test:reconcile && npm run test:registry && npm run test:all`
 手测：设置里没有「IM 渠道」；工作台底部没有渠道文件托盘；AI 页正常多轮工具调用（确认删的是 IM 那套，不是工作台引擎）。
+
+### E. 执行记录（2026-12）
+- 实际：**45 个文件变更 / +65 / -6,822 行**（22 删除、2 迁移、其余为契约与接线清理）；能力 29→28；`qrcode` 依赖移除（`pnpm-lock.yaml` 留到 C6 与 `pg` 一起更新）。
+- 偏差：① `cap/software.ts` 的 `software_status` 摘要里还有一段 IM 渠道读数（计划只列了工具本身）；② `FeishuNotifySection` 的凭证来源文案引用了 IM 复用，需改成「设置页凭证」；③ `db/reconcile.ts` 与 `scripts/task-reconcile-selftest.mjs` 的 `im_audit` 分支/断言必须同步删，否则 `test:all` 红。
+- 保留：`export_preview`、`bi_stats` 两个软件能力（宿主未删）；`lark/client.ts` 的 `LarkApi` 接口里仍有 bitable/docx 类型声明，属死类型，留到 C6 一起清。
 
 ---
 

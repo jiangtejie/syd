@@ -15,7 +15,6 @@ import WorkbenchSkillsSection from '../components/settings/WorkbenchSkillsSectio
 import ReportJobsSection from '../components/settings/ReportJobsSection'
 import { LogSection } from '../components/settings/LogSection'
 import { FieldRow, SettingsCard, StatusPill, SwitchRow } from '../components/settings/ui'
-import { ImSection } from './ImPage'
 import { toast } from '../stores/toast'
 import { confirmAsk } from '../stores/confirmDialog'
 import { setIssueAlertPref } from '../lib/issueAlert'
@@ -164,14 +163,13 @@ function IssueSoundRow(): React.JSX.Element {
 }
 
 /** 设置页 Tab 板块 */
-type SettingsTab = 'wechat' | 'ai' | 'send' | 'other' | 'im' | 'workbench' | 'report' | 'logs'
+type SettingsTab = 'wechat' | 'ai' | 'send' | 'other' | 'workbench' | 'report' | 'logs'
 
 const SETTINGS_TAB_KEYS: readonly SettingsTab[] = [
   'wechat',
   'ai',
   'send',
   'other',
-  'im',
   'workbench',
   'report',
   'logs'
@@ -526,7 +524,6 @@ function SettingsPage(): React.JSX.Element {
             ['ai', 'AI 助手'],
             ['workbench', 'AI 工作台'],
             ['send', '发送与频控'],
-            ['im', 'IM 渠道'],
             ['other', '偏好与数据'],
             ['report', '定时任务'],
             ['logs', '日志']
@@ -545,32 +542,23 @@ function SettingsPage(): React.JSX.Element {
         ))}
       </div>
 
-      {tab === 'im' && (
-        <div className="st-tab-panel">
-          <ImSection onOpenNotifications={() => switchTab('other')} />
-        </div>
-      )}
-
       {tab === 'workbench' && (
         <div className="st-tab-panel">
           {/* AI 工作台自己的行为：人设 / 备忘 / 工作区 / 审批 / 技能（技能此前单独占一个 tab，只有一张卡） */}
           <SettingsCard
             title="智能体(统一人设)"
-            desc="全应用统一使用同一条人设:智能分析(群问题/工作台)与智能回复(回复建议/IM 通道)都按此人设组织口径与话术,修改后即时生效。"
+            desc="全应用统一使用同一条人设:智能分析(群问题/工作台)与智能回复(回复建议)都按此人设组织口径与话术,修改后即时生效。"
           >
             <AgentSettingsSection />
           </SettingsCard>
 
-          <SettingsCard
-            title="运营备忘"
-            desc="跨会话动态事实:工作台分析、回复建议与 IM 自动回复每轮都会携带。"
-          >
+          <SettingsCard title="运营备忘" desc="跨会话动态事实:工作台分析与回复建议每轮都会携带。">
             <WorkbenchMemoSection />
           </SettingsCard>
 
           <SettingsCard
             title="默认工作区"
-            desc="飞书机器人 / 微信 ClawBot 这类没有工作台界面的会话,用它作为文件工具的根目录;工作台会话单独绑定的目录优先。"
+            desc="工作台会话没单独绑定目录时,AI 的工具以它为根目录;单独绑定的目录优先。"
           >
             <WorkbenchWorkspaceSection />
           </SettingsCard>
@@ -973,11 +961,11 @@ function SettingsPage(): React.JSX.Element {
 
       {tab === 'other' && (
         <div className="st-tab-panel">
-          {/* 通知与提醒：此前散在「通用」「问题监控口径」「IM 渠道」三处，
+          {/* 通知与提醒：此前散在「通用」「问题监控口径」两处，
               "为什么没提醒"要翻三个 tab 才能拼出全貌，现收成一张卡。 */}
           <SettingsCard
             title="通知与提醒"
-            desc="哪些事要提醒、从哪个通道提醒。触发阈值仍在下方「问题监控口径」里配;飞书推送需要先在「IM 渠道」接一个飞书机器人。"
+            desc="哪些事要提醒、从哪个通道提醒。触发阈值仍在下方「问题监控口径」里配;飞书推送需要先在「AI 助手 → 飞书应用凭证」填 App ID / Secret。"
           >
             <div className="st-subtitle">桌面通知(本机弹窗/提示音)</div>
             <SwitchRow

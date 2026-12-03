@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 
 /**
  * 跨会话「运营备忘」编辑卡(AI 助手 → 工具审批策略 上方)。
- * 用户维护的动态事实,随每轮注入:AI 工作台分析、对客回复建议、IM 自动回复均使用。
+ * 用户维护的动态事实,随每轮注入:AI 工作台分析与对客回复建议均使用。
  * 每行一条事实即可;保存后即时生效(新的一轮生成开始注入)。
  */
 
@@ -85,7 +85,7 @@ function WorkbenchMemoSection(): React.JSX.Element {
         {errorTip && <span className="st-bad">{errorTip}</span>}
       </div>
       <div className="ag-scope">
-        注入范围:AI 工作台分析、对话页回复建议、IM 自动回复均会携带本条备忘; 与
+        注入范围:AI 工作台分析、对话页回复建议均会携带本条备忘; 与
         SKILL/自定义守则冲突时模型应以最新备忘为准。超过约 1600 字会被截断,请保持精简。
       </div>
     </div>

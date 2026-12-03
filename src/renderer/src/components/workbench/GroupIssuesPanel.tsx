@@ -528,7 +528,7 @@ function GroupIssuesPanel(): React.JSX.Element {
             className="ui-btn is-ghost gip-btn"
             disabled={feishuSending || !wxid || !activeSessionId}
             onClick={() => void sendToFeishu()}
-            title="把本群未闭环问题摘要发到飞书（接收目标在 设置 → IM 渠道 → 飞书通知 里配置）"
+            title="把本群未闭环问题摘要发到飞书（接收目标在 设置 → 飞书通知 里配置）"
           >
             {feishuSending ? '发送中…' : '发到飞书'}
           </button>

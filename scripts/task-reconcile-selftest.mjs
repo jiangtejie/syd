@@ -13,7 +13,10 @@ import { fileURLToPath } from 'url'
  * 界面一直显示「运行中」，运营以为通道还在跑。这里断言：
  *   ① 上一进程遗留的 running 行被改判 interrupted；
  *   ② **本进程自己新起**的 running 行不许被动（否则正在跑的任务会被误判中断）；
- *   ③ 终态行（done/ok/failed）一律不动。
+ *   ③ 终态行（ok/failed）一律不动。
+ *
+ * 覆盖范围随模块收缩：IM 通道下线（P1-C2）后只剩 report_run 一类；
+ * 上报模块下线（P1-C4）后本脚本与 reconcile.ts 一并删除。
  */
 
 const require = createRequire(import.meta.url)
@@ -40,51 +43,42 @@ try {
   const { reconcileInterruptedTasks, INTERRUPTED } = require(bundle)
 
   db = new Database(join(work, 'reconcile.db'))
-  db.exec('CREATE TABLE im_audit (id INTEGER PRIMARY KEY, status TEXT, error TEXT, created_at INTEGER, finished_at INTEGER)')
-  db.exec('CREATE TABLE report_run (id INTEGER PRIMARY KEY, status TEXT, errors TEXT, started_at INTEGER, ended_at INTEGER)')
+  db.exec(
+    'CREATE TABLE report_run (id INTEGER PRIMARY KEY, status TEXT, errors TEXT, started_at INTEGER, ended_at INTEGER)'
+  )
 
   const started = 1_000_000
   const old = started - 60_000
   const fresh = started + 60_000
-  // 三张表的「原因列 / 起始时间列」名字各不相同（error/errors、created_at/started_at），
-  // 这里按真实 DDL 插，别用一个通用 helper 糊过去 —— 糊过去就测不出列名写错。
-  const insAudit = db.prepare('INSERT INTO im_audit (status, error, created_at) VALUES (?, NULL, ?)')
+  // 按真实 DDL 插（errors/started_at/ended_at 三个列名都不能写错，写错这里就测不出来）
   const insRun = db.prepare('INSERT INTO report_run (status, errors, started_at) VALUES (?, NULL, ?)')
-
-  insAudit.run('running', old)
-  insAudit.run('queued', old)
-  insAudit.run('done', old)
-  insAudit.run('running', fresh)
   insRun.run('running', old)
   insRun.run('ok', old)
   insRun.run('running', fresh)
 
   const r = reconcileInterruptedTasks(db, started)
-  const statusOf = (t, ats, st) =>
-    db.prepare('SELECT COUNT(*) AS n FROM ' + t + ' WHERE status = ?').get(st).n
+  const statusOf = (st) => db.prepare('SELECT COUNT(*) AS n FROM report_run WHERE status = ?').get(st).n
 
   console.log('改判范围：')
-  ok(r.imAudit === 2, 'im_audit：遗留 running+queued 被改判（2 条）', 'got ' + r.imAudit)
-  ok(r.reportRun === 1, 'report_run：只改遗留 running（1 条）', 'got ' + r.reportRun)
+  ok(r.reportRun === 1, '只改上一进程遗留的 running（1 条）', 'got ' + r.reportRun)
 
   console.log('不许误伤：')
-  const myRun = db.prepare('SELECT COUNT(*) AS n FROM im_audit WHERE created_at = ? AND status = ?').get(fresh, 'running').n
-  ok(myRun === 1, '本进程新起的 running 行保持不动', 'got ' + myRun)
-  const rrFresh = db.prepare('SELECT COUNT(*) AS n FROM report_run WHERE started_at = ? AND status = ?').get(fresh, 'running').n
+  const rrFresh = db
+    .prepare('SELECT COUNT(*) AS n FROM report_run WHERE started_at = ? AND status = ?')
+    .get(fresh, 'running').n
   ok(rrFresh === 1, '本进程新起的上报运行保持不动', 'got ' + rrFresh)
-  ok(statusOf('im_audit', null, 'done') === 1, '终态 done 不动')
-  ok(statusOf('report_run', null, 'ok') === 1, '终态 ok 不动')
+  ok(statusOf('ok') === 1, '终态 ok 不动')
 
   console.log('改判内容：')
-  ok(statusOf('im_audit', null, INTERRUPTED) === 2, '状态写成 interrupted')
-  const note = db.prepare('SELECT error FROM im_audit WHERE status = ? LIMIT 1').get(INTERRUPTED)
-  ok(!!note && !!note.error, '补了可读原因（不留空 error）', note ? String(note.error).slice(0, 20) : 'null')
-  const fin = db.prepare('SELECT finished_at FROM im_audit WHERE status = ? LIMIT 1').get(INTERRUPTED)
-  ok(!!fin && typeof fin.finished_at === 'number' && fin.finished_at > 0, '补了 finished_at')
+  ok(statusOf(INTERRUPTED) === 1, '状态写成 interrupted')
+  const note = db.prepare('SELECT errors FROM report_run WHERE status = ? LIMIT 1').get(INTERRUPTED)
+  ok(!!note && !!note.errors, '补了可读原因（不留空 errors）', note ? String(note.errors).slice(0, 20) : 'null')
+  const fin = db.prepare('SELECT ended_at FROM report_run WHERE status = ? LIMIT 1').get(INTERRUPTED)
+  ok(!!fin && typeof fin.ended_at === 'number' && fin.ended_at > 0, '补了 ended_at')
 
   console.log('幂等：')
   const again = reconcileInterruptedTasks(db, started)
-  ok(again.imAudit === 0 && again.reportRun === 0, '再跑一轮不再改任何行（幂等）')
+  ok(again.reportRun === 0, '再跑一轮不再改任何行（幂等）')
 } finally {
   try {
     if (db) db.close()

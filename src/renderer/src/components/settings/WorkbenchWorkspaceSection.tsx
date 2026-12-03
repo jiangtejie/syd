@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 
 /**
  * 默认工作区(设置 → AI 助手)。
- * 飞书/IM 渠道这类没有工作台界面的会话用它作为文件工具的根目录;
+ * 工作区没有绑定时用它作为文件工具的根目录;
  * 会话级绑定(工作台顶部「工作区」)优先于这里。
  */
 
@@ -76,7 +76,7 @@ export function WorkbenchWorkspaceSection(): React.JSX.Element {
         {savedTip && <span className="st-saved">已保存</span>}
       </div>
       <div className="st-hint">
-        用于**没有工作台界面**的会话(飞书机器人 / 微信 ClawBot):AI 在这里读写文件、处理
+        用于**没有单独绑定目录**的工作台会话:AI 在这里读写文件、处理
         CSV/Excel、生成静态页面。工作台页里单个会话绑定的目录优先于此设置。
         所有读写都被限制在该目录内(防路径穿越);写/删操作按「工具审批策略」确认。
         {!saved && ' 当前未设置:飞书渠道调用文件工具时会提示去这里配置。'}

@@ -3,7 +3,6 @@ import { clipMultiline } from '../../../util/text'
 import { getDb } from '../../../db/database'
 import { getConfig } from '../../../db/repos/config'
 import { listAccounts as listKeyAccounts } from '../../keyStoreService'
-import { listImAccounts, rowToAccount } from '../../../db/repos/imRepo'
 import { fmtStamp } from '../../../../shared/monitorMetrics'
 import { getSessions } from '../../wechat/wxService'
 import { listFeedbackIssues } from '../../feedback/analyzer'
@@ -43,15 +42,6 @@ function readSessions(wxid: string): {
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) }
   }
-}
-
-async function imAccountsStatus(): Promise<{ name: string; enabled: boolean; status: string }[]> {
-  const { getImStatus } = await import('../../im/feishuService')
-  return listImAccounts().map((r) => {
-    const item = rowToAccount(r)
-    const st = getImStatus(r.id)
-    return { name: item.name, enabled: item.enabled, status: st.status ?? '未启动' }
-  })
 }
 
 function aiChannelText(): string {
@@ -138,14 +128,7 @@ function defOf(
 
 /** 全部软件能力 defs(注册表目录与执行链共用) */
 export function softwareToolDefs(): ToolDef[] {
-  return [
-    softwareStatusDef(),
-    dataScopeDef(),
-    biStatsDef(),
-    imChannelsDef(),
-    memoryViewDef(),
-    exportPreviewDef()
-  ]
+  return [softwareStatusDef(), dataScopeDef(), biStatsDef(), memoryViewDef(), exportPreviewDef()]
 }
 
 export function findSoftwareTool(name: string): ToolDef | undefined {
@@ -156,11 +139,10 @@ function softwareStatusDef(): ToolDef {
   return defOf(
     'software_status',
     false,
-    '软件自身状态摘要:版本/微信账号绑定/IM 通道/AI 通道/监控开关。args:{}',
+    '软件自身状态摘要:版本/微信账号绑定/AI 通道/监控开关。args:{}',
     async () => {
       const accs = listKeyAccounts()
       const cs = csStats()
-      const im = await imAccountsStatus()
       const lines = [
         `软件版本:${app.getVersion?.() ?? '-'}`,
         aiChannelText(),
@@ -172,13 +154,6 @@ function softwareStatusDef(): ToolDef {
                 .join('\n')
             : ''),
         `监控调度:自动扫描 ${getConfig('issue.autoScan.enabled') === '1' ? '开' : '关'};超时盯办 ${getConfig('issue.escalate.enabled') === '1' ? '开' : '关'}(未指派 ${getConfig('issue.escalateUnassignedHours') || 4}h/紧急 ${getConfig('issue.escalateUrgentHours') || 1}h)`,
-        `IM 渠道:${im.length} 个账号` +
-          (im.length > 0
-            ? '\n' +
-              im
-                .map((a) => `- ${a.name} ${a.enabled ? '启用' : '停用'} 状态:${a.status}`)
-                .join('\n')
-            : ''),
         `CS 库规模:AI 会话 ${cs.chats}、消息 ${cs.msgs}、问题记录 ${cs.issues}`
       ]
       return lines.join('\n')
@@ -269,33 +244,6 @@ function biStatsDef(): ToolDef {
   )
 }
 
-function imChannelsDef(): ToolDef {
-  return defOf(
-    'im_channels_status',
-    false,
-    'IM 渠道(飞书机器人)账号与连接状态、外部会话映射数。args:{}',
-    async () => {
-      const im = await imAccountsStatus()
-      if (im.length === 0) return '当前没有配置 IM 渠道账号。'
-      const db = getDb()
-      const lines: string[] = []
-      for (const r of listImAccounts()) {
-        const name = r.name
-        const cnt = (
-          db.prepare(`SELECT COUNT(*) AS n FROM im_chat_map WHERE account_id = ?`).get(r.id) as {
-            n: number
-          }
-        ).n
-        const cur = im.find((a) => a.name === name)
-        lines.push(
-          `- ${name} ${r.enabled ? '启用' : '停用'} 连接:${cur?.status ?? '-'} 外部会话映射 ${cnt} 个`
-        )
-      }
-      return lines.join('\n')
-    }
-  )
-}
-
 function memoryViewDef(): ToolDef {
   return defOf(
     'memory_view',
@@ -322,7 +270,7 @@ function exportPreviewDef(): ToolDef {
           )
           .get(wxid) as { m: number }
         aiMsgs = row?.m ?? 0
-        aiChats = listImSessionsCount(wxid)
+        aiChats = listAiSessionsCount(wxid)
       } catch {
         /* ignore */
       }
@@ -342,7 +290,7 @@ function exportPreviewDef(): ToolDef {
   )
 }
 
-function listImSessionsCount(wxid: string): number {
+function listAiSessionsCount(wxid: string): number {
   try {
     const row = getDb()
       .prepare(`SELECT COUNT(*) AS n FROM chat_session WHERE wxid = ?`)

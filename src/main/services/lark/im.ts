@@ -1,4 +1,4 @@
-import { feishuPlainText } from '../im/mdToPlain'
+import { feishuPlainText } from './mdToPlain'
 import { larkCall, type LarkCallResult } from './client'
 
 /**

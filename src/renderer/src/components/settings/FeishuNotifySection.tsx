@@ -6,7 +6,7 @@ import { useWorkbenchStore } from '../../stores/workbench'
 
 /**
  * 飞书通知(告警推送)配置:目标(群/个人)、事件开关、测试发送与最近记录。
- * 发送身份固定为机器人(复用 IM 渠道或「飞书云文档」里的应用凭证)。
+ * 发送身份固定为机器人(用「AI 助手 → 飞书应用凭证」里的应用身份)。
  */
 
 interface NotifyTarget {
@@ -78,11 +78,7 @@ export function FeishuNotifySection(): React.JSX.Element {
     if (res.credential) {
       setCred({
         configured: !!res.credential.configured,
-        label: res.credential.configured
-          ? res.credential.source === 'im'
-            ? `复用 IM 渠道账号「${res.credential.accountName ?? '飞书机器人'}」`
-            : '设置页凭证'
-          : '未配置'
+        label: res.credential.configured ? '设置页凭证' : '未配置'
       })
     }
     setRecent(res.recent ?? [])
@@ -280,7 +276,7 @@ export function FeishuNotifySection(): React.JSX.Element {
       <div className="st-hint">
         应用凭证:{cred ? cred.label : '读取中…'}
         {cred && !cred.configured
-          ? ' —— 请先在 设置 → AI 助手 → 飞书云文档 填写,或在 设置 → IM 渠道 接入飞书机器人'
+          ? ' —— 请先在 设置 → AI 助手 → 飞书应用凭证 填写 App ID / Secret'
           : ''}
       </div>
       {err && <div className="st-bad">✗ {err}</div>}

@@ -11,7 +11,7 @@ import { fmtStamp, fmtTimeShort } from '../../../shared/monitorMetrics'
 import { listIssuesByGroup } from '../../db/repos/issueRepo'
 import { buildGroupIssuesText } from './issueDigest'
 import { openIdOf } from './personMap'
-import { atTag } from '../im/mention'
+import { atTag } from './mention'
 import { APP_NAME } from '../../../shared/appInfo'
 
 /**

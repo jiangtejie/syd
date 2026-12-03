@@ -51,17 +51,13 @@ import { registerAgentHandlers } from './ipc/agentHandlers'
 import { registerDutyHandlers } from './ipc/dutyHandlers'
 import { registerTeamHandlers } from './ipc/teamHandlers'
 import { registerCustomerHandlers } from './ipc/customerHandlers'
-import { registerImHandlers, bootImAccounts, stopAllIm } from './ipc/imHandlers'
 import { registerExportHandlers } from './ipc/exportHandlers'
 import { registerWorkbenchHandlers } from './ipc/workbenchHandlers'
 import { registerLogHandlers } from './ipc/logsHandlers'
-import { registerChannelFileHandlers } from './ipc/channelFileHandlers'
 import { registerReportHandlers } from './ipc/reportHandlers'
-import { migrateLegacyImAudit } from './db/repos/imAuditRepo'
 import { registerFeishuNotifyHandlers } from './ipc/feishuNotifyHandlers'
 import { startReportScheduler, stopReportScheduler } from './services/report/scheduler'
 import { createLogger } from './services/logging'
-import { startFileHousekeeping, stopFileHousekeeping } from './services/im/channelFiles'
 import { startMediaHousekeeping, stopMediaHousekeeping } from './services/media/mediaCache'
 import { migrateArchiveLayout } from './services/report/mediaArchive'
 
@@ -388,8 +384,8 @@ if (!app.requestSingleInstanceLock()) {
     // 断电/杀进程/升级重启后这些行不会被任何东西收尾，界面会一直显示「运行中」，
     // 运营以为通道还在跑，实际它再也不会自动跑（数字员工停摆最隐蔽）。
     const rec = reconcileInterruptedTasks(getDb(), processStartedAt)
-    if (rec.imAudit + rec.reportRun > 0) {
-      appLog.warn(`启动对账：中断任务改判 im_audit ${rec.imAudit} / report_run ${rec.reportRun}`)
+    if (rec.reportRun > 0) {
+      appLog.warn(`启动对账：中断任务改判 report_run ${rec.reportRun}`)
     }
     // 上次是异常退出？写一条 error 日志（设置页日志可查），不再只表现为「软件自己关了」
     const crash = consumeCrashMarker()
@@ -432,23 +428,15 @@ if (!app.requestSingleInstanceLock()) {
     registerDutyHandlers()
     registerTeamHandlers()
     registerCustomerHandlers()
-    registerImHandlers()
     registerExportHandlers()
     registerWorkbenchHandlers()
     registerLogHandlers()
-    registerChannelFileHandlers()
     registerReportHandlers()
     registerFeishuNotifyHandlers()
-    migrateLegacyImAudit()
     registerMediaProtocol()
-
-    // IM 渠道(飞书等):恢复上次启用状态的账号连接
-    void bootImAccounts()
 
     // 注入截图：里面是完整客户会话画面，无保留期会长期常驻磁盘（实测 6 张 4.8MB）
     startInjectShotsHousekeeping()
-    // 渠道接收文件:启动即清一轮 + 每 6h 定时清理(防数据膨胀)
-    startFileHousekeeping()
     // 媒体展示缓存 + 语音缓存:同一节奏的容量治理(归档目录不参与,见 media/mediaCache.ts)
     startMediaHousekeeping()
     // 历史归档目录迁移(散落在 media 根的归档 → archive/;非破坏、配置门控、幂等)
@@ -457,7 +445,7 @@ if (!app.requestSingleInstanceLock()) {
     } catch (err) {
       appLog.warn(`归档目录迁移失败: ${err instanceof Error ? err.message : String(err)}`)
     }
-    // 审计表保留期清理(im_audit / feishu_send_log / send_log)
+    // 审计表保留期清理(feishu_send_log / send_log)
     startDbHousekeeping()
 
     // 数据上报·定时任务:恢复启用的任务调度
@@ -496,8 +484,6 @@ app.on('before-quit', () => {
   closeDb()
   stopAllWatches()
   stopIssueScheduler()
-  stopAllIm()
-  stopFileHousekeeping() // 此前漏调:6 小时定时清理器从不清理
   stopMediaHousekeeping()
   stopDbHousekeeping()
   stopInjectShotsHousekeeping()

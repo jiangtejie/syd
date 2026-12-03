@@ -14,7 +14,6 @@ import { getDigestConfig, sendDigestNow, setDigestConfig } from '../services/fee
 import { listBotChats, resolveOpenIdByEmail } from '../services/lark/im'
 import { getContactScope, listDepartmentUsers, listDepartments } from '../services/lark/contact'
 import { larkConfigStatus } from '../services/lark/client'
-import { listRecentImAudit } from '../db/repos/imAuditRepo'
 
 /**
  * 飞书通知 IPC(cs:feishu:notify:*):设置页配置接收目标、事件开关与测试发送。
@@ -156,21 +155,6 @@ export function registerFeishuNotifyHandlers(): void {
         : { ok: false as const, error: r.error }
     } catch (e) {
       return { ok: false as const, error: e instanceof Error ? e.message : '获取群列表失败' }
-    }
-  })
-
-  /**
-   * IM 审计/任务(桌面端只读,同一张 im_audit):
-   *   onlyTasks=true → 只看任务(message/command);false → 含被接收策略拒绝的消息。
-   */
-  ipcMain.handle('cs:feishu:audit:list', (_e, limit?: number, onlyTasks?: boolean) => {
-    try {
-      return {
-        ok: true as const,
-        logs: listRecentImAudit(Number(limit) || 50, { onlyTasks: onlyTasks === true })
-      }
-    } catch (e) {
-      return { ok: false as const, error: e instanceof Error ? e.message : '读取审计失败' }
     }
   })
 

@@ -19,8 +19,6 @@ import type {
   LarkDigestConfig,
   FeedbackIssue,
   FeedbackIssueDetail,
-  ImAuditEntry,
-  ImChannelAccount,
   ReportJobInfo,
   ReportRunInfo,
   TeamMemberInfo,
@@ -215,41 +213,6 @@ const api: PreloadApi = {
         dbPath?: string | null
         error?: string
       }> => ipcRenderer.invoke('cs:crypto:onboard', opts)
-    },
-    files: {
-      list: (opts?: {
-        channel?: string
-        accountId?: number
-        limit?: number
-      }): Promise<{
-        ok: boolean
-        files?: Array<{
-          id: number
-          channel: string
-          accountId: number
-          senderId?: string
-          kind: string
-          fileName: string
-          bytes: number
-          createdAt: number
-        }>
-        totals?: { count: number; bytes: number }
-        accounts?: Array<{ id: number; name: string }>
-        error?: string
-      }> => ipcRenderer.invoke('cs:files:list', opts ?? {}),
-      remove: (ids: number[]): Promise<{ ok: boolean; removed?: number; error?: string }> =>
-        ipcRenderer.invoke('cs:files:remove', ids),
-      reveal: (id: number): Promise<{ ok: boolean; error?: string }> =>
-        ipcRenderer.invoke('cs:files:reveal', id),
-      prune: (force?: boolean): Promise<{ ok: boolean; removed?: number; error?: string }> =>
-        ipcRenderer.invoke('cs:files:prune', force),
-      policy: (): Promise<{
-        ok: boolean
-        autoClean?: boolean
-        keepDays?: number
-        maxMB?: number
-        error?: string
-      }> => ipcRenderer.invoke('cs:files:policy')
     },
     media: {
       decryptImage: (opts: {
@@ -489,43 +452,6 @@ const api: PreloadApi = {
         ipcRenderer.invoke('cs:customers:setFields', accountWxid, username, patch)
     },
 
-    im: {
-      list: (): Promise<Result<{ accounts?: ImChannelAccount[] }>> =>
-        ipcRenderer.invoke('cs:im:list'),
-      save: (input: unknown): Promise<{ ok: boolean; id?: number; error?: string }> =>
-        ipcRenderer.invoke('cs:im:save', input),
-      remove: (id: number): Promise<{ ok: boolean; error?: string }> =>
-        ipcRenderer.invoke('cs:im:remove', id),
-      toggle: (id: number, enabled: boolean): Promise<{ ok: boolean; error?: string }> =>
-        ipcRenderer.invoke('cs:im:toggle', id, enabled),
-      clawQrStart: (
-        opts: unknown
-      ): Promise<{ ok: boolean; key?: string; qrImg?: string; qrUrl?: string; error?: string }> =>
-        ipcRenderer.invoke('cs:im:clawQrStart', opts),
-      clawQrPoll: (
-        key: string
-      ): Promise<{
-        ok: boolean
-        status: 'waiting' | 'confirmed' | 'expired' | 'error'
-        accountId?: number
-        error?: string
-      }> => ipcRenderer.invoke('cs:im:clawQrPoll', key),
-      onStatus: (
-        callback: (payload: {
-          accountId: number
-          status?: string
-          statusText?: string
-          at?: number
-        }) => void
-      ): (() => void) => {
-        const listener = (
-          _e: Electron.IpcRendererEvent,
-          payload: { accountId: number; status?: string; statusText?: string; at?: number }
-        ): void => callback(payload)
-        ipcRenderer.on('cs:im:status', listener)
-        return () => ipcRenderer.removeListener('cs:im:status', listener)
-      }
-    },
     export: {
       chat: (
         wxid: string,
@@ -824,12 +750,7 @@ const api: PreloadApi = {
         error?: string
       }> => ipcRenderer.invoke('cs:feishu:contact:users', deptId, pageToken),
       openAuthUrl: (url: string): Promise<{ ok: boolean; error?: string }> =>
-        ipcRenderer.invoke('cs:feishu:contact:openAuth', url),
-      listAudit: (
-        limit?: number,
-        onlyTasks?: boolean
-      ): Promise<{ ok: boolean; logs?: ImAuditEntry[]; error?: string }> =>
-        ipcRenderer.invoke('cs:feishu:audit:list', limit, onlyTasks)
+        ipcRenderer.invoke('cs:feishu:contact:openAuth', url)
     },
     app: {
       /** 菜单/托盘等触发的页面导航（如 Ctrl+, 打开设置） */

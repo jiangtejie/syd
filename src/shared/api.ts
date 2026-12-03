@@ -9,7 +9,6 @@ import type {
   FeedbackIssue,
   FeedbackIssueDetail,
   FeedbackIssueStatus,
-  ImAuditEntry,
   KeySource,
   KeyAccountInfo,
   KeyStatusInfo,
@@ -39,8 +38,6 @@ import type {
   ChatSessionItem,
   ChatMsgItem,
   AiChatEvent,
-  ImChannelAccount,
-  ImChannelAccountInput,
   ReportJobInfo,
   ReportJobInput,
   ReportPgTarget,
@@ -282,55 +279,6 @@ export interface CsApi {
       error?: string
     }>
   }
-  files: {
-    list: (opts?: { channel?: string; accountId?: number; limit?: number }) => Promise<{
-      ok: boolean
-      files?: Array<{
-        id: number
-        channel: string
-        accountId: number
-        senderId?: string
-        kind: string
-        fileName: string
-        bytes: number
-        createdAt: number
-      }>
-      totals?: { count: number; bytes: number }
-      accounts?: Array<{ id: number; name: string }>
-      error?: string
-    }>
-    remove: (ids: number[]) => Promise<{ ok: boolean; removed?: number; error?: string }>
-    reveal: (id: number) => Promise<{ ok: boolean; error?: string }>
-    /** 清理：渠道过期/孤儿文件 + 媒体展示缓存 + 语音缓存 */
-    prune: (force?: boolean) => Promise<{
-      ok: boolean
-      removed?: number
-      media?: { removed: number; freedMB: number }
-      error?: string
-    }>
-    policy: () => Promise<{
-      ok: boolean
-      autoClean?: boolean
-      keepDays?: number
-      maxMB?: number
-      /** 媒体侧现状与策略（展示缓存参与淘汰，archive 是用户数据、单独显示） */
-      media?: {
-        autoClean: boolean
-        keepDays: number
-        maxMB: number
-        maxFiles: number
-        files: number
-        bytes: number
-        archiveFiles: number
-        archiveBytes: number
-      }
-      error?: string
-    }>
-  }
-  /**
-   * 解密一体化：体检（现在能不能用、卡在哪一步）/ 账号发现 / 一键接入 / 预热解密。
-   * 类型取自主进程的 cryptoReadiness（这里是桥的窄类型，渲染端只读展示）。
-   */
   crypto: {
     discover: () => Promise<{
       ok: boolean
@@ -583,38 +531,6 @@ export interface CsApi {
     ) => Promise<{ ok: boolean; changed?: boolean; error?: string }>
   }
 
-  im: {
-    list: () => Promise<Result<{ accounts?: ImChannelAccount[] }>>
-    save: (input: ImChannelAccountInput) => Promise<{ ok: boolean; id?: number; error?: string }>
-    remove: (id: number) => Promise<{ ok: boolean; error?: string }>
-    toggle: (id: number, enabled: boolean) => Promise<{ ok: boolean; error?: string }>
-    clawQrStart: (opts: {
-      name: string
-      baseUrl?: string
-      wxid?: string
-      allowUsers?: string
-    }) => Promise<{
-      ok: boolean
-      key?: string
-      qrImg?: string
-      qrUrl?: string
-      error?: string
-    }>
-    clawQrPoll: (key: string) => Promise<{
-      ok: boolean
-      status: 'waiting' | 'scanned' | 'confirmed' | 'expired' | 'error'
-      accountId?: number
-      error?: string
-    }>
-    onStatus: (
-      callback: (payload: {
-        accountId: number
-        status?: string
-        statusText?: string
-        at?: number
-      }) => void
-    ) => () => void
-  }
   export: {
     chat: (
       wxid: string,
@@ -832,8 +748,6 @@ export interface CsApi {
       }>
     >
     openAuthUrl: (url: string) => Promise<{ ok: boolean; error?: string }>
-    /** onlyTasks=true 只看任务,false 含被拒消息(同一张 im_audit) */
-    listAudit: (limit?: number, onlyTasks?: boolean) => Promise<Result<{ logs?: ImAuditEntry[] }>>
   }
   app: {
     onNavigate: (callback: (page: string) => void) => () => void
