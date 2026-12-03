@@ -26,17 +26,6 @@ export interface GroupStamp {
   coverage?: { msgs: number; truncated: boolean }
 }
 
-/** 账号最近一次全量重析结果 */
-export interface AccountRunState {
-  at: number
-  method?: 'llm' | 'rule'
-  count?: number
-  groups?: number
-  groupsTotal?: number
-  capped?: boolean
-  cancelled?: boolean
-}
-
 interface GroupRow {
   wm_at: number | null
   wm_msg_time: number | null
@@ -47,18 +36,6 @@ interface GroupRow {
   last_error: string | null
   coverage_msgs: number | null
   coverage_truncated: number
-}
-
-interface AccountRow {
-  last_at: number | null
-  last_method: string | null
-  last_count: number | null
-  last_groups: number | null
-  last_groups_total: number | null
-  last_capped: number
-  last_cancelled: number
-  fail_at: number | null
-  fail_error: string | null
 }
 
 const method = (v: string | null): 'llm' | 'rule' | undefined =>
@@ -154,91 +131,6 @@ export function clearGroupState(wxid: string, groupUsername: string): void {
   getDb()
     .prepare('DELETE FROM issue_group_state WHERE account_wxid = ? AND group_username = ?')
     .run(wxid, groupUsername)
-}
-
-// ── 账号 —
-
-export function getAccountRunState(wxid: string): AccountRunState | null {
-  const row = getDb()
-    .prepare(
-      'SELECT last_at, last_method, last_count, last_groups, last_groups_total, last_capped,' +
-        ' last_cancelled FROM issue_account_state WHERE account_wxid = ?'
-    )
-    .get(wxid) as
-    | Pick<
-        AccountRow,
-        | 'last_at'
-        | 'last_method'
-        | 'last_count'
-        | 'last_groups'
-        | 'last_groups_total'
-        | 'last_capped'
-        | 'last_cancelled'
-      >
-    | undefined
-  if (!row || row.last_at === null) return null
-  return {
-    at: row.last_at,
-    method: method(row.last_method),
-    count: row.last_count ?? undefined,
-    groups: row.last_groups ?? undefined,
-    groupsTotal: row.last_groups_total ?? undefined,
-    capped: !!row.last_capped,
-    cancelled: !!row.last_cancelled
-  }
-}
-
-export function saveAccountRunState(wxid: string, state: AccountRunState): void {
-  getDb()
-    .prepare(
-      'INSERT INTO issue_account_state' +
-        ' (account_wxid, last_at, last_method, last_count, last_groups, last_groups_total, last_capped, last_cancelled, updated_at)' +
-        ' VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)' +
-        ' ON CONFLICT(account_wxid) DO UPDATE SET' +
-        ' last_at = excluded.last_at, last_method = excluded.last_method,' +
-        ' last_count = excluded.last_count, last_groups = excluded.last_groups,' +
-        ' last_groups_total = excluded.last_groups_total, last_capped = excluded.last_capped,' +
-        ' last_cancelled = excluded.last_cancelled, updated_at = excluded.updated_at'
-    )
-    .run(
-      wxid,
-      state.at,
-      state.method ?? null,
-      state.count ?? null,
-      state.groups ?? null,
-      state.groupsTotal ?? null,
-      state.capped ? 1 : 0,
-      state.cancelled ? 1 : 0,
-      Date.now()
-    )
-}
-
-/** 记录一次失败（保留最近一次全量结果，供 UI 同时展示「上次结果 + 本次错误」） */
-export function saveAccountFail(wxid: string, error: string): void {
-  getDb()
-    .prepare(
-      'INSERT INTO issue_account_state (account_wxid, fail_at, fail_error, updated_at)' +
-        ' VALUES (?, ?, ?, ?)' +
-        ' ON CONFLICT(account_wxid) DO UPDATE SET' +
-        ' fail_at = excluded.fail_at, fail_error = excluded.fail_error, updated_at = excluded.updated_at'
-    )
-    .run(wxid, Date.now(), error.slice(0, 500), Date.now())
-}
-
-export function clearAccountFail(wxid: string): void {
-  getDb()
-    .prepare(
-      'UPDATE issue_account_state SET fail_at = NULL, fail_error = NULL WHERE account_wxid = ?'
-    )
-    .run(wxid)
-}
-
-export function getAccountFail(wxid: string): { at?: number; error?: string } | null {
-  const row = getDb()
-    .prepare('SELECT fail_at, fail_error FROM issue_account_state WHERE account_wxid = ?')
-    .get(wxid) as Pick<AccountRow, 'fail_at' | 'fail_error'> | undefined
-  if (!row || (!row.fail_error && row.fail_at === null)) return null
-  return { at: row.fail_at ?? undefined, error: row.fail_error ?? undefined }
 }
 
 /** 复位某账号的分析状态（清空数据后调用） */

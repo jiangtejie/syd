@@ -893,3 +893,13 @@
   align-items: center;
   gap: var(--sp-2);
 }
+
+.mon-slim-note {
+  margin-bottom: var(--sp-2);
+  padding: 6px var(--sp-3);
+  border: 1px solid var(--border-light);
+  border-radius: var(--r-md);
+  background: var(--bg-sunken);
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}

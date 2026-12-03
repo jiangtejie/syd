@@ -36,10 +36,18 @@ export function registerIssueHandlers(): void {
     }
   }
 
-  ipcMain.handle('cs:issue:list', (_e, wxid: string) => {
+  ipcMain.handle('cs:issue:list', (_e, wxid: string, opts?: { limit?: number }) => {
     if (!wxid) return { ok: false as const, error: '缺少账号' }
     try {
-      return { ok: true as const, issues: listFeedbackIssues(wxid) }
+      const all = listFeedbackIssues(wxid)
+      // 归档功能已删，问题只增不减：给 IPC 一个上限，避免几年后一次拉几万行
+      const limit = Math.min(Math.max(Math.floor(Number(opts?.limit) || 2000), 1), 5000)
+      return {
+        ok: true as const,
+        issues: all.slice(0, limit),
+        total: all.length,
+        truncated: all.length > limit
+      }
     } catch (err) {
       return {
         ok: false as const,

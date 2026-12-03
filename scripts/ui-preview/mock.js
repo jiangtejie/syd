@@ -181,7 +181,7 @@
     },
     'issue.groupSenders': function () { return Promise.resolve({ ok: true, senders: [] }) },
     'issue.groupBadges': function () { return Promise.resolve({ ok: true, badges: { '1111@chatroom': 4 } }) },
-    'issue.overview': function () {
+
       return Promise.resolve({
         ok: true,
         metrics: {

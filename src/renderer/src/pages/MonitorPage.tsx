@@ -45,6 +45,8 @@ function MonitorPage(): React.JSX.Element {
   const issueApi = window.api?.cs?.issue
 
   const [issues, setIssues] = useState<FeedbackIssue[]>([])
+  const [issueTotal, setIssueTotal] = useState(0)
+  const [issuesTruncated, setIssuesTruncated] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [statusTab, setStatusTab] = useState<StatusTab>('open')
@@ -70,9 +72,12 @@ function MonitorPage(): React.JSX.Element {
     setLoading(true)
     setError(null)
     try {
-      const res = await issueApi?.list(wxid).catch(() => null)
-      if (res?.ok && res.issues) setIssues(res.issues)
-      else setError('读取问题失败')
+      const res = await issueApi?.list(wxid, { limit: 2000 }).catch(() => null)
+      if (res?.ok && res.issues) {
+        setIssues(res.issues)
+        setIssueTotal(res.total ?? res.issues.length)
+        setIssuesTruncated(!!res.truncated)
+      } else setError('读取问题失败')
     } finally {
       setLoading(false)
     }
@@ -273,6 +278,11 @@ function MonitorPage(): React.JSX.Element {
       </div>
 
       {error && <div className="mon-slim-error">{error}</div>}
+      {issuesTruncated && (
+        <div className="mon-slim-note">
+          仅加载最近 {issues.length} 条（共 {issueTotal} 条）。请用状态/类型/群/关键词缩小范围。
+        </div>
+      )}
 
       <div className="mon-slim-layout">
         <div className="page-card mon-slim-list">
