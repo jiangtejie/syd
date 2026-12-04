@@ -9,6 +9,7 @@ import type {
 } from '../shared/api'
 import type { ImageDegradedReason, ImageKind, ImageTier } from '../shared/imageTier'
 import type { FfmpegStatus } from '../shared/ffmpeg'
+import type { SnsStatus, SnsTimelineQuery, SnsTimelineResult } from '../shared/sns'
 import type { AiRunSummaryView } from '../shared/api'
 import type { CustomerStored } from '../shared/customerProfile'
 import type {
@@ -125,6 +126,11 @@ const api: PreloadApi = {
       rebuild: (wxid: string) => ipcRenderer.invoke('cs:search:rebuild', wxid),
       pending: (wxid: string, opts?: { days?: number; limit?: number }) =>
         ipcRenderer.invoke('cs:search:pending', wxid, opts)
+    },
+    sns: {
+      timeline: (wxid: string, query?: SnsTimelineQuery): Promise<SnsTimelineResult> =>
+        ipcRenderer.invoke('cs:sns:timeline', wxid, query),
+      status: (wxid: string): Promise<SnsStatus> => ipcRenderer.invoke('cs:sns:status', wxid)
     },
     reply: {
       sendText: (args: {

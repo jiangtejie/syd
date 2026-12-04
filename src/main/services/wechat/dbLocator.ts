@@ -123,6 +123,40 @@ export function findSessionDbFile(dbStoragePath: string): string | null {
   return candidates.sort((a, b) => score(b) - score(a) || a.localeCompare(b))[0]
 }
 
+/** 定位朋友圈库（新版在 db_storage/sns/sns.db；兼容平铺/深层目录） */
+export function findSnsDbFile(dbStoragePath: string): string | null {
+  return findFileCached(dbStoragePath, 'sns', () => {
+    const candidates: string[] = []
+    const walk = (dir: string, depth: number): void => {
+      if (depth > 5) return
+      let entries: string[]
+      try {
+        entries = readdirSync(dir)
+      } catch {
+        return
+      }
+      for (const entry of entries) {
+        const full = join(dir, entry)
+        let st: ReturnType<typeof statSync>
+        try {
+          st = statSync(full)
+        } catch {
+          continue
+        }
+        if (st.isFile() && entry.toLowerCase() === 'sns.db') candidates.push(full)
+        else if (st.isDirectory()) walk(full, depth + 1)
+      }
+    }
+    walk(dbStoragePath, 0)
+    if (candidates.length === 0) return null
+    const score = (p: string): number => {
+      const n = p.replace(/\\/g, '/').toLowerCase()
+      return (n.endsWith('/sns/sns.db') ? 40 : 0) + (n.includes('/db_storage/') ? 10 : 0)
+    }
+    return candidates.sort((a, b) => score(b) - score(a) || a.localeCompare(b))[0]
+  })
+}
+
 /**
  * 路径定位缓存。
  * 每次查询都递归 readdir+stat 整个微信数据目录代价很高（一次 getSessions 会走 4 遍），

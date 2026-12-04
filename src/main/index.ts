@@ -51,6 +51,7 @@ import { registerWorkbenchHandlers } from './ipc/workbenchHandlers'
 import { registerLogHandlers } from './ipc/logsHandlers'
 import { registerFeishuNotifyHandlers } from './ipc/feishuNotifyHandlers'
 import { registerSearchHandlers } from './ipc/searchHandlers'
+import { registerSnsHandlers } from './ipc/snsHandlers'
 import { createLogger } from './services/logging'
 import { startMediaHousekeeping, stopMediaHousekeeping } from './services/media/mediaCache'
 
@@ -420,6 +421,7 @@ if (!app.requestSingleInstanceLock()) {
     registerLogHandlers()
     registerFeishuNotifyHandlers()
     registerSearchHandlers()
+    registerSnsHandlers()
     registerMediaProtocol()
 
     // 注入截图：里面是完整客户会话画面，无保留期会长期常驻磁盘（实测 6 张 4.8MB）

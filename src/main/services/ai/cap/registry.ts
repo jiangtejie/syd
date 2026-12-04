@@ -128,6 +128,7 @@ export function listCaps(): CapInfo[] {
     findTool('monitor_summary'),
     findTool('customer_lookup'),
     findTool('recent_messages'),
+    findTool('query_moments'),
     findTool('send_message'),
     findTool('resolve_issue'),
     findTool('stall_issue')

@@ -249,6 +249,8 @@ export interface SendResult {
   ok: boolean
   status: SendResultStatus
   error?: string
+  /** 稳定失败码（见 guard.ts 的 RETRY_POLICY）：用来做重试策略与失败归因，不受提示文案影响 */
+  code?: string
   /** 闭环校验结果（true=已确认发出/发对） */
   verified: boolean
   at: number
@@ -547,6 +549,7 @@ export const TOOL_CN_NAMES: Record<string, string> = {
   search_messages: '搜索聊天',
   search_status: '索引状态',
   messages_digest: '消息摘要',
+  query_moments: '查朋友圈',
   list_team_members: '团队名单',
   send_message: '发送消息',
   software_status: '软件状态',

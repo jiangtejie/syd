@@ -3,6 +3,7 @@ import { listIssuesByGroup, searchIssues, setIssueStatus } from '../../../db/rep
 import { listTeamMembers } from '../../../db/repos/teamRepo'
 import { issueStatusLabel } from '../issueLabel'
 import { getSessions, getMessages } from '../../wechat/wxService'
+import { listSnsMoments } from '../../wechat/snsService'
 import { getDb } from '../../../db/database'
 import { digestSessions, searchMessages } from '../../../db/searchStore'
 import { resolveDigestWindow } from '../../search/timeWindow'
@@ -498,6 +499,73 @@ export const BUILTIN_TOOLS: ToolDef[] = [
           : '索引为空：请先在设置里连接微信账号（连接后会后台回填最近 30 天）。'
       }
       return `历史消息索引：${st.messages} 条 / ${st.sessions} 个会话；待回填 ${st.pending} 个；最近一条 ${fmtStamp(st.lastTs)}`
+    }
+  },
+  {
+    name: 'query_moments',
+    kind: 'builtin',
+    needsWx: true,
+    params: {
+      username: { type: 'string', desc: '发布者 wxid（先用 customer_lookup 解析客户）' },
+      keyword: { type: 'string', desc: '动态正文关键词' },
+      days: { type: 'number', desc: '最近 N 天（1-365，可空）' },
+      limit: { type: 'number', desc: '最多返回条数（1-15，默认 8）' }
+    },
+    description:
+      '只读查询本机缓存的微信朋友圈动态（发布者/关键词/时间），返回时间、作者、正文摘要、' +
+      '图片/视频数量、点赞与评论数。用于回答“某人最近发过什么/朋友圈里提到 X/最近谁有动态”。' +
+      '只读：不会点赞、评论或发送；朋友圈数据来自本机 sns.db，可能不完整。' +
+      'args: {"username":"wxid_xxx(可空)","keyword":"新品(可空)","days":7,"limit":8}',
+    run: async (ctx, args) => {
+      const limit = Math.min(Math.max(Math.floor(Number(args.limit) || 8), 1), 15)
+      const username = String(args.username || '').trim()
+      const keyword = String(args.keyword || '').trim()
+      const days = Math.min(Math.max(Math.floor(Number(args.days) || 0), 0), 365)
+      const now = Math.floor(Date.now() / 1000)
+      const since = days > 0 ? now - days * 86400 : 0
+
+      // days 过滤在解析后做：先多取一些（本机一般只有几十到几百条）
+      const fetchLimit = days > 0 ? 100 : limit
+      const res = listSnsMoments(ctx.wxid, {
+        limit: fetchLimit,
+        offset: 0,
+        username: username || undefined,
+        keyword: keyword || undefined
+      })
+      if (!res.ok) return `朋友圈读取失败：${res.error || '未知错误'}`
+      const all = res.moments ?? []
+      const matched = (since > 0 ? all.filter((m) => m.createTime >= since) : all).slice(0, limit)
+      if (matched.length === 0) {
+        return days > 0
+          ? `最近 ${days} 天没有匹配的朋友圈动态（本机 sns.db 只含已同步的缓存）。`
+          : '没有匹配的朋友圈动态（本机 sns.db 只含已同步的缓存）。'
+      }
+      const clip = (t: string, n: number): string => (t.length > n ? t.slice(0, n) + '…' : t)
+      const fmtTime = (ts: number): string => {
+        const d = new Date(ts * 1000)
+        const p = (n: number): string => String(n).padStart(2, '0')
+        return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
+      }
+      const lines: string[] = [
+        `朋友圈（本机缓存 ${res.total ?? all.length} 条，本次展示 ${matched.length} 条）` +
+          (days > 0 ? `，最近 ${days} 天` : '')
+      ]
+      matched.forEach((m, i) => {
+        const video = m.media.filter((x) => x.kind === 'video').length
+        const image = m.media.length - video
+        const media = m.media.length > 0 ? `图片${image}/视频${video}` : ''
+        const body =
+          m.content ||
+          (m.share ? `[分享] ${m.share.title}` : m.media.length > 0 ? '[图片/视频]' : '[空]')
+        const counts = `赞${m.likes.length}/评${m.comments.length}`
+        lines.push(
+          `${i + 1}. ${fmtTime(m.createTime)} ${m.nickname}：${clip(body, 120)}` +
+            `（${[media, counts].filter(Boolean).join('，')}）`
+        )
+      })
+      let text = lines.join('\n')
+      if (text.length > 3800) text = `${text.slice(0, 3800)}\n…（已截断：缩小时间窗或减少条数）`
+      return text
     }
   },
   {

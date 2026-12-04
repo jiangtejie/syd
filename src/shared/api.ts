@@ -3,6 +3,7 @@ import type { DeriveImageKeysResult } from './types'
 import type { CustomerStored } from './customerProfile'
 import type { FfmpegStatus } from './ffmpeg'
 import type { LarkDigestConfig, PendingReplyView, SearchHitView, SearchStatusView } from './types'
+import type { SnsStatus, SnsTimelineQuery, SnsTimelineResult } from './sns'
 import type {
   FeedbackIssue,
   FeedbackIssueDetail,
@@ -219,6 +220,11 @@ export interface CsApi {
       wxid: string,
       opts?: { days?: number; limit?: number }
     ) => Promise<Result<{ pending?: PendingReplyView[]; indexReady?: boolean }>>
+  }
+  /** 朋友圈只读（sns.db 解密 + XML 解析）；不写库、不点赞 */
+  sns: {
+    timeline: (wxid: string, query?: SnsTimelineQuery) => Promise<SnsTimelineResult>
+    status: (wxid: string) => Promise<SnsStatus>
   }
   reply: {
     sendText: (args: {

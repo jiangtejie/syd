@@ -68,6 +68,10 @@ export const WHEN_HINT: Record<string, { oneLine: string; when: string }> = {
     oneLine: '按时间窗汇总各会话最近消息（今天谁找过我 / 哪些没回）',
     when: '用户问“今天谁找过我/今天发生了什么/哪些客户在等我回”时'
   },
+  query_moments: {
+    oneLine: '只读查本机朋友圈动态（发布者/关键词/时间，含媒体/赞评计数）',
+    when: '用户问“某人最近发过什么/朋友圈里提到 X/最近谁有动态”时'
+  },
   send_message: {
     oneLine: '发送文本消息给指定客户/群(写操作,执行前需人工确认)',
     when: '用户明确要求给某个客户/群发送微信消息时'
