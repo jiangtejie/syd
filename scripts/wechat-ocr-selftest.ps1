@@ -198,6 +198,16 @@ $titleBand = @(
 Check ((Find-WxPaneLeft -Lines $titleBand -WinW 988 -WinH 999) -eq 482) 'pane edge comes from the title, not from the session-row timestamp'
 $glyphReal = @([pscustomobject]@{ text = '1'; x = 490; y = 862; w = 5; h = 12 })
 Check (Test-WxComposerHasBody -Lines $glyphReal -Text '1' -WinW 988 -WinH 999 -PaneLeft 482) 'the real 12/4 one-glyph send now passes the Enter gate'
+
+# Composer click point: the reference implementation clicks the input box before pasting
+# (opening a chat does not always leave it focused). The click must land in the text area -
+# a toolbar icon or the send button there would pop a panel instead of focusing the input.
+$bandReal = @(1133, 966, 534, 210)   # real 988x999 window at (689,187)
+$ptReal = Get-WxComposerClickPoint -Band $bandReal
+Check ($ptReal[0] -eq 1293 -and $ptReal[1] -eq 1060) 'composer click point for the real window' ($ptReal -join ',')
+Check ($ptReal[0] -gt $bandReal[0] -and $ptReal[0] -lt ($bandReal[0] + $bandReal[2])) 'click point stays inside the band horizontally'
+Check ($ptReal[1] -gt $bandReal[1] -and $ptReal[1] -lt ($bandReal[1] + [int]($bandReal[3] * 0.55))) 'click point sits in the text area, above the toolbar strip'
+Check ($null -eq (Get-WxComposerClickPoint -Band @(0, 0, 20, 20))) 'a tiny band yields no click point'
 Write-Host ''
 Write-Host '[7b] 1:1 contact hits sit ABOVE every section header (and OCR misses that header)'
 $contact = To-Lines $fx.contactLines

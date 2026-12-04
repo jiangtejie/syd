@@ -220,6 +220,28 @@ function Set-FileDropClipboard([string]$p) {
 function KeyDown([int]$vk) { [void][Win32]::keybd_event([byte]$vk, 0, 0, [UIntPtr]::Zero) }
 function KeyUp([int]$vk)   { [void][Win32]::keybd_event([byte]$vk, 0, 2, [UIntPtr]::Zero) }
 
+# Put the keyboard focus in the chat input before pasting.
+#
+# Opening a chat USUALLY leaves the input focused, but not always: focus can sit on the session
+# list, on a toolbar button, or on the message area after a click. When it does, Ctrl+V goes
+# nowhere, the paste gate sees an empty box and the send dies with "body is not in the chat
+# input" - a false accusation against the clipboard. The reference implementation clicks the
+# input box for exactly this reason; we relied on the implicit focus and paid for it.
+function Focus-WxComposer {
+  param([int64]$Hwnd)
+  try {
+    $rect = [WxUi32]::Rect([IntPtr]$Hwnd)
+    $band = Get-WxComposerBandRect -Rect $rect
+    $pt = Get-WxComposerClickPoint -Band $band
+    if ($null -eq $pt) { return $false }
+    [WxUi32]::Click($pt[0], $pt[1])
+    Start-WxPause -Base 220 -Spread 90 -Hesitate $false
+    return $true
+  } catch {
+    return $false
+  }
+}
+
 # Empty whatever input currently has the keyboard (the search box keeps the previous
 # query, and a chat keeps a draft). Ctrl+A alone is not dependable inside WeChat's
 # inputs, so the sweep of backspaces is what actually guarantees an empty field.
@@ -873,36 +895,47 @@ function Invoke-SendText {
       return @{ ok = $false; error = 'User took the mouse during send, cancelled' }
     }
 
-    # The chat input owns the keyboard after a chat is opened. Clearing it first keeps a
-    # leftover draft out of the message (and off the customer's screen).
-    Clear-WxField
-    if (-not (Set-WxTextClipboard -Text $Text)) {
-      return @{ ok = $false; error = 'Clipboard busy (text)' }
+    # Paste with ONE retry. A single miss is almost always "the input did not have keyboard
+    # focus when Ctrl+V landed", and re-focusing + clearing + pasting again fixes it far more
+    # often than waiting helps. The gate still decides: two misses and nothing is pressed.
+    $landed = $false
+    for ($attempt = 1; $attempt -le 2; $attempt++) {
+      [void](Focus-WxComposer -Hwnd ([int64]$Win.hwnd))
+      # Clearing first keeps a leftover draft out of the message (and off the customer's screen).
+      Clear-WxField
+      if (-not (Set-WxTextClipboard -Text $Text)) {
+        return @{ ok = $false; error = 'Clipboard busy (text)' }
+      }
+      Set-WxPhase -ShotDir $shotDir -Phase $(if ($attempt -eq 1) { 'typing' } else { 'typing-retry' })
+      Send-KeySeq 'ctrl+v'
+      Start-WxPause -Base 420 -Spread 170
+      # Read the chat input back before pressing Enter: Enter is the point of no return, and
+      # an empty or wrong input is either a silent no-send or somebody else's leftover text.
+      # If the window lost the foreground the frame would show whatever is in front, so make
+      # sure WeChat is in front first - otherwise this gate would blame the paste.
+      if ([Win32]::GetForegroundWindow() -ne $hwnd) {
+        [Win32]::Raise($hwnd)
+        [void][Win32]::SetForegroundWindow($hwnd)
+        Start-WxPause -Base 400 -Spread 150 -Hesitate $false
+      }
+      if ([Win32]::GetForegroundWindow() -ne $hwnd) {
+        return @{ ok = $false; error = 'Focus stolen, send cancelled' }
+      }
+      $rect = [WxUi32]::Rect($hwnd)
+      $beforeEnter = Join-Path $shotDir ('wx-before-enter' + $(if ($attempt -eq 1) { '' } else { '-retry' }) + '.png')
+      $shotB = Get-WxWindowShot -Hwnd ([int64]$Win.hwnd) -OutPath $beforeEnter
+      if ($null -eq $shotB) { return @{ ok = $false; error = 'Screenshot failed' } }
+      $linesB = Get-WxOcrLines -Path $shotB.path -Scale $shotB.scale
+      if ($null -eq $linesB) { return @{ ok = $false; error = 'OCR failed on the input screenshot' } }
+      Save-WxOcrLines -Lines @($linesB) -ShotDir $shotDir -Name $(if ($attempt -eq 1) { 'composer' } else { 'composer-retry' })
+      $paneLeft = Find-WxPaneLeft -Lines @($linesB) -WinW $rect[2] -WinH $rect[3]
+      if (Test-WxComposerHasBody -Lines @($linesB) -Text $Text -WinW $rect[2] -WinH $rect[3] -PaneLeft $paneLeft) {
+        $landed = $true
+        break
+      }
+      if ($attempt -eq 1) { Start-WxPause -Base 300 -Spread 120 -Hesitate $false }
     }
-    Set-WxPhase -ShotDir $shotDir -Phase 'typing'
-    Send-KeySeq 'ctrl+v'
-    Start-WxPause -Base 420 -Spread 170
-    # Read the chat input back before pressing Enter: Enter is the point of no return, and
-    # an empty or wrong input is either a silent no-send or somebody else's leftover text.
-    # If the window lost the foreground the frame would show whatever is in front, so make
-    # sure WeChat is in front first - otherwise this gate would blame the paste.
-    if ([Win32]::GetForegroundWindow() -ne $hwnd) {
-      [Win32]::Raise($hwnd)
-      [void][Win32]::SetForegroundWindow($hwnd)
-      Start-WxPause -Base 400 -Spread 150 -Hesitate $false
-    }
-    if ([Win32]::GetForegroundWindow() -ne $hwnd) {
-      return @{ ok = $false; error = 'Focus stolen, send cancelled' }
-    }
-    $rect = [WxUi32]::Rect($hwnd)
-    $beforeEnter = Join-Path $shotDir 'wx-before-enter.png'
-    $shotB = Get-WxWindowShot -Hwnd ([int64]$Win.hwnd) -OutPath $beforeEnter
-    if ($null -eq $shotB) { return @{ ok = $false; error = 'Screenshot failed' } }
-    $linesB = Get-WxOcrLines -Path $shotB.path -Scale $shotB.scale
-    if ($null -eq $linesB) { return @{ ok = $false; error = 'OCR failed on the input screenshot' } }
-    Save-WxOcrLines -Lines @($linesB) -ShotDir $shotDir -Name 'composer'
-    $paneLeft = Find-WxPaneLeft -Lines @($linesB) -WinW $rect[2] -WinH $rect[3]
-    if (-not (Test-WxComposerHasBody -Lines @($linesB) -Text $Text -WinW $rect[2] -WinH $rect[3] -PaneLeft $paneLeft)) {
+    if (-not $landed) {
       Send-KeySeq 'esc'
       return @{ ok = $false; error = 'Body text is not in the chat input, Enter not pressed' }
     }
@@ -943,6 +976,8 @@ function Invoke-SendFile {
       return @{ ok = $false; error = 'User took the mouse during send, cancelled' }
     }
 
+    # Same reason as the text path: make sure the input owns the keyboard before Ctrl+V.
+    [void](Focus-WxComposer -Hwnd ([int64]$Win.hwnd))
     # Clear a leftover draft first: the file has to be the only thing in the message.
     Clear-WxField
 
@@ -974,6 +1009,15 @@ function Invoke-SendFile {
     # paste, so it must not block the send: only a probe that worked and saw no change does.
     if ($null -ne $draftBefore) {
       $shown = Wait-WxDraftChange -Rect $bandRect -Before $draftBefore -TimeoutMs 5000
+      if ($shown -eq $false) {
+        # One retry, same root cause as the text path: the paste missed because the input did
+        # not hold keyboard focus. Re-focus, clear, paste again, then judge.
+        [void](Focus-WxComposer -Hwnd ([int64]$Win.hwnd))
+        Clear-WxField
+        Send-KeySeq 'ctrl+v'
+        Start-WxPause -Base $(if ($pasteAsImage) { 1100 } else { 800 }) -Spread 200
+        $shown = Wait-WxDraftChange -Rect $bandRect -Before $draftBefore -TimeoutMs 4000
+      }
       if ($shown -eq $false) {
         Send-KeySeq 'esc'
         return @{ ok = $false; error = 'Attachment draft not detected, Enter not pressed' }

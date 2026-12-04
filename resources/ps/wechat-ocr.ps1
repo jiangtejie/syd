@@ -666,6 +666,20 @@ function Test-WxChatReuseMatch {
   before/after captures, and it has to stay valid across DPI and window sizes.
   Returns @(x, y, w, h) in screen coordinates, or $null when the window is too small to probe.
 #>
+# Click point inside the composer's text area, derived from the band rect [x, y, w, h].
+#
+# 30% across / 45% down the band: the text area is the upper part of the band, while the
+# toolbar row and the send button hug the bottom edge and the attachment chip the left one.
+# Getting this wrong is not cosmetic - a click on a toolbar button pops the emoji/file panel
+# and the send never happens. Pure function so the arithmetic can be tested.
+function Get-WxComposerClickPoint {
+  param([int[]]$Band)
+  if ($null -eq $Band -or $Band.Count -lt 4) { return $null }
+  $w = [int]$Band[2]; $h = [int]$Band[3]
+  if ($w -lt 40 -or $h -lt 40) { return $null }
+  return @([int]($Band[0] + [int]($w * 0.30)), [int]($Band[1] + [int]($h * 0.45)))
+}
+
 function Get-WxComposerBandRect {
   param([int[]]$Rect)
   if ($null -eq $Rect -or $Rect.Count -lt 4) { return $null }
