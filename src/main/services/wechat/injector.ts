@@ -5,6 +5,15 @@ import { app, BrowserWindow } from 'electron'
 import { existsSync, statSync, writeFileSync, rmSync, mkdirSync, readFileSync } from 'fs'
 import { getConfig, getConfigNumber } from '../../db/repos/config'
 import { injectShotDir } from './injectShots'
+import { createLogger } from '../logging'
+
+/**
+ * 注入失败原文的落点。
+ * humanizeInjectError 会把英文原文翻成面向用户的中文提示——那是对的，但**原文里的
+ * stage 与遮挡详情随之丢失**，事后只能靠猜（12:58 那三次失败就是这样：日志里只剩中文，
+ * 分不清是"没抢到前台"还是"搜索框被盖住"）。原文一律先落日志，再翻译。
+ */
+const injectLog = createLogger('inject')
 
 /**
  * 微信桌面注入引擎（T8，方案 §4.2 发送层）。
@@ -258,7 +267,10 @@ export function humanizeInjectError(raw: string | undefined): string | undefined
   // 焦点失败 ≠ 被遮挡：脚本只有在真的扫到"别人盖在微信上"时才报 covered，
   // 这里必须单独说清，否则用户会去挪窗口而不是关弹窗。
   if (/did not take focus/i.test(raw)) {
-    return '微信窗口没能拿到前台焦点(屏幕上可能有模态弹窗/UAC 提示/全屏程序，或电脑已锁屏):关掉弹窗后再重试'
+    // 原文形如 "did not take focus (in front: msedge "标题"): ..."
+    const blocker = raw.match(/in front:\s*([^)]*)\)/i)
+    const who = blocker && blocker[1].trim() ? `（前台被 ${blocker[1].trim()} 占着）` : ''
+    return `微信没能到前台${who}:先点一下微信窗口（或最小化占着前台的那个程序）再重试；锁屏/UAC 弹窗也会这样`
   }
   // 「窗口闪一下又退回后台」的实际原因:注入时微信没抢到前台/被别的窗口盖住。
   // 脚本现在会点名挡在前面的应用(Get-WxCoveredBy),这里直接把它翻译成可执行的建议。
@@ -338,6 +350,9 @@ function pushInjectOptions(args: string[], ctx: InjectContext): void {
   if (ctx.assumeOpen) args.push('-AssumeOpen', ctx.assumeOpen)
   const idle = getConfigNumber('inject.idleTimeoutMs', 15_000)
   args.push('-IdleTimeoutMs', String(Math.max(0, Math.round(idle))))
+  // 注入期间把微信临时置顶：最大化的浏览器会把每个探针点判成"被遮挡"、把每个按键吃掉。
+  // 默认开；发送结束（含所有失败分支）由脚本 finally 收回。
+  args.push('-KeepTopMost', getConfig('inject.keepTopMost') === '0' ? '0' : '1')
 }
 
 /** 搜索会话名 → 打开(OCR 定位+点击+标题校验) → 粘贴正文 → Enter */
@@ -368,6 +383,7 @@ export async function sendToChat(
     pushInjectOptions(args, ctx)
     const r = await runPs(args)
     const rawErr = r.error as string | undefined
+    if (!r.ok && rawErr) injectLog.warn(`注入失败原文：${rawErr}`)
     return {
       ok: !!r.ok,
       code: readCode(r.code),
@@ -448,6 +464,7 @@ export async function sendFileToChat(
     if (namesFile) args.push('-NamesFile', namesFile)
     pushInjectOptions(args, ctx)
     const r = await runPs(args)
+    if (!r.ok && typeof r.error === 'string') injectLog.warn(`注入失败原文：${r.error}`)
     return {
       ok: !!r.ok,
       code: readCode(r.code),

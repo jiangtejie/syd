@@ -12,7 +12,10 @@ param(
   # the search entirely (see Open-WxSession). Empty = always search.
   [string]$AssumeOpen = '',
   # How long to wait for the operator to stop typing before taking the keyboard away.
-  [int]$IdleTimeoutMs = 15000
+  [int]$IdleTimeoutMs = 15000,
+  # Hold WeChat above other windows for the duration of the injection (restored in the finally
+  # blocks). This is what makes the send work when a maximized browser sits on top of it.
+  [int]$KeepTopMost = 1
 )
 $ErrorActionPreference = 'Stop'
 
@@ -81,6 +84,14 @@ public class Win32 {
   [StructLayout(LayoutKind.Sequential)] public struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
   [DllImport("user32.dll")] private static extern bool GetLastInputInfo(ref LASTINPUTINFO plii);
   [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
+
+  // Hold the window above everything else (HWND_TOPMOST) without moving/resizing/activating it.
+  // Needed because SetForegroundWindow alone does not lift a window above a maximized browser:
+  // the window can be foreground in the z-order sense while Edge is still physically on top.
+  public static bool SetTopMost(IntPtr h, bool on) {
+    IntPtr after = on ? new IntPtr(-1) : new IntPtr(-2);
+    return SetWindowPos(h, after, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010); // NOSIZE|NOMOVE|NOACTIVATE
+  }
   [DllImport("user32.dll")] private static extern bool BringWindowToTop(IntPtr h);
   [DllImport("user32.dll")] private static extern void SwitchToThisWindow(IntPtr h, bool alt);
 
@@ -536,6 +547,34 @@ function New-WxCoveredError {
   the target and every session name the app knows: only a close-enough match continues,
   anything else returns ok=false with nothing typed into the chat.
 #>
+<#
+  Focus failed, which is NOT the same as "something is on top": the window may be in the tray, or
+  another app simply owns the foreground. The old message told the operator to move the WeChat
+  window somewhere - useless advice when the window is not even visible. The blocker (when there
+  is one) is kept as a hint, but the actionable part is "bring WeChat to the front".
+#>
+function New-WxFocusError {
+  param($Cover)
+  $hint = ''
+  if ($null -ne $Cover) {
+    $hint = ' (in front: ' + [string]$Cover.proc
+    if (-not [string]::IsNullOrWhiteSpace([string]$Cover.title)) {
+      $hint = $hint + ' "' + (([string]$Cover.title) -replace '[{}]', '') + '"'
+    }
+    $hint = $hint + ')'
+  }
+  return ('WeChat window did not take focus' + $hint + ': another app owns the foreground (maximized window, modal/UAC prompt, or a locked desktop)')
+}
+
+# Screenshot of what the window area actually shows. Taken on failure too: a diagnostic folder
+# with only phase.log tells you which step died but not what was on screen - exactly the gap
+# that made the 12:58 failures undiagnosable.
+function Save-WxFailureShot {
+  param([int64]$Hwnd, [string]$ShotDir, [string]$Name)
+  if ([string]::IsNullOrWhiteSpace($ShotDir) -or [string]::IsNullOrWhiteSpace($Name)) { return }
+  try { [void](Get-WxWindowShot -Hwnd $Hwnd -OutPath (Join-Path $ShotDir $Name) -Scale 1) } catch { }
+}
+
 function Open-WxSession {
   param(
     $Win,
@@ -544,7 +583,8 @@ function Open-WxSession {
     [AllowEmptyCollection()][string[]]$Names = @(),
     [string]$ShotDir = '',
     # Non-empty: the app believes this chat is already open, so try the reuse path first.
-    [string]$AssumeOpen = ''
+    [string]$AssumeOpen = '',
+    [int]$KeepTopMost = 1
   )
   $hwnd = [IntPtr]([int64]$Win.hwnd)
 
@@ -565,6 +605,15 @@ function Open-WxSession {
   }
 
   Set-WxPhase -ShotDir $ShotDir -Phase 'searching'
+  # Hold WeChat above whatever is in front. A maximized browser makes every probe point "covered"
+  # and every keystroke land in the browser; the hold is released in the caller's finally.
+  if ($KeepTopMost -ne 0) {
+    [void][Win32]::SetTopMost($hwnd, $true)
+    Start-Sleep -Milliseconds 120
+  } else {
+    # cleanup from a previous run that never reached its finally
+    [void][Win32]::SetTopMost($hwnd, $false)
+  }
   # Bring the window up, then open its search box the way a person would.
   #
   # Measured behaviour of WeChat 4.x (Qt), all of it load-bearing:
@@ -581,7 +630,9 @@ function Open-WxSession {
   # Focus-WeChatWindow runs the verified ladder and says so when it fails, instead of
   # letting the screen capture below "read" the covering app.
   if (-not (Focus-WeChatWindow $hwnd)) {
-    return @{ ok = $false; error = (New-WxCoveredError -Stage 'the WeChat window' -Cover (Get-WxCoveredBy -OwnerPid $Win.pid -Rect ([WxUi32]::Rect($hwnd)))) }
+    $cover = Get-WxCoveredBy -OwnerPid $Win.pid -Rect ([WxUi32]::Rect($hwnd))
+    Save-WxFailureShot -Hwnd ([int64]$Win.hwnd) -ShotDir $ShotDir -Name 'wx-focus-failed.png'
+    return @{ ok = $false; error = (New-WxFocusError -Cover $cover) }
   }
   Start-WxPause -Base 320 -Spread 120 -Hesitate $false
   # Reuse the chat that is already open. The queue usually sends several messages to the
@@ -615,7 +666,16 @@ function Open-WxSession {
   # below would be a picture of that overlay, so stop before it and name the blocker.
   $cover = Get-WxCoveredBy -OwnerPid $Win.pid -Rect $rect
   if ($null -ne $cover) {
-    return @{ ok = $false; error = (New-WxCoveredError -Stage 'the search box' -Cover $cover) }
+    # One recovery attempt before refusing. The operator shares this desktop: they may have
+    # clicked back into their browser during the 1-4s idle wait, or the covering window is still
+    # dropping behind. Re-assert the foreground, give it a beat, and look again.
+    [void](Focus-WeChatWindow $hwnd)
+    Start-WxPause -Base 280 -Spread 80 -Hesitate $false
+    $cover = Get-WxCoveredBy -OwnerPid $Win.pid -Rect ([WxUi32]::Rect($hwnd))
+    if ($null -ne $cover) {
+      Save-WxFailureShot -Hwnd ([int64]$Win.hwnd) -ShotDir $ShotDir -Name 'wx-covered.png'
+      return @{ ok = $false; error = (New-WxCoveredError -Stage 'the search box' -Cover $cover) }
+    }
   }
   # Find the search box by looking at the window, not by assuming a fixed offset: the
   # layout moves between versions, window sizes and pane widths, and a stale offset means
@@ -802,7 +862,7 @@ function Invoke-SendText {
   Set-WxPhase -ShotDir $shotDir -Phase 'start'
   $savedClip = Save-WxClipboard
   try {
-    $opened = Open-WxSession -Win $Win -Target $Target -IsGroup $Open.isGroup -Names $Open.names -ShotDir $shotDir -AssumeOpen $Open.assumeOpen
+    $opened = Open-WxSession -Win $Win -Target $Target -IsGroup $Open.isGroup -Names $Open.names -ShotDir $shotDir -AssumeOpen $Open.assumeOpen -KeepTopMost $Open.keepTopMost
     if (-not $opened.ok) { return $opened }
 
     $hwnd = [IntPtr]([int64]$Win.hwnd)
@@ -855,6 +915,8 @@ function Invoke-SendText {
   } finally {
     Start-WxPause -Base 320 -Spread 160 -Hesitate $false
     Restore-WxClipboard -Saved $savedClip
+    # 置顶必须无条件收回：中途 return / 抛异常都会走到这里；被进程杀掉则由下一次发送清
+    if ($KeepTopMost -ne 0) { [void][Win32]::SetTopMost($hwnd, $false) }
   }
 }
 
@@ -869,7 +931,7 @@ function Invoke-SendFile {
   Set-WxPhase -ShotDir $shotDir -Phase 'start'
   $savedClip = Save-WxClipboard
   try {
-    $opened = Open-WxSession -Win $Win -Target $Target -IsGroup $Open.isGroup -Names $Open.names -ShotDir $shotDir -AssumeOpen $Open.assumeOpen
+    $opened = Open-WxSession -Win $Win -Target $Target -IsGroup $Open.isGroup -Names $Open.names -ShotDir $shotDir -AssumeOpen $Open.assumeOpen -KeepTopMost $Open.keepTopMost
     if (-not $opened.ok) { return $opened }
 
     $hwnd = [IntPtr]([int64]$Win.hwnd)
@@ -924,6 +986,8 @@ function Invoke-SendFile {
   } finally {
     Start-WxPause -Base 320 -Spread 160 -Hesitate $false
     Restore-WxClipboard -Saved $savedClip
+    # 置顶必须无条件收回：中途 return / 抛异常都会走到这里；被进程杀掉则由下一次发送清
+    if ($KeepTopMost -ne 0) { [void][Win32]::SetTopMost($hwnd, $false) }
   }
 }
 
@@ -986,14 +1050,16 @@ try {
       $open = @{
         isGroup    = ($IsGroup -ne 0)
         names      = @(Get-WxTargetNames $NamesFile)
-        shotDir    = $shotDir
-        assumeOpen = $AssumeOpen
+        shotDir     = $shotDir
+        assumeOpen  = $AssumeOpen
+        keepTopMost = $KeepTopMost
       }
       if ($Action -eq 'open') {
         # diagnostics use the clipboard too - do not eat whatever the operator had copied
         $saved = Save-WxClipboard
         try {
-          $out = Open-WxSession -Win $win -Target $Target -IsGroup $open.isGroup -Names $open.names -ShotDir $open.shotDir
+          # 诊断动作不置顶：它只是"打开看看"，不该把微信顶到用户面前
+          $out = Open-WxSession -Win $win -Target $Target -IsGroup $open.isGroup -Names $open.names -ShotDir $open.shotDir -KeepTopMost 0
         } finally {
           Start-WxPause -Base 200 -Spread 100 -Hesitate $false
           Restore-WxClipboard -Saved $saved
