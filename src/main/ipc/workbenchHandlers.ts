@@ -34,7 +34,6 @@ import {
   ensureOfficeSkillsSeeded,
   listSkills,
   setSkillEnabled,
-  setSkillLimit,
   skillLimit,
   skillsRoot
 } from '../services/ai/workbench/skills'
@@ -391,13 +390,6 @@ export function registerWorkbenchHandlers(): void {
     } catch (err) {
       return fail(err)
     }
-  })
-
-  ipcMain.handle('cs:wb:setSkillLimit', (_e, n: number) => {
-    const r = setSkillLimit(Number(n))
-    return r.ok
-      ? { ok: true as const, maxOn: r.maxOn }
-      : { ok: false as const, error: r.error ?? '参数错误' }
   })
 
   ipcMain.handle('cs:wb:toggleSkill', (_e, name: string, enabled: boolean) => {

@@ -31,14 +31,6 @@ export function skillLimit(): number {
 }
 
 /** 调整同时启用上限(1~6);返回生效值 */
-export function setSkillLimit(n: number): { ok: boolean; error?: string; maxOn?: number } {
-  const v = Math.round(Number(n))
-  if (!Number.isFinite(v) || v < 1 || v > ABS_MAX_ENABLED) {
-    return { ok: false, error: `上限需在 1~${ABS_MAX_ENABLED} 之间` }
-  }
-  setConfig('wb.skills.maxOn', String(v))
-  return { ok: true, maxOn: v }
-}
 
 function safeDirName(name: string): boolean {
   return /^[A-Za-z0-9_\-\u4e00-\u9fa5]{1,64}$/.test(name) && name !== '.' && name !== '..'
@@ -261,30 +253,6 @@ description: CSV/Excel 操作规范:先预览再修改、只动目标列、改�
 4. 需要新建 Excel 时用 xlsx_write 输出 JSON 二维数组(第一行作为表头);
 5. 处理完用预览工具复核一遍结果再回复用户,附上"改动前后对比摘要";
 6. 若文件是二进制或工具返回失败,如实说明,不编造表格内容。
-`
-  },
-  {
-    dirName: 'wb-office-site',
-    name: '工作区静态建站',
-    description: '工作区内搭建/修改 HTML 静态站点的步骤与约束',
-    defaultOn: true,
-    md: `---
-name: 工作区静态建站
-description: 工作区内搭建/修改 HTML 静态站点的步骤与约束
----
-
-# 工作区静态建站规范
-
-用户要求"建个网站/落地页/帮助页"且发生在工作区时:
-
-1. 优先用 site_scaffold 生成骨架(选单页或多页),再逐文件阅读与修改;
-2. 结构约定:页面 *.html、样式 style.css、脚本 app.js,资源一律相对路径(./),
-   不要引用本机绝对路径;
-3. 内容阶段:先用 workspace_list 看现状 → workspace_read 了解已有内容 →
-   workspace_write 修改,保持页面风格一致(复用同一 style.css);
-4. 不要引入外部框架/在线 CDN 除非用户明确要求;移动端优先(viewport 已内置于骨架);
-5. 完成:在浏览器打开 index.html 前先自查链接相对路径与文件名大小写,
-   回复用户给出站点结构与预览方式,附上修改摘要。
 `
   },
   {

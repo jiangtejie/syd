@@ -543,8 +543,6 @@ const api: PreloadApi = {
           maxOn?: number
         }>
       > => ipcRenderer.invoke('cs:wb:skills'),
-      setSkillLimit: (n: number): Promise<{ ok: boolean; maxOn?: number; error?: string }> =>
-        ipcRenderer.invoke('cs:wb:setSkillLimit', n),
       toggleSkill: (name: string, enabled: boolean): Promise<{ ok: boolean; error?: string }> =>
         ipcRenderer.invoke('cs:wb:toggleSkill', name, enabled),
       openSkillsDir: (): Promise<{ ok: boolean; path?: string; error?: string }> =>

@@ -84,7 +84,7 @@ function WechatKeySection(): React.JSX.Element {
   } | null>(null)
   const [status, setStatus] = useState<KeyStatusInfo | null>(null)
   const [lastError, setLastError] = useState('')
-  const [busy, setBusy] = useState<'import' | 'test' | 'connect' | 'img' | 'asr' | null>(null)
+  const [busy, setBusy] = useState<'import' | 'connect' | 'img' | 'asr' | null>(null)
 
   const loadStatus = useCallback(async (id: string) => {
     if (!id.trim() || !keyStoreApi) {
@@ -197,18 +197,6 @@ function WechatKeySection(): React.JSX.Element {
       const removed = await keyStoreApi?.clearKeyRing(wxid.trim())
       toast.success(`已清除 ${removed ?? 0} 条每库派生密钥`)
       void loadAccounts()
-      void loadStatus(wxid)
-    } finally {
-      setBusy(null)
-    }
-  }
-
-  const doTest = async (): Promise<void> => {
-    setBusy('test')
-    try {
-      const r = await keyStoreApi?.test(wxid.trim())
-      if (r?.success) toast.success('密钥验证通过，数据库可解密')
-      else toast.error(r?.error || '验证失败')
       void loadStatus(wxid)
     } finally {
       setBusy(null)
@@ -464,14 +452,6 @@ function WechatKeySection(): React.JSX.Element {
             type="button"
             className="ui-btn"
             disabled={busy !== null || !keyReady}
-            onClick={() => void doTest()}
-          >
-            {busy === 'test' ? '验证中…' : '测试解密'}
-          </button>
-          <button
-            type="button"
-            className="ui-btn"
-            disabled={busy !== null || !keyReady}
             onClick={() => void doConnect()}
           >
             {busy === 'connect' ? '连接中…' : '连接并启动监控'}
@@ -494,32 +474,35 @@ function WechatKeySection(): React.JSX.Element {
                     {STATUS_TEXT[status.status ?? 'pending'] ?? status.status}
                   </span>
                 </div>
-                <div className="st-kv">
-                  <span>密钥层级</span>
-                  <span className={status.layer === 'none' ? 'st-bad' : 'st-ok'}>
-                    {LAYER_TEXT[status.layer ?? 'none']}
-                  </span>
-                </div>
-                {status.keyRingSize > 0 && (
+                <details className="st-fold">
+                  <summary>高级信息（密钥层级 / 来源 / 派生密钥）</summary>
                   <div className="st-kv">
-                    <span>每库派生密钥</span>
-                    <span className="st-ok">
-                      {status.keyRingSize} 条
-                      <button
-                        type="button"
-                        className="ui-btn is-sm"
-                        disabled={busy !== null}
-                        onClick={() => void doClearKeyRing()}
-                      >
-                        清除
-                      </button>
+                    <span>密钥层级</span>
+                    <span className={status.layer === 'none' ? 'st-bad' : 'st-ok'}>
+                      {LAYER_TEXT[status.layer ?? 'none']}
                     </span>
                   </div>
-                )}
-                <div className="st-kv">
-                  <span>密钥来源</span>
-                  <span>{SOURCE_TEXT[status.source ?? ''] ?? status.source ?? '—'}</span>
-                </div>
+                  {status.keyRingSize > 0 && (
+                    <div className="st-kv">
+                      <span>每库派生密钥</span>
+                      <span className="st-ok">
+                        {status.keyRingSize} 条
+                        <button
+                          type="button"
+                          className="ui-btn is-sm"
+                          disabled={busy !== null}
+                          onClick={() => void doClearKeyRing()}
+                        >
+                          清除
+                        </button>
+                      </span>
+                    </div>
+                  )}
+                  <div className="st-kv">
+                    <span>密钥来源</span>
+                    <span>{SOURCE_TEXT[status.source ?? ''] ?? status.source ?? '—'}</span>
+                  </div>
+                </details>
                 <div className="st-kv">
                   <span>数据路径</span>
                   <span className="st-path">{status.dbPath || '—'}</span>

@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react'
 import { SettingsCard, StatusPill } from './ui'
 import { useWorkbenchStore } from '../../stores/workbench'
 import { toast } from '../../stores/toast'
-import type { AccountReadiness, WarmupReport } from '../../../../shared/api'
+import type { AccountReadiness } from '../../../../shared/api'
 import { useAsyncEffect } from '../../lib/useAsyncEffect'
 
 /**
@@ -20,10 +20,8 @@ function fmtMB(bytes: number): string {
 function CryptoCenterSection(): React.JSX.Element {
   const wxid = useWorkbenchStore((s) => s.wxid)
   const cryptoApi = window.api?.cs?.crypto
-  const [busy, setBusy] = useState<'onboard' | 'warmup' | 'check' | null>(null)
+  const [busy, setBusy] = useState<'onboard' | 'check' | null>(null)
   const [readiness, setReadiness] = useState<AccountReadiness | null>(null)
-  const [warmup, setWarmup] = useState<WarmupReport | null>(null)
-  const [keyInput, setKeyInput] = useState('')
 
   const check = useCallback(async (): Promise<void> => {
     if (!wxid) return
@@ -35,11 +33,8 @@ function CryptoCenterSection(): React.JSX.Element {
 
   const onboard = async (): Promise<void> => {
     setBusy('onboard')
-    setWarmup(null)
     try {
-      const r = await cryptoApi
-        ?.onboard({ wxid: wxid || undefined, keyHex: keyInput.trim() || undefined })
-        .catch(() => null)
+      const r = await cryptoApi?.onboard({ wxid: wxid || undefined }).catch(() => null)
       if (!r) return toast.error('一键接入失败（主进程无响应）')
       if (r.report)
         setReadiness({
@@ -63,21 +58,6 @@ function CryptoCenterSection(): React.JSX.Element {
     }
   }
 
-  const doWarmup = async (): Promise<void> => {
-    if (!wxid) return toast.error('请先在「微信数据与密钥」里选择账号')
-    setBusy('warmup')
-    try {
-      const r = await cryptoApi?.warmup(wxid).catch(() => null)
-      if (r?.report) {
-        setWarmup(r.report)
-        const okCount = r.report.items.filter((i) => i.ok).length
-        toast.success(`预热完成 ${okCount}/${r.report.items.length} 个库`)
-      } else toast.error(r?.error || '预热失败')
-    } finally {
-      setBusy(null)
-    }
-  }
-
   const steps = readiness?.steps ?? []
   const failed = steps.filter((s) => s.status === 'fail').length
   const warned = steps.filter((s) => s.status === 'warn').length
@@ -86,7 +66,7 @@ function CryptoCenterSection(): React.JSX.Element {
   return (
     <SettingsCard
       title="解密一体化"
-      desc="一键接入：定位账号 → 校验并导入你粘贴的密钥 → 推导图片密钥 → 预热解密 → 连接并启动监控；也可随时体检与预热"
+      desc="用「账号与密钥」里已导入的密钥：定位账号 → 推导图片密钥 → 预热解密 → 连接并启动监控；也可随时体检。"
       extra={
         <StatusPill
           tone={!wxid ? 'off' : failed > 0 ? 'bad' : warned > 0 ? 'warn' : 'ok'}
@@ -115,14 +95,6 @@ function CryptoCenterSection(): React.JSX.Element {
           type="button"
           className="ui-btn"
           disabled={busy !== null || !wxid}
-          onClick={() => void doWarmup()}
-        >
-          {busy === 'warmup' ? '预热中…' : '预热解密'}
-        </button>
-        <button
-          type="button"
-          className="ui-btn"
-          disabled={busy !== null || !wxid}
           onClick={() => void check()}
         >
           体检
@@ -137,16 +109,6 @@ function CryptoCenterSection(): React.JSX.Element {
             : '尚未选择账号'}
         </span>
       </div>
-
-      <label className="st-row">
-        <span className="st-label">密钥（64 位十六进制）</span>
-        <input
-          className="st-input"
-          value={keyInput}
-          onChange={(e) => setKeyInput(e.target.value)}
-          placeholder="从任何你信任的工具导出后粘这里；一键接入会先用真实库做页 1 校验，通过才落库"
-        />
-      </label>
 
       {steps.length > 0 && (
         <div className="st-probe">
@@ -169,32 +131,6 @@ function CryptoCenterSection(): React.JSX.Element {
               </span>
               <span className="st-probe-label">{s.label}</span>
               <span className="st-probe-detail">{s.detail}</span>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {warmup && (
-        <div className="st-probe">
-          <div className="st-probe-head">
-            <span>预热结果</span>
-            <span className="ui-num">
-              {warmup.items.filter((i) => i.ok).length}/{warmup.items.length}
-            </span>
-          </div>
-          {warmup.items.map((i) => (
-            <div key={i.name} className={`st-probe-row ${i.ok ? 'is-ok' : 'is-fail'}`}>
-              <span className="st-probe-icon" aria-hidden="true">
-                {i.ok ? '✓' : '✗'}
-              </span>
-              <span className="st-probe-label">{i.name}</span>
-              <span className="st-probe-detail">
-                {i.ok
-                  ? [`${i.ms}ms`, i.pages ? `${i.pages} 页` : '', i.walMerged ? '合并了 WAL' : '']
-                      .filter(Boolean)
-                      .join(' · ')
-                  : i.error}
-              </span>
             </div>
           ))}
         </div>

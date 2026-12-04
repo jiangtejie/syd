@@ -229,7 +229,7 @@ PBKDF2 不可逆，它们无法被合并回口令（真机实测：19 个库 19 
 - 锚点本身是我方/团队消息（模型把客服回复当最早证据）→ 视为已在处理中。
 - **静默收尾**：本议题客户在该回复后再无发言、且静默超 `monitor.autoCloseHours`（默认 72h，0=关）→ `done(autoDone)`。
 - **超期搁置**：锚点早于 14 天回溯范围且无法判定 → `stalled(auto)`。
-- 跟进超时按 `follow_up_at` 动态计算（`monitor.followUpHours`，默认 12h），**不再用「最后一条证据是不是我方」这种会被重析污染的旧口径**。
+- 跟进超时按 `follow_up_at` 动态计算（默认 12h），**不再用「最后一条证据是不是我方」这种会被重析污染的旧口径**。
 
 ### 5.4 去重（三层）
 
@@ -310,7 +310,7 @@ P1 删掉了第二套引擎（`ai/chat/service.ts`）与会话级能力挂载层
 
 - **全局串行队列**：注入是独占资源，排队逐个执行。
 - **注入引擎**：`injector.ts` 调 PowerShell（`resources/ps/wechat-inject.ps1`）→ Win32 找窗口 → 抢前台 → `Ctrl+F` 搜会话 → 剪贴板粘贴 → Enter。
-- **闸门与会话策略**：`sendGate.ts` 决定「AI 是否可发 / 是否需人工审批」（`send.agentEnabled`、`send.approve`）。
+- **闸门与会话策略**：`sendGate.ts` 决定「AI 是否可发 / 是否需人工审批」——总开关 `send.agentEnabled`，逐次审批跟随统一的工具审批策略（`wb.approval.*`；旧 `send.approve=0` 仍视为免确认）。
 - **频控与熔断**：日上限（默认 200）、拟人化延迟；发送后回查微信库做**闭环校验**，连续失败自动熔断。
 - **风控闸门（服务器侧「像不像人」，纯函数 + 自检）**：
   ① **同会话连发**：同一会话在 90 秒窗口内最多 3 条（`send.sessionBurstWindowSec` / `send.sessionBurstMax`），
@@ -596,10 +596,10 @@ schema 分三层，改表前先判断属于哪一层（见 `db/schema/`）：
 
 | 分组 | 键 |
 | --- | --- |
-| AI | `ai.enabled/baseUrl/apiKey/model/temperature/agent/nativeTools`、`wb.allowReasoner`、`wb.skills.enabled/maxOn`、`cap.disable` |
-| 发送 | `send.agentEnabled`、`send.approve`、`send.dailyLimit`、`send.humanizeDelay`、`send.halted`、`inject.enabled` |
+| AI | `ai.enabled/baseUrl/apiKey/model/temperature/agent/nativeTools`、`wb.allowReasoner`、`wb.skills.enabled/maxOn`、`wb.approval.mode/allow/deny`、`cap.disable` |
+| 发送 | `send.agentEnabled`、`send.dailyLimit`、`send.humanizeDelay`、`send.halted`、`inject.enabled` |
 | 检索 | `search.enabled`、`search.indexDays`、`search.pending:<wxid>` |
-| 群问题 | `monitor.scope`、`issue.autoScan.enabled`、`monitor.followUpHours`、`monitor.autoCloseHours`、`monitor.alertSound` |
+| 群问题 | `monitor.scope`、`issue.autoScan.enabled`、`monitor.autoCloseHours`、`monitor.alertSound` |
 | 飞书 | `lark.appId`、`lark.appSecret`、`feishu.notify.enabled/targets/events/dailyLimit`、`lark.digest.*`、`lark.person.*` |
 | 通用 | `cache.path`、`logs.keepDays`、`logs.ringMax`、`notify.enabled`、`media.ffmpegPath`、`wb.defaultWorkspace` |
 | 密钥/媒体 | `img:{wxid}:xorKey`、`img:{wxid}:aesKey`、`key:{wxid}:error` |

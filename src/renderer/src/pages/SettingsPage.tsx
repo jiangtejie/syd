@@ -7,7 +7,6 @@ import AgentSettingsSection from '../components/settings/AgentSettingsSection'
 import { agentFormDirty } from '../components/settings/agentDirty'
 import WorkbenchApprovalSection from '../components/settings/WorkbenchApprovalSection'
 import WorkbenchMemoSection from '../components/settings/WorkbenchMemoSection'
-import { WorkbenchWorkspaceSection } from '../components/settings/WorkbenchWorkspaceSection'
 import WorkbenchReliabilitySection from '../components/settings/WorkbenchReliabilitySection'
 import AiRunPanel from '../components/settings/AiRunPanel'
 import { FeishuNotifySection } from '../components/settings/FeishuNotifySection'
@@ -32,8 +31,6 @@ interface FormState {
   'ai.baseUrl': string
   'ai.apiKey': string
   'ai.model': string
-  'ai.agent': string
-  'ai.maxOutputTokens': string
   'send.dailyLimit': string
   'send.humanizeDelay': string
   'send.sessionBurstWindowSec': string
@@ -105,9 +102,6 @@ const DEFAULTS: FormState = {
   'ai.baseUrl': 'https://api.openai.com/v1',
   'ai.apiKey': '',
   'ai.model': '',
-  'ai.agent': '1',
-  // 0 = 未配置（按各调用点的默认值 + 思考型模型自动抬升）
-  'ai.maxOutputTokens': '0',
   'send.dailyLimit': '200',
   'send.humanizeDelay': '1',
   'send.sessionBurstWindowSec': '90',
@@ -162,16 +156,9 @@ function IssueSoundRow(): React.JSX.Element {
 }
 
 /** 设置页 Tab 板块 */
-type SettingsTab = 'wechat' | 'ai' | 'send' | 'other' | 'workbench' | 'logs'
+type SettingsTab = 'wechat' | 'ai' | 'send' | 'other' | 'logs'
 
-const SETTINGS_TAB_KEYS: readonly SettingsTab[] = [
-  'wechat',
-  'ai',
-  'send',
-  'other',
-  'workbench',
-  'logs'
-]
+const SETTINGS_TAB_KEYS: readonly SettingsTab[] = ['wechat', 'ai', 'send', 'other', 'logs']
 /** 记住上次所选 Tab（localStorage，首次进入默认「微信数据」） */
 const SETTINGS_TAB_KEY = 'cs.settingsTab'
 
@@ -180,8 +167,10 @@ function SettingsPage(): React.JSX.Element {
   const [themeMode, setThemeModeState] = useState<ThemeMode>(() => readThemeMode())
   const [tab, setTab] = useState<SettingsTab>(() => {
     const saved = localStorage.getItem(SETTINGS_TAB_KEY)
-    return (SETTINGS_TAB_KEYS as readonly string[]).includes(saved as string)
-      ? (saved as SettingsTab)
+    // 旧版把「工作台」单列一个 tab；现在并入智能体，读到旧值时直接落到 ai
+    const normalized = saved === 'workbench' ? 'ai' : saved
+    return (SETTINGS_TAB_KEYS as readonly string[]).includes(normalized as string)
+      ? (normalized as SettingsTab)
       : 'wechat'
   })
   const [form, setForm] = useState<FormState>(DEFAULTS)
@@ -211,7 +200,6 @@ function SettingsPage(): React.JSX.Element {
   const [clearArmed, setClearArmed] = useState(false)
   const [version, setVersion] = useState('')
   // 问题监控口径(小时):积压超时 / 跟进超时
-  const [followUpHours, setFollowUpHours] = useState(12)
   // 静默收尾阈值(小时；0 = 关闭该策略)
   const [autoCloseHours, setAutoCloseHours] = useState(72)
   // 后台自动增量分析(全部活跃群,不限于当前打开的群;默认开)
@@ -231,7 +219,6 @@ function SettingsPage(): React.JSX.Element {
   const [searchRebuilding, setSearchRebuilding] = useState(false)
   // 智能体发送微信消息:总开关与逐次审批(默认均开)
   const [agentSendEnabled, setAgentSendEnabled] = useState(true)
-  const [agentSendApprove, setAgentSendApprove] = useState(true)
 
   /** 历史检索索引：取当前账号并读一次状态（重建后也用它刷新） */
   const refreshSearchStatus = async (wxid: string): Promise<void> => {
@@ -308,13 +295,7 @@ function SettingsPage(): React.JSX.Element {
         }
         return next
       })
-      // 问题监控口径(小时)
-      const hours = (v: string | undefined, fb: number): number => {
-        const n = Number(v)
-        return Number.isFinite(n) && n > 0 ? Math.floor(n) : fb
-      }
-      setFollowUpHours(hours(cfg['monitor.followUpHours'], 12))
-      // 自动收尾允许 0（=关闭），不能用上面的 hours()（它把 0 当非法值回落默认）
+      // 自动收尾允许 0（=关闭），0 是合法值
       const acRaw = Number(cfg['monitor.autoCloseHours'])
       setAutoCloseHours(
         cfg['monitor.autoCloseHours'] !== undefined && Number.isFinite(acRaw) && acRaw >= 0
@@ -324,7 +305,6 @@ function SettingsPage(): React.JSX.Element {
       setAutoScanIssue(cfg['issue.autoScan.enabled'] !== '0')
       setScopeAll(cfg['monitor.scope'] === 'all')
       setAgentSendEnabled(cfg['send.agentEnabled'] !== '0')
-      setAgentSendApprove(cfg['send.approve'] !== '0')
       setSearchIndexEnabled(cfg['search.enabled'] !== '0')
       setLoaded(true)
     })
@@ -366,7 +346,7 @@ function SettingsPage(): React.JSX.Element {
 
   /** 保存口径阈值(失焦/回车)：非法值回落默认并回填输入框；静默收尾允许 0(=关闭策略) */
   const saveThreshold = (
-    key: 'monitor.followUpHours' | 'monitor.autoCloseHours',
+    key: 'monitor.autoCloseHours',
     value: number,
     fallback: number,
     apply: (v: number) => void
@@ -560,13 +540,10 @@ function SettingsPage(): React.JSX.Element {
       <div className="st-tabs" role="tablist" aria-label="设置板块">
         {(
           [
-            ['wechat', '微信数据'],
-            // 「AI 助手」= 模型通道与它能看到的东西（飞书文档/Base）；「AI 工作台」= 工作台自己的行为
-            // （人设/备忘/工作区/审批/技能）。此前两者混在一个 tab 里，11 张卡单列长滚动。
-            ['ai', 'AI 助手'],
-            ['workbench', 'AI 工作台'],
-            ['send', '发送与频控'],
-            ['other', '偏好与数据'],
+            ['wechat', '微信'],
+            ['ai', '智能体'],
+            ['send', '发送'],
+            ['other', '通用'],
             ['logs', '日志']
           ] as Array<[SettingsTab, string]>
         ).map(([key, label]) => (
@@ -583,41 +560,33 @@ function SettingsPage(): React.JSX.Element {
         ))}
       </div>
 
-      {tab === 'workbench' && (
-        <div className="st-tab-panel">
-          {/* AI 工作台自己的行为：人设 / 备忘 / 工作区 / 审批 / 技能（技能此前单独占一个 tab，只有一张卡） */}
-          <SettingsCard
-            title="智能体(统一人设)"
-            desc="全应用统一使用同一条人设:智能分析(群问题/工作台)与智能回复(回复建议)都按此人设组织口径与话术,修改后即时生效。"
-          >
-            <AgentSettingsSection />
-          </SettingsCard>
-
-          <SettingsCard title="运营备忘" desc="跨会话动态事实:工作台分析与回复建议每轮都会携带。">
-            <WorkbenchMemoSection />
-          </SettingsCard>
-
-          <SettingsCard
-            title="默认工作区"
-            desc="工作台会话没单独绑定目录时,AI 的工具以它为根目录;单独绑定的目录优先。"
-          >
-            <WorkbenchWorkspaceSection />
-          </SettingsCard>
-
-          <SettingsCard
-            title="工具审批策略"
-            desc="写操作(代发消息、改问题状态、写文件等)的审批偏好:人工审批 / 完全访问;命中「始终允许」名单的工具不再询问。"
-          >
-            <WorkbenchApprovalSection />
-          </SettingsCard>
-
-          {/* 技能卡由 WorkbenchSkillsSection 自带卡头（此前外面又包了一层，标题重复） */}
-          <WorkbenchSkillsSection />
-        </div>
-      )}
-
       {tab === 'logs' && (
         <div className="st-tab-panel">
+          <SettingsCard
+            title="AI 运行与成本"
+            desc="每次真实模型调用的成功率、失败原因与 token 用量；「本次运行」是内存态，按天数是落库记录。"
+          >
+            <div className="st-actions">
+              <div className="ui-seg" role="group" aria-label="统计范围">
+                {(['run', 1, 7, 30] as const).map((s) => (
+                  <button
+                    key={String(s)}
+                    type="button"
+                    className={'ui-seg-btn' + (aiCostScope === s ? ' is-on' : '')}
+                    aria-pressed={aiCostScope === s}
+                    onClick={() => setAiCostScope(s)}
+                  >
+                    {s === 'run' ? '本次运行' : String(s) + ' 天'}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {aiCostScope === 'run' ? (
+              <WorkbenchReliabilitySection />
+            ) : (
+              <AiRunPanel days={aiCostScope} />
+            )}
+          </SettingsCard>
           <LogSection />
         </div>
       )}
@@ -631,10 +600,9 @@ function SettingsPage(): React.JSX.Element {
 
       {tab === 'ai' && (
         <div className="st-tab-panel">
-          {/* AI 通道(独占一行) */}
           <SettingsCard
-            title="AI 通道配置(OpenAI 兼容)"
-            desc="选择通道会自动填入官方接口地址(火山方舟需在控制台创建推理接入点后填写 ep-xxx);模型名可点「获取模型」拉取或手动填写。改动即时保存,建议先「测试连接」验证。思考型模型(DeepSeek Reasoner/Qwen 思考/GLM-Z 等)会把思考算进输出预算,预算不足时会出现「思考完了却没有正文」,可在此调高或改用非思考模型。"
+            title="AI 通道"
+            desc="OpenAI 兼容接口；改动即时保存，先点「测试连接」确认可用。"
             extra={
               <StatusPill
                 tone={boolVal(form['ai.enabled']) ? 'ok' : 'off'}
@@ -766,29 +734,6 @@ function SettingsPage(): React.JSX.Element {
               </button>
               {!loaded && <span className="st-hint">配置加载中…</span>}
             </div>
-            <FieldRow
-              label="输出预算(tokens)"
-              hint="单次回复最多生成多少 token。思考型模型的思考过程也算在里面，太小会出现「想完了但一个字没写」；0 = 自动（按模型类型给，思考型自动抬到 8192 并在失败后放大重试）"
-            >
-              <input
-                className="st-input"
-                type="number"
-                min={0}
-                max={200000}
-                value={form['ai.maxOutputTokens'] ?? '0'}
-                onChange={(e) => patch('ai.maxOutputTokens', e.target.value)}
-                onBlur={(e) => saveField('ai.maxOutputTokens', e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') saveField('ai.maxOutputTokens', e.currentTarget.value)
-                }}
-              />
-            </FieldRow>
-            <SwitchRow
-              label="业务上下文增强"
-              desc="生成建议时自动带上本群待处理问题与团队客服背景;模型必要时可调用只读工具(查历史问题/团队名单)再作答。关闭则仅用聊天记录。"
-              checked={boolVal(form['ai.agent'])}
-              onChange={(v) => setNow('ai.agent', boolStr(v))}
-            />
             <div className="st-ai-test">
               {aiTestRes &&
                 (aiTestRes.ok ? (
@@ -799,37 +744,150 @@ function SettingsPage(): React.JSX.Element {
             </div>
           </SettingsCard>
 
-          {/* AI 运行与成本(一张卡两种范围,替代此前"可靠性"+"成本"两张语义重叠的卡) */}
           <SettingsCard
-            title="AI 运行与成本"
-            desc="每次真实模型调用的成功率、失败原因与 token 用量。「本次运行」是内存态、重启清零、只覆盖工作台;按天数则是落库记录,覆盖所有模块(含后台群问题分析)。"
+            title="人设与备忘"
+            desc="全应用统一人设；备忘是跨会话的动态事实，每轮都会注入。"
           >
-            <div className="st-actions">
-              <div className="ui-seg" role="group" aria-label="统计范围">
-                {(['run', 1, 7, 30] as const).map((s) => (
-                  <button
-                    key={String(s)}
-                    type="button"
-                    className={'ui-seg-btn' + (aiCostScope === s ? ' is-on' : '')}
-                    aria-pressed={aiCostScope === s}
-                    onClick={() => setAiCostScope(s)}
-                  >
-                    {s === 'run' ? '本次运行' : String(s) + ' 天'}
-                  </button>
-                ))}
-              </div>
-            </div>
-            {aiCostScope === 'run' ? (
-              <WorkbenchReliabilitySection />
-            ) : (
-              <AiRunPanel days={aiCostScope} />
-            )}
+            <AgentSettingsSection />
+            <div className="st-subtitle">运营备忘</div>
+            <WorkbenchMemoSection />
           </SettingsCard>
 
+          <WorkbenchSkillsSection />
+
           <SettingsCard
-            title="飞书应用凭证"
-            desc="新问题告警、每日日报与「立即发一条」用这个应用身份发送；接收目标在「飞书通知」里配。"
+            title="工具审批"
+            desc="写操作（含代发微信消息）的统一策略：每次询问 / 完全放行 / 始终拒绝；「始终允许」名单里的工具不再确认。"
           >
+            <WorkbenchApprovalSection />
+          </SettingsCard>
+        </div>
+      )}
+
+      {tab === 'send' && (
+        <div className="st-tab-panel">
+          <SettingsCard title="发送" desc="只影响「主动代发」；只读建议与问题提取不受影响。">
+            <div className="st-statbar">
+              <div className="st-status">
+                <div className="st-kv">
+                  <span>熔断状态</span>
+                  <span className={sendStatus?.halted ? 'st-bad' : 'st-ok'}>
+                    {sendStatus ? (sendStatus.halted ? '已熔断' : '正常') : '—'}
+                  </span>
+                </div>
+                <div className="st-kv">
+                  <span>今日已发送</span>
+                  <span>
+                    {sendStatus ? `${sendStatus.todayCount} / ${sendStatus.dailyLimit}` : '—'}
+                  </span>
+                </div>
+                <div className="st-kv">
+                  <span>队列等待</span>
+                  <span>{sendStatus?.queued ?? '—'}</span>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="ui-btn is-danger is-solid"
+                disabled={!sendStatus?.halted}
+                title="连续 2 次发送校验失败会自动熔断，复位前请先排查原因"
+                onClick={() => void resetCircuit()}
+              >
+                复位熔断
+              </button>
+            </div>
+            <SwitchRow
+              label="启用注入发送"
+              desc="关闭后所有发送请求会被拒绝（仅记录审计）。"
+              checked={boolVal(form['inject.enabled'])}
+              onChange={(v) => setNow('inject.enabled', boolStr(v))}
+            />
+            <SwitchRow
+              label="智能体发送消息"
+              desc="允许智能体通过 send_message 代发微信消息；关闭后该工具直接返回未开启。"
+              checked={agentSendEnabled}
+              onChange={(v) => {
+                setAgentSendEnabled(v)
+                void configApi?.set('send.agentEnabled', v ? '1' : '0')
+                toast.success(v ? '已开启智能体发送' : '已关闭智能体发送')
+              }}
+            />
+            <details className="st-fold">
+              <summary>高级频控（默认值适用大多数情况）</summary>
+              <FieldRow label="每日发送上限">
+                <input
+                  className="st-input sm"
+                  type="number"
+                  min={1}
+                  max={2000}
+                  value={form['send.dailyLimit']}
+                  onChange={(e) => patch('send.dailyLimit', e.target.value)}
+                  onBlur={(e) => saveField('send.dailyLimit', e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') saveField('send.dailyLimit', e.currentTarget.value)
+                  }}
+                />
+                <div className="st-hint">当天累计到这个数后，新发送被拒绝；0 = 不限制。</div>
+              </FieldRow>
+              <FieldRow label="同会话连发窗口(秒)">
+                <input
+                  className="st-input sm"
+                  type="number"
+                  min={0}
+                  max={3600}
+                  value={form['send.sessionBurstWindowSec']}
+                  onChange={(e) => patch('send.sessionBurstWindowSec', e.target.value)}
+                  onBlur={(e) => saveField('send.sessionBurstWindowSec', e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter')
+                      saveField('send.sessionBurstWindowSec', e.currentTarget.value)
+                  }}
+                />
+                <div className="st-hint">同一会话窗口内最多连发 3 条；0 = 关闭该限制。</div>
+              </FieldRow>
+              <FieldRow label="重复内容上限">
+                <input
+                  className="st-input sm"
+                  type="number"
+                  min={0}
+                  max={500}
+                  value={form['send.dupMaxSessions']}
+                  onChange={(e) => patch('send.dupMaxSessions', e.target.value)}
+                  onBlur={(e) => saveField('send.dupMaxSessions', e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') saveField('send.dupMaxSessions', e.currentTarget.value)
+                  }}
+                />
+                <div className="st-hint">
+                  同一文案 24 小时内发往多少会话后开始拦截；0 = 不限制。
+                </div>
+              </FieldRow>
+              <SwitchRow
+                label="拟人化延迟"
+                desc="在节流区间内随机延迟后再发出。"
+                checked={boolVal(form['send.humanizeDelay'])}
+                onChange={(v) => setNow('send.humanizeDelay', boolStr(v))}
+              />
+            </details>
+          </SettingsCard>
+        </div>
+      )}
+
+      {tab === 'other' && (
+        <div className="st-tab-panel">
+          <SettingsCard
+            title="通知与提醒"
+            desc="桌面通知与飞书推送都在这里；飞书凭证填好可点「立即发一条」自检。"
+          >
+            <div className="st-subtitle">桌面通知</div>
+            <SwitchRow
+              label="新消息系统通知"
+              desc="后台消息到达时弹出系统通知（窗口未聚焦时）。"
+              checked={boolVal(form['notify.enabled'])}
+              onChange={(v) => setNow('notify.enabled', boolStr(v))}
+            />
+            <IssueSoundRow />
+            <div className="st-subtitle">飞书应用凭证</div>
             <FieldRow label="App ID">
               <input
                 className="st-input"
@@ -855,174 +913,14 @@ function SettingsPage(): React.JSX.Element {
                 placeholder="应用密钥（本地加密存储）"
               />
             </FieldRow>
-            <div className="st-hint">
-              开放平台开通「以应用身份发消息」并发布版本，再把机器人拉进目标群；配好可到「飞书通知」点「立即发一条」自检。
-            </div>
-          </SettingsCard>
-        </div>
-      )}
-
-      {tab === 'send' && (
-        <div className="st-tab-panel">
-          <div className="st-grid">
-            {/* 发送频控 */}
-            <SettingsCard title="发送与频控">
-              {/* 状态头条：熔断/今日/队列铺在最前 —— 先看清现在什么状况，再决定改哪个参数。
-                  此前它是独立的一张卡，与设置卡并排时内容高度差 289px；只有两张卡时，
-                  瀑布流救不了（两列各一张，没东西可流），等高也只是把洞从卡间挪进卡里。
-                  并进来之后这个页签只剩一张卡，洞从根上没有了。 */}
-              <div className="st-statbar">
-                <div className="st-status">
-                  <div className="st-kv">
-                    <span>熔断状态</span>
-                    <span className={sendStatus?.halted ? 'st-bad' : 'st-ok'}>
-                      {sendStatus ? (sendStatus.halted ? '已熔断' : '正常') : '—'}
-                    </span>
-                  </div>
-                  <div className="st-kv">
-                    <span>今日已发送</span>
-                    <span>
-                      {sendStatus ? `${sendStatus.todayCount} / ${sendStatus.dailyLimit}` : '—'}
-                    </span>
-                  </div>
-                  <div className="st-kv">
-                    <span>队列等待</span>
-                    <span>{sendStatus?.queued ?? '—'}</span>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  className="ui-btn is-danger is-solid"
-                  disabled={!sendStatus?.halted}
-                  title="连续 2 次发送校验失败会自动熔断，复位前请先排查原因"
-                  onClick={() => void resetCircuit()}
-                >
-                  复位熔断
-                </button>
-              </div>
-              <div className="st-subtitle">发送参数</div>
-              <FieldRow label="每日发送上限">
-                <input
-                  className="st-input sm"
-                  type="number"
-                  min={1}
-                  max={2000}
-                  value={form['send.dailyLimit']}
-                  onChange={(e) => patch('send.dailyLimit', e.target.value)}
-                  onBlur={(e) => saveField('send.dailyLimit', e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') saveField('send.dailyLimit', e.currentTarget.value)
-                  }}
-                />
-                <div className="st-hint">
-                  当天累计发到这个数后，新的发送会被拒绝（提示「今日发送已达上限」）。
-                </div>
-              </FieldRow>
-              <FieldRow label="同会话连发窗口(秒)">
-                <input
-                  className="st-input sm"
-                  type="number"
-                  min={0}
-                  max={3600}
-                  value={form['send.sessionBurstWindowSec']}
-                  onChange={(e) => patch('send.sessionBurstWindowSec', e.target.value)}
-                  onBlur={(e) => saveField('send.sessionBurstWindowSec', e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter')
-                      saveField('send.sessionBurstWindowSec', e.currentTarget.value)
-                  }}
-                />
-                <div className="st-hint">
-                  同一会话在这个窗口内最多连发 3 条,超出即拦截。机器连发是风控特征,而正常客服
-                  (客户追问 / 补一条)不会被挡;0 = 关闭该限制。
-                </div>
-              </FieldRow>
-              {/* 标签列固定 140px，带单位会被省略号截断成「重复内容上限(会话数 …」；
-                  单位本来也写在下面的说明里（24 小时），这里只留主名 */}
-              <FieldRow label="重复内容上限">
-                <input
-                  className="st-input sm"
-                  type="number"
-                  min={0}
-                  max={500}
-                  value={form['send.dupMaxSessions']}
-                  onChange={(e) => patch('send.dupMaxSessions', e.target.value)}
-                  onBlur={(e) => saveField('send.dupMaxSessions', e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') saveField('send.dupMaxSessions', e.currentTarget.value)
-                  }}
-                />
-                <div className="st-hint">
-                  同一条文案在 24 小时内发往多少会话后开始拦截。同文案群发是微信风控的首要触发点； 0
-                  = 不限制。
-                </div>
-              </FieldRow>
-              <SwitchRow
-                label="拟人化延迟(发送间隔随机化)"
-                desc="在节流区间内随机延迟后再发出,降低批量发送的机械感。"
-                checked={boolVal(form['send.humanizeDelay'])}
-                onChange={(v) => setNow('send.humanizeDelay', boolStr(v))}
-              />
-              <SwitchRow
-                label="启用注入发送"
-                desc="关闭后所有发送请求会被拒绝(仅记录审计)。"
-                checked={boolVal(form['inject.enabled'])}
-                onChange={(v) => setNow('inject.enabled', boolStr(v))}
-              />
-              <SwitchRow
-                label="智能体发送消息"
-                desc="允许对话智能体(工作台/对话页/飞书)通过 send_message 代发微信消息;关闭后该工具直接返回未开启。"
-                checked={agentSendEnabled}
-                onChange={(v) => {
-                  setAgentSendEnabled(v)
-                  void configApi?.set('send.agentEnabled', v ? '1' : '0')
-                  toast.success(v ? '已开启智能体发送' : '已关闭智能体发送')
-                }}
-              />
-              <SwitchRow
-                label="发送需逐次审批"
-                desc="每次代发前人工确认(工作台审批条/飞书回复「确认」);关闭后确认通过即直接发送,仍受频控与审计。"
-                checked={agentSendApprove}
-                onChange={(v) => {
-                  setAgentSendApprove(v)
-                  void configApi?.set('send.approve', v ? '1' : '0')
-                  toast.success(v ? '已开启逐次审批' : '已关闭逐次审批(代发不再询问)')
-                }}
-              />
-            </SettingsCard>
-          </div>
-        </div>
-      )}
-
-      {tab === 'other' && (
-        <div className="st-tab-panel">
-          {/* 通知与提醒：此前散在「通用」「问题监控口径」两处，
-              "为什么没提醒"要翻三个 tab 才能拼出全貌，现收成一张卡。 */}
-          <SettingsCard
-            title="通知与提醒"
-            desc="哪些事要提醒、从哪个通道提醒。触发阈值仍在下方「问题监控口径」里配;飞书推送需要先在「AI 助手 → 飞书应用凭证」填 App ID / Secret。"
-          >
-            <div className="st-subtitle">桌面通知(本机弹窗/提示音)</div>
-            <SwitchRow
-              label="新消息系统通知"
-              desc="后台消息到达时弹出系统通知(窗口未聚焦时)。"
-              checked={boolVal(form['notify.enabled'])}
-              onChange={(v) => setNow('notify.enabled', boolStr(v))}
-            />
-            <IssueSoundRow />
-            <div className="st-subtitle">飞书推送(推到群/同事单聊)</div>
             <FeishuNotifySection />
           </SettingsCard>
 
           <div className="st-grid">
-            {/* 外观：第一张卡，因为它是"看一眼就想改"的那类设置 */}
-            <SettingsCard
-              title="外观"
-              desc="深色适合夜间值班盯屏；跟随系统时以 Windows 的浅色/深色设置为准。切换立即生效，只影响本机显示。"
-            >
-              <div className={'st-row'}>
-                <span className={'st-label'}>主题</span>
-                <div className={'ui-seg'}>
+            <SettingsCard title="外观与启动" desc="只影响本机显示与启动行为。">
+              <div className="st-row">
+                <span className="st-label">主题</span>
+                <div className="ui-seg">
                   {(
                     [
                       ['light', '浅色'],
@@ -1032,7 +930,7 @@ function SettingsPage(): React.JSX.Element {
                   ).map(([value, label]) => (
                     <button
                       key={value}
-                      type={'button'}
+                      type="button"
                       className={'ui-seg-btn' + (themeMode === value ? ' is-on' : '')}
                       onClick={() => {
                         setThemeMode(value)
@@ -1044,12 +942,17 @@ function SettingsPage(): React.JSX.Element {
                   ))}
                 </div>
               </div>
+              <SwitchRow
+                label="开机自动启动"
+                desc="打包安装后生效；关闭窗口会最小化到托盘。"
+                checked={autoLaunch}
+                onChange={(v) => void toggleAutoLaunch(v)}
+              />
             </SettingsCard>
 
-            {/* 数据缓存目录 */}
             <SettingsCard
-              title="数据与缓存"
-              desc="用于解密图片/附件缓存与导出文件。默认优先取非系统盘(无可用盘符时回退应用数据目录);本地数据库 cs.db 固定存于应用数据目录,不随此项迁移。"
+              title="存储"
+              desc="缓存目录与占用；cs.db 固定在应用数据目录，不随此项迁移。"
             >
               <div
                 className="st-cache-pick"
@@ -1066,7 +969,9 @@ function SettingsPage(): React.JSX.Element {
               >
                 <div className="st-cache-main">
                   <span
-                    className={`st-cache-tag${cacheEffective?.isDefault === false ? ' custom' : ''}`}
+                    className={
+                      'st-cache-tag' + (cacheEffective?.isDefault === false ? ' custom' : '')
+                    }
                   >
                     {cacheEffective?.isDefault === false ? '自定义目录' : '默认目录'}
                   </span>
@@ -1082,42 +987,45 @@ function SettingsPage(): React.JSX.Element {
                     恢复默认
                   </button>
                 )}
-                <span className="st-hint">
-                  选择目录后立即生效；切换目录后仅新缓存/导出写入新位置，旧目录内容需手动迁移
-                </span>
+                <span className="st-hint">切换后仅新缓存/导出写入新位置</span>
+              </div>
+              <div className="st-kv">
+                <span>本地数据库</span>
+                <span>{dataStats ? formatBytes(dataStats.dbBytes) : '—'}</span>
+              </div>
+              <div className="st-kv">
+                <span>缓存占用</span>
+                <span>{dataStats ? formatBytes(dataStats.cacheBytes) : '—'}</span>
+              </div>
+              <div className="st-actions">
+                <button
+                  type="button"
+                  className={`ui-btn${clearArmed ? ' is-danger is-solid' : ''}`}
+                  onClick={() => void clearCache()}
+                >
+                  {clearArmed ? '再点一次确认清理' : '清理缓存'}
+                </button>
+                <span className="st-hint">仅清缓存，不影响密钥、配置与审计</span>
+              </div>
+              <div className="st-version">
+                {APP_NAME} v{version || '—'}
               </div>
             </SettingsCard>
 
-            {/* 启动行为（系统通知 / 提示音已移到「通知与提醒」） */}
-            <SettingsCard title="启动" desc="应用自身的启动与驻留行为。">
-              <SwitchRow
-                label="开机自动启动"
-                desc="打包安装后生效(开发模式下指向 Electron 本体);关闭窗口会最小化到系统托盘,可在托盘菜单中退出。"
-                checked={autoLaunch}
-                onChange={(v) => void toggleAutoLaunch(v)}
-              />
-            </SettingsCard>
-
-            {/* 问题监控口径 */}
-            <SettingsCard
-              title="问题监控口径"
-              desc="应用于群问题面板的逾期徽标与排序提示;数值失焦或回车保存,立即生效。"
-            >
+            <SettingsCard title="监控与索引" desc="问题提取范围，以及历史检索索引的开关与状态。">
               <SwitchRow
                 label="后台自动增量分析"
-                desc="覆盖全部活跃群的新消息自动提取(不限于当前打开的群),无新消息时不消耗模型;还没分析过的新群每分钟补扫一个,直到全部建好水位。"
+                desc="覆盖活跃会话的新消息自动提取；无新消息不消耗模型。"
                 checked={autoScanIssue}
                 onChange={(v) => {
                   setAutoScanIssue(v)
                   void configApi?.set('issue.autoScan.enabled', v ? '1' : '0')
-                  toast.success(
-                    v ? '已开启:新消息事件 + 60s 巡检自动提取' : '已关闭后台自动分析(仍可手动分析)'
-                  )
+                  toast.success(v ? '已开启后台自动分析' : '已关闭后台自动分析')
                 }}
               />
               <SwitchRow
                 label="把单聊也纳入分析"
-                desc="默认只分析群聊。开启后单聊同样参与问题提取（每轮模型调用会变多，成本上升）；排除名单仍只作用于群。"
+                desc="默认只分析群聊；开启后单聊也参与提取（模型调用变多）。"
                 checked={scopeAll}
                 onChange={(v) => {
                   setScopeAll(v)
@@ -1126,28 +1034,8 @@ function SettingsPage(): React.JSX.Element {
                 }}
               />
               <FieldRow
-                label="跟进超时阈值"
-                hint="小时:客服回复后超过该时长仍未闭环即标为「跟进超时」"
-              >
-                <input
-                  type="number"
-                  min={1}
-                  max={720}
-                  className="st-input st-th-input"
-                  value={followUpHours}
-                  onChange={(e) => setFollowUpHours(Number(e.target.value))}
-                  onBlur={() =>
-                    saveThreshold('monitor.followUpHours', followUpHours, 12, setFollowUpHours)
-                  }
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter')
-                      saveThreshold('monitor.followUpHours', followUpHours, 12, setFollowUpHours)
-                  }}
-                />
-              </FieldRow>
-              <FieldRow
                 label="静默收尾阈值"
-                hint="小时:客服已回复、客户超过该时长再无消息 → 自动闭环(标记「自动解决」,可重新打开复核);0 = 关闭"
+                hint="小时：客服已回复、客户超过该时长再无消息 → 自动闭环；0 = 关闭"
               >
                 <input
                   type="number"
@@ -1165,40 +1053,10 @@ function SettingsPage(): React.JSX.Element {
                   }}
                 />
               </FieldRow>
-            </SettingsCard>
-
-            {/* 数据管理 */}
-            <SettingsCard title="数据管理">
-              <div className="st-kv">
-                <span>本地数据库</span>
-                <span>{dataStats ? formatBytes(dataStats.dbBytes) : '—'}</span>
-              </div>
-              <div className="st-kv">
-                <span>缓存占用</span>
-                <span>{dataStats ? formatBytes(dataStats.cacheBytes) : '—'}</span>
-              </div>
-              <div className="st-actions">
-                <button
-                  type="button"
-                  className={`ui-btn${clearArmed ? ' is-danger is-solid' : ''}`}
-                  onClick={() => void clearCache()}
-                >
-                  {clearArmed ? '再点一次确认清理' : '清理缓存'}
-                </button>
-                <span className="st-hint">仅清空缓存目录，不影响密钥、配置与审计数据</span>
-              </div>
-              <div className="st-version">
-                {APP_NAME} v{version || '—'}
-              </div>
-            </SettingsCard>
-
-            <SettingsCard
-              title="历史检索索引"
-              desc="助手与对话页搜索依赖它：本地 FTS5 索引最近 N 天消息正文（文本与语音转写）。索引是派生数据，可随时重建。"
-            >
+              <div className="st-subtitle">历史检索</div>
               <SwitchRow
                 label="建立历史消息索引"
-                desc="把最近 N 天消息正文写入本地 cs.db（明文，仅在本机），供历史检索与「待回复」使用；关闭后不再更新索引，已有索引仍可搜索，可在下方重建。"
+                desc="把最近 N 天正文写入本地 cs.db（明文，仅本机）；关闭后不再更新，已有索引仍可搜。"
                 checked={searchIndexEnabled}
                 onChange={(v) => {
                   setSearchIndexEnabled(v)
@@ -1207,19 +1065,10 @@ function SettingsPage(): React.JSX.Element {
                   toast.success(v ? '已开启历史消息索引' : '已关闭：不再更新索引')
                 }}
               />
-              <div className="st-kv">
-                <span>已索引</span>
-                <span>
-                  {searchIdx ? `${searchIdx.messages} 条 · ${searchIdx.sessions} 个会话` : '—'}
-                </span>
-              </div>
-              <div className="st-kv">
-                <span>待回填</span>
-                <span>{searchIdx ? `${searchIdx.pending} 个会话` : '—'}</span>
-              </div>
-              <div className="st-kv">
-                <span>最近一条</span>
-                <span>{searchIdx ? fmtIndexTs(searchIdx.lastTs) : '—'}</span>
+              <div className="st-hint">
+                {searchIdx
+                  ? `已索引 ${searchIdx.messages} 条 / ${searchIdx.sessions} 个会话 · 待回填 ${searchIdx.pending} · 最近 ${fmtIndexTs(searchIdx.lastTs)}`
+                  : '索引状态读取中…'}
               </div>
               <div className="st-actions">
                 <button
@@ -1230,7 +1079,7 @@ function SettingsPage(): React.JSX.Element {
                 >
                   {searchRebuilding ? '重建中…' : '重建索引'}
                 </button>
-                <span className="st-hint">图片/视频没有 OCR，只索引占位后的文件名等补充文本</span>
+                <span className="st-hint">图片/视频没有 OCR，只保留占位后的文件名</span>
               </div>
             </SettingsCard>
           </div>
