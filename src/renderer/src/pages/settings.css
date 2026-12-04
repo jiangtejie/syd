@@ -1840,23 +1840,39 @@ select.st-input {
   min-width: 0;
 }
 
-.wx-hero-meta {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 3px var(--sp-3);
-  margin-top: var(--sp-2);
-  font-size: var(--fs-sm);
+.wx-hero-fields .st-row {
+  padding: 6px 0;
 }
 
-.wx-hero-meta span {
-  color: var(--text-3);
+.wx-hero-fields .st-row + .st-row {
+  border-top: 0;
 }
 
-.wx-hero-meta b {
+.wx-hero-fields .st-label {
+  width: 120px;
+}
+
+.wx-hero-fields .st-row .st-input {
+  max-width: none;
+}
+
+.wx-hero-error {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 6px;
+  padding: 6px 10px;
+  border: 1px solid var(--danger-line);
+  border-radius: 8px;
+  background: var(--danger-soft);
+  font-size: var(--fs-xs);
+  color: var(--danger-text);
+}
+
+.wx-hero-error b {
   min-width: 0;
   overflow: hidden;
   font-weight: 500;
-  color: var(--text-2);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -2311,4 +2327,19 @@ select.st-input {
     grid-template-columns: minmax(0, 1fr);
     gap: 12px;
   }
+}
+
+/* 连接 hero 的表单优先于设置页通用行规格（标签更窄、输入更宽、行更紧） */
+.st-content .wx-hero-fields .st-row,
+.st-content .wx-hero-fields .st-row + .st-row {
+  padding: 6px 0;
+  border-top: 0;
+}
+
+.st-content .wx-hero-fields .st-label {
+  width: 120px;
+}
+
+.st-content .wx-hero-fields .st-row .st-input {
+  max-width: none;
 }

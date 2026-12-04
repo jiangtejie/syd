@@ -478,22 +478,12 @@ function WechatKeySection(): React.JSX.Element {
               </button>
             </label>
 
-            <div className="wx-hero-meta">
-              <span>密钥</span>
-              <b className={status?.status === 'valid' ? 'st-ok' : status?.hasKey ? 'st-bad' : ''}>
-                {!wxid.trim()
-                  ? '—'
-                  : !status?.hasKey
-                    ? '未导入'
-                    : (STATUS_TEXT[status.status ?? 'pending'] ?? status.status)}
-              </b>
-              {lastError && (
-                <>
-                  <span>最近错误</span>
-                  <b className="st-bad">{lastError}</b>
-                </>
-              )}
-            </div>
+            {lastError && (
+              <div className="wx-hero-error">
+                <span>最近错误</span>
+                <b>{lastError}</b>
+              </div>
+            )}
           </div>
 
           <div className="wx-hero-action">
