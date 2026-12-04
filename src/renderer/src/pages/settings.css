@@ -2343,3 +2343,88 @@ select.st-input {
 .st-content .wx-hero-fields .st-row .st-input {
   max-width: none;
 }
+
+/* ── 微信设置：三张卡收成横向页签（连接 / 媒体 / 体检），减少纵向滚动 ── */
+.wx-tabbed {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.wx-pane-tabs {
+  display: flex;
+  gap: 3px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 3px;
+  border: 1px solid var(--border-light);
+  border-radius: 11px;
+  background: var(--bg-sunken);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.wx-pane-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.wx-pane-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  padding: 6px 13px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-3);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color 0.14s ease,
+    background-color 0.14s ease,
+    border-color 0.14s ease;
+}
+
+.wx-pane-tab:hover {
+  color: var(--text-1);
+  background: var(--bg-hover);
+}
+
+.wx-pane-tab.is-on {
+  border-color: var(--brand-line);
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-weight: 500;
+}
+
+.wx-pane-opt {
+  padding: 0 5px;
+  border-radius: var(--r-pill);
+  background: var(--bg-panel);
+  color: var(--text-4);
+  font-size: var(--fs-xs);
+  font-weight: 400;
+}
+
+.wx-pane-tab.is-on .wx-pane-opt {
+  background: color-mix(in srgb, var(--brand) 10%, transparent);
+  color: var(--brand);
+}
+
+/* 只显示当前 pane 的卡；其余保持挂载，切回时不丢表单状态。
+   这里要压过旧的 .st-grid:has(> :nth-child(3)) > .st-section { display:flex }。 */
+.wx-tabbed .wx-wechat-grid > .page-card,
+.wx-tabbed .wx-wechat-grid:has(> .st-section:nth-child(3)) > .st-section {
+  display: none;
+}
+
+.wx-tabbed[data-pane='connect'] .wx-wechat-grid > .wx-connect-card,
+.wx-tabbed[data-pane='media'] .wx-wechat-grid > .wx-media-card,
+.wx-tabbed[data-pane='diag'] .wx-wechat-grid > .wx-diag-card,
+.wx-tabbed[data-pane='connect'] .wx-wechat-grid:has(> .st-section:nth-child(3)) > .wx-connect-card,
+.wx-tabbed[data-pane='media'] .wx-wechat-grid:has(> .st-section:nth-child(3)) > .wx-media-card,
+.wx-tabbed[data-pane='diag'] .wx-wechat-grid:has(> .st-section:nth-child(3)) > .wx-diag-card {
+  display: flex;
+}

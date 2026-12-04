@@ -251,6 +251,8 @@ function SettingsPage(): React.JSX.Element {
       ? (normalized as SettingsTab)
       : 'wechat'
   })
+  /** 微信板块内部用横向页签收敛三张卡，避免纵向滚动 */
+  const [wechatPane, setWechatPane] = useState<'connect' | 'media' | 'diag'>('connect')
   const [form, setForm] = useState<FormState>(DEFAULTS)
   const [loaded, setLoaded] = useState(false)
   const [savedTip, setSavedTip] = useState('')
@@ -670,9 +672,32 @@ function SettingsPage(): React.JSX.Element {
 
           {tab === 'wechat' && (
             <div className="st-tab-panel">
-              <div className="st-grid wx-wechat-grid">
-                <WechatKeySection />
-                <CryptoCenterSection />
+              <div className="wx-tabbed" data-pane={wechatPane}>
+                <div className="wx-pane-tabs" role="tablist" aria-label="微信设置">
+                  {(
+                    [
+                      ['connect', '连接微信'],
+                      ['media', '媒体与转写'],
+                      ['diag', '体检与修复']
+                    ] as Array<['connect' | 'media' | 'diag', string]>
+                  ).map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      role="tab"
+                      aria-selected={wechatPane === id}
+                      className={`wx-pane-tab${wechatPane === id ? ' is-on' : ''}`}
+                      onClick={() => setWechatPane(id)}
+                    >
+                      {label}
+                      {id === 'media' && <span className="wx-pane-opt">可选</span>}
+                    </button>
+                  ))}
+                </div>
+                <div className="st-grid wx-wechat-grid">
+                  <WechatKeySection />
+                  <CryptoCenterSection />
+                </div>
               </div>
             </div>
           )}

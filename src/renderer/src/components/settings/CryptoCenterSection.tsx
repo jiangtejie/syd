@@ -41,6 +41,7 @@ function CryptoCenterSection(): React.JSX.Element {
 
   return (
     <SettingsCard
+      className="wx-diag-card"
       title="体检与修复"
       desc="只读检查：账号、密钥、库解密、图片密钥、语音与缓存。连接动作在左侧大按钮。"
       extra={
