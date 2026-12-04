@@ -240,6 +240,40 @@ const SETTINGS_TAB_KEYS: readonly SettingsTab[] = ['wechat', 'ai', 'send', 'othe
 /** 记住上次所选 Tab（localStorage，首次进入默认「微信数据」） */
 const SETTINGS_TAB_KEY = 'cs.settingsTab'
 
+type AiPane = 'channel' | 'persona' | 'skills' | 'approval'
+type OtherPane = 'notify' | 'feishu' | 'appearance' | 'storage' | 'index'
+type LogsPane = 'cost' | 'logs'
+
+/** 设置卡横向页签：与微信板块同一套视觉，复用给智能体/通用/日志 */
+function PaneTabs<T extends string>({
+  tabs,
+  value,
+  onChange,
+  label
+}: {
+  tabs: Array<[T, string]>
+  value: T
+  onChange: (v: T) => void
+  label: string
+}): React.JSX.Element {
+  return (
+    <div className="set-pane-tabs" role="tablist" aria-label={label}>
+      {tabs.map(([id, text]) => (
+        <button
+          key={id}
+          type="button"
+          role="tab"
+          aria-selected={value === id}
+          className={`set-pane-tab${value === id ? ' is-on' : ''}`}
+          onClick={() => onChange(id)}
+        >
+          {text}
+        </button>
+      ))}
+    </div>
+  )
+}
+
 function SettingsPage(): React.JSX.Element {
   /** 外观主题：真源在 lib/appearance（localStorage），这里留一份 state 只为了让按钮选中态刷新 */
   const [themeMode, setThemeModeState] = useState<ThemeMode>(() => readThemeMode())
@@ -253,6 +287,9 @@ function SettingsPage(): React.JSX.Element {
   })
   /** 微信板块内部用横向页签收敛三张卡，避免纵向滚动 */
   const [wechatPane, setWechatPane] = useState<'connect' | 'media' | 'diag'>('connect')
+  const [aiPane, setAiPane] = useState<AiPane>('channel')
+  const [otherPane, setOtherPane] = useState<OtherPane>('notify')
+  const [logsPane, setLogsPane] = useState<LogsPane>('cost')
   const [form, setForm] = useState<FormState>(DEFAULTS)
   const [loaded, setLoaded] = useState(false)
   const [savedTip, setSavedTip] = useState('')
@@ -641,39 +678,54 @@ function SettingsPage(): React.JSX.Element {
         <div className="st-content">
           {tab === 'logs' && (
             <div className="st-tab-panel">
-              <SettingsCard
-                title="AI 运行与成本"
-                desc="每次真实模型调用的成功率、失败原因与 token 用量；「本次运行」是内存态，按天数是落库记录。"
-              >
-                <div className="st-actions">
-                  <div className="ui-seg" role="group" aria-label="统计范围">
-                    {(['run', 1, 7, 30] as const).map((s) => (
-                      <button
-                        key={String(s)}
-                        type="button"
-                        className={'ui-seg-btn' + (aiCostScope === s ? ' is-on' : '')}
-                        aria-pressed={aiCostScope === s}
-                        onClick={() => setAiCostScope(s)}
-                      >
-                        {s === 'run' ? '本次运行' : String(s) + ' 天'}
-                      </button>
-                    ))}
-                  </div>
+              <div className="set-panes">
+                <PaneTabs<LogsPane>
+                  label="日志设置"
+                  value={logsPane}
+                  onChange={setLogsPane}
+                  tabs={[
+                    ['cost', '运行与成本'],
+                    ['logs', '日志']
+                  ]}
+                />
+                <div className="set-pane" hidden={logsPane !== 'cost'}>
+                  <SettingsCard
+                    title="AI 运行与成本"
+                    desc="每次真实模型调用的成功率、失败原因与 token 用量；「本次运行」是内存态，按天数是落库记录。"
+                  >
+                    <div className="st-actions">
+                      <div className="ui-seg" role="group" aria-label="统计范围">
+                        {(['run', 1, 7, 30] as const).map((s) => (
+                          <button
+                            key={String(s)}
+                            type="button"
+                            className={'ui-seg-btn' + (aiCostScope === s ? ' is-on' : '')}
+                            aria-pressed={aiCostScope === s}
+                            onClick={() => setAiCostScope(s)}
+                          >
+                            {s === 'run' ? '本次运行' : String(s) + ' 天'}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    {aiCostScope === 'run' ? (
+                      <WorkbenchReliabilitySection />
+                    ) : (
+                      <AiRunPanel days={aiCostScope} />
+                    )}
+                  </SettingsCard>
                 </div>
-                {aiCostScope === 'run' ? (
-                  <WorkbenchReliabilitySection />
-                ) : (
-                  <AiRunPanel days={aiCostScope} />
-                )}
-              </SettingsCard>
-              <LogSection />
+                <div className="set-pane" hidden={logsPane !== 'logs'}>
+                  <LogSection />
+                </div>
+              </div>
             </div>
           )}
 
           {tab === 'wechat' && (
             <div className="st-tab-panel">
-              <div className="wx-tabbed" data-pane={wechatPane}>
-                <div className="wx-pane-tabs" role="tablist" aria-label="微信设置">
+              <div className="wx-tabbed set-panes" data-pane={wechatPane}>
+                <div className="set-pane-tabs" role="tablist" aria-label="微信设置">
                   {(
                     [
                       ['connect', '连接微信'],
@@ -686,11 +738,11 @@ function SettingsPage(): React.JSX.Element {
                       type="button"
                       role="tab"
                       aria-selected={wechatPane === id}
-                      className={`wx-pane-tab${wechatPane === id ? ' is-on' : ''}`}
+                      className={`set-pane-tab${wechatPane === id ? ' is-on' : ''}`}
                       onClick={() => setWechatPane(id)}
                     >
                       {label}
-                      {id === 'media' && <span className="wx-pane-opt">可选</span>}
+                      {id === 'media' && <span className="set-pane-opt">可选</span>}
                     </button>
                   ))}
                 </div>
@@ -704,167 +756,192 @@ function SettingsPage(): React.JSX.Element {
 
           {tab === 'ai' && (
             <div className="st-tab-panel">
-              <SettingsCard
-                title="AI 通道"
-                desc="OpenAI 兼容接口；改动即时保存，先点「测试连接」确认可用。"
-                extra={
-                  <StatusPill
-                    tone={boolVal(form['ai.enabled']) ? 'ok' : 'off'}
-                    text={boolVal(form['ai.enabled']) ? '已启用' : '未启用'}
-                  />
-                }
-              >
-                <SwitchRow
-                  label="启用 AI 调用"
-                  desc="关闭后回复建议不产出候选、群问题提取走本地规则降级。"
-                  checked={boolVal(form['ai.enabled'])}
-                  onChange={(v) => setNow('ai.enabled', boolStr(v))}
+              <div className="set-panes">
+                <PaneTabs<AiPane>
+                  label="智能体设置"
+                  value={aiPane}
+                  onChange={setAiPane}
+                  tabs={[
+                    ['channel', '通道'],
+                    ['persona', '人设'],
+                    ['skills', '技能'],
+                    ['approval', '审批']
+                  ]}
                 />
-                <FieldRow label="通道">
-                  <select
-                    className="st-input"
-                    value={form['ai.provider']}
-                    onChange={(e) => pickAiProvider(e.target.value)}
-                  >
-                    {AI_PRESETS.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.label}
-                      </option>
-                    ))}
-                  </select>
-                </FieldRow>
-                <FieldRow label="接口地址(Base URL)">
-                  <input
-                    className="st-input"
-                    value={form['ai.baseUrl']}
-                    onChange={(e) => patch('ai.baseUrl', e.target.value)}
-                    onBlur={(e) => saveField('ai.baseUrl', e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') saveField('ai.baseUrl', e.currentTarget.value)
-                    }}
-                    placeholder="https://api.openai.com/v1"
-                  />
-                </FieldRow>
-                <FieldRow label="API Key">
-                  <input
-                    className="st-input"
-                    type="password"
-                    value={form['ai.apiKey']}
-                    onChange={(e) => patch('ai.apiKey', e.target.value)}
-                    onBlur={(e) => saveField('ai.apiKey', e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') saveField('ai.apiKey', e.currentTarget.value)
-                    }}
-                    placeholder="sk-..."
-                  />
-                </FieldRow>
-                <FieldRow label="模型名称">
-                  <span className="st-mrow">
-                    {modelFree ? (
-                      <input
-                        className="st-input"
-                        value={form['ai.model']}
-                        onChange={(e) => patch('ai.model', e.target.value)}
-                        onBlur={(e) => saveField('ai.model', e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') saveField('ai.model', e.currentTarget.value)
-                        }}
-                        placeholder={
-                          form['ai.provider'] === 'custom' ? '输入任意 OpenAI 兼容模型名' : '模型名'
-                        }
+                <div className="set-pane" hidden={aiPane !== 'channel'}>
+                  <SettingsCard
+                    title="AI 通道"
+                    desc="OpenAI 兼容接口；改动即时保存，先点「测试连接」确认可用。"
+                    extra={
+                      <StatusPill
+                        tone={boolVal(form['ai.enabled']) ? 'ok' : 'off'}
+                        text={boolVal(form['ai.enabled']) ? '已启用' : '未启用'}
                       />
-                    ) : (
+                    }
+                  >
+                    <SwitchRow
+                      label="启用 AI 调用"
+                      desc="关闭后回复建议不产出候选、群问题提取走本地规则降级。"
+                      checked={boolVal(form['ai.enabled'])}
+                      onChange={(v) => setNow('ai.enabled', boolStr(v))}
+                    />
+                    <FieldRow label="通道">
                       <select
                         className="st-input"
-                        value={modelCandidates.includes(form['ai.model']) ? form['ai.model'] : ''}
-                        onChange={(e) => {
-                          if (e.target.value === '__manual__') {
-                            setModelFree(true)
-                          } else {
-                            setNow('ai.model', e.target.value)
-                          }
-                        }}
+                        value={form['ai.provider']}
+                        onChange={(e) => pickAiProvider(e.target.value)}
                       >
-                        {modelCandidates.length === 0 && (
-                          <option value="" disabled>
-                            （暂无模型，可点右侧「获取模型」或手动输入）
-                          </option>
-                        )}
-                        {modelCandidates.map((m) => (
-                          <option key={`model-opt-${m}`} value={m}>
-                            {m}
+                        {AI_PRESETS.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.label}
                           </option>
                         ))}
-                        <option value="__manual__">✍️ 手动输入模型…</option>
                       </select>
-                    )}
-                    {modelFree && modelCandidates.length > 0 && (
+                    </FieldRow>
+                    <FieldRow label="接口地址(Base URL)">
+                      <input
+                        className="st-input"
+                        value={form['ai.baseUrl']}
+                        onChange={(e) => patch('ai.baseUrl', e.target.value)}
+                        onBlur={(e) => saveField('ai.baseUrl', e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') saveField('ai.baseUrl', e.currentTarget.value)
+                        }}
+                        placeholder="https://api.openai.com/v1"
+                      />
+                    </FieldRow>
+                    <FieldRow label="API Key">
+                      <input
+                        className="st-input"
+                        type="password"
+                        value={form['ai.apiKey']}
+                        onChange={(e) => patch('ai.apiKey', e.target.value)}
+                        onBlur={(e) => saveField('ai.apiKey', e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') saveField('ai.apiKey', e.currentTarget.value)
+                        }}
+                        placeholder="sk-..."
+                      />
+                    </FieldRow>
+                    <FieldRow label="模型名称">
+                      <span className="st-mrow">
+                        {modelFree ? (
+                          <input
+                            className="st-input"
+                            value={form['ai.model']}
+                            onChange={(e) => patch('ai.model', e.target.value)}
+                            onBlur={(e) => saveField('ai.model', e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') saveField('ai.model', e.currentTarget.value)
+                            }}
+                            placeholder={
+                              form['ai.provider'] === 'custom'
+                                ? '输入任意 OpenAI 兼容模型名'
+                                : '模型名'
+                            }
+                          />
+                        ) : (
+                          <select
+                            className="st-input"
+                            value={
+                              modelCandidates.includes(form['ai.model']) ? form['ai.model'] : ''
+                            }
+                            onChange={(e) => {
+                              if (e.target.value === '__manual__') {
+                                setModelFree(true)
+                              } else {
+                                setNow('ai.model', e.target.value)
+                              }
+                            }}
+                          >
+                            {modelCandidates.length === 0 && (
+                              <option value="" disabled>
+                                （暂无模型，可点右侧「获取模型」或手动输入）
+                              </option>
+                            )}
+                            {modelCandidates.map((m) => (
+                              <option key={`model-opt-${m}`} value={m}>
+                                {m}
+                              </option>
+                            ))}
+                            <option value="__manual__">✍️ 手动输入模型…</option>
+                          </select>
+                        )}
+                        {modelFree && modelCandidates.length > 0 && (
+                          <button
+                            type="button"
+                            className="ui-btn"
+                            onClick={() => setModelFree(false)}
+                            title="从下拉列表选择模型"
+                          >
+                            列表选择
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="ui-btn"
+                          disabled={aiModelsLoading || !form['ai.baseUrl'].trim()}
+                          onClick={() => void fetchAiModels()}
+                          title="调用 {Base URL}/models 拉取当前通道可用模型"
+                        >
+                          {aiModelsLoading ? '获取中…' : '获取模型'}
+                        </button>
+                      </span>
+                    </FieldRow>
+                    <div className="st-model-msg">
+                      {aiModelsMsg &&
+                        (aiModelsMsg.ok ? (
+                          <span className="st-ok">✓ {aiModelsMsg.text}</span>
+                        ) : (
+                          <span className="st-bad">✗ {aiModelsMsg.text}</span>
+                        ))}
+                    </div>
+                    <div className="st-actions">
                       <button
                         type="button"
                         className="ui-btn"
-                        onClick={() => setModelFree(false)}
-                        title="从下拉列表选择模型"
+                        disabled={aiTesting}
+                        onClick={() => void testAi()}
                       >
-                        列表选择
+                        {aiTesting ? '测试中…' : '测试连接'}
                       </button>
-                    )}
-                    <button
-                      type="button"
-                      className="ui-btn"
-                      disabled={aiModelsLoading || !form['ai.baseUrl'].trim()}
-                      onClick={() => void fetchAiModels()}
-                      title="调用 {Base URL}/models 拉取当前通道可用模型"
-                    >
-                      {aiModelsLoading ? '获取中…' : '获取模型'}
-                    </button>
-                  </span>
-                </FieldRow>
-                <div className="st-model-msg">
-                  {aiModelsMsg &&
-                    (aiModelsMsg.ok ? (
-                      <span className="st-ok">✓ {aiModelsMsg.text}</span>
-                    ) : (
-                      <span className="st-bad">✗ {aiModelsMsg.text}</span>
-                    ))}
+                      {!loaded && <span className="st-hint">配置加载中…</span>}
+                    </div>
+                    <div className="st-ai-test">
+                      {aiTestRes &&
+                        (aiTestRes.ok ? (
+                          <span className="st-ok">✓ 连接成功 · {aiTestRes.latencyMs} ms</span>
+                        ) : (
+                          <span className="st-bad">✗ {aiTestRes.error}</span>
+                        ))}
+                    </div>
+                  </SettingsCard>
                 </div>
-                <div className="st-actions">
-                  <button
-                    type="button"
-                    className="ui-btn"
-                    disabled={aiTesting}
-                    onClick={() => void testAi()}
+
+                <div className="set-pane" hidden={aiPane !== 'persona'}>
+                  <SettingsCard
+                    title="人设与备忘"
+                    desc="全应用统一人设；备忘是跨会话的动态事实，每轮都会注入。"
                   >
-                    {aiTesting ? '测试中…' : '测试连接'}
-                  </button>
-                  {!loaded && <span className="st-hint">配置加载中…</span>}
+                    <AgentSettingsSection />
+                    <div className="st-subtitle">运营备忘</div>
+                    <WorkbenchMemoSection />
+                  </SettingsCard>
                 </div>
-                <div className="st-ai-test">
-                  {aiTestRes &&
-                    (aiTestRes.ok ? (
-                      <span className="st-ok">✓ 连接成功 · {aiTestRes.latencyMs} ms</span>
-                    ) : (
-                      <span className="st-bad">✗ {aiTestRes.error}</span>
-                    ))}
+
+                <div className="set-pane" hidden={aiPane !== 'skills'}>
+                  <WorkbenchSkillsSection />
                 </div>
-              </SettingsCard>
 
-              <SettingsCard
-                title="人设与备忘"
-                desc="全应用统一人设；备忘是跨会话的动态事实，每轮都会注入。"
-              >
-                <AgentSettingsSection />
-                <div className="st-subtitle">运营备忘</div>
-                <WorkbenchMemoSection />
-              </SettingsCard>
-
-              <WorkbenchSkillsSection />
-
-              <SettingsCard
-                title="工具审批"
-                desc="写操作（含代发微信消息）的统一策略：每次询问 / 完全放行 / 始终拒绝；「始终允许」名单里的工具不再确认。"
-              >
-                <WorkbenchApprovalSection />
-              </SettingsCard>
+                <div className="set-pane" hidden={aiPane !== 'approval'}>
+                  <SettingsCard
+                    title="工具审批"
+                    desc="写操作（含代发微信消息）的统一策略：每次询问 / 完全放行 / 始终拒绝；「始终允许」名单里的工具不再确认。"
+                  >
+                    <WorkbenchApprovalSection />
+                  </SettingsCard>
+                </div>
+              </div>
             </div>
           )}
 
@@ -980,230 +1057,255 @@ function SettingsPage(): React.JSX.Element {
 
           {tab === 'other' && (
             <div className="st-tab-panel">
-              <SettingsCard
-                title="通知与提醒"
-                desc="桌面通知与飞书推送都在这里；飞书凭证填好可点「立即发一条」自检。"
-              >
-                <div className="st-subtitle">桌面通知</div>
-                <SwitchRow
-                  label="新消息系统通知"
-                  desc="后台消息到达时弹出系统通知（窗口未聚焦时）。"
-                  checked={boolVal(form['notify.enabled'])}
-                  onChange={(v) => setNow('notify.enabled', boolStr(v))}
+              <div className="set-panes">
+                <PaneTabs<OtherPane>
+                  label="通用设置"
+                  value={otherPane}
+                  onChange={setOtherPane}
+                  tabs={[
+                    ['notify', '桌面'],
+                    ['feishu', '飞书'],
+                    ['appearance', '外观'],
+                    ['storage', '存储'],
+                    ['index', '索引']
+                  ]}
                 />
-                <IssueSoundRow />
-                <div className="st-subtitle">飞书应用凭证</div>
-                <FieldRow label="App ID">
-                  <input
-                    className="st-input"
-                    value={form['lark.appId'] ?? ''}
-                    onChange={(e) => patch('lark.appId', e.target.value)}
-                    onBlur={(e) => saveLarkField('lark.appId', e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') saveLarkField('lark.appId', e.currentTarget.value)
-                    }}
-                    placeholder="cli_…"
-                  />
-                </FieldRow>
-                <FieldRow label="App Secret">
-                  <input
-                    className="st-input"
-                    type="password"
-                    value={form['lark.appSecret'] ?? ''}
-                    onChange={(e) => patch('lark.appSecret', e.target.value)}
-                    onBlur={(e) => saveLarkField('lark.appSecret', e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') saveLarkField('lark.appSecret', e.currentTarget.value)
-                    }}
-                    placeholder="应用密钥（本地加密存储）"
-                  />
-                </FieldRow>
-                <FeishuNotifySection />
-              </SettingsCard>
+                <div className="set-pane" hidden={otherPane !== 'notify'}>
+                  <SettingsCard title="桌面通知" desc="系统通知与问题提示音。">
+                    <SwitchRow
+                      label="新消息系统通知"
+                      desc="后台消息到达时弹出系统通知（窗口未聚焦时）。"
+                      checked={boolVal(form['notify.enabled'])}
+                      onChange={(v) => setNow('notify.enabled', boolStr(v))}
+                    />
+                    <IssueSoundRow />
+                  </SettingsCard>
+                </div>
 
-              <div className="st-grid">
-                <SettingsCard title="外观与启动" desc="只影响本机显示与启动行为。">
-                  <div className="st-row">
-                    <span className="st-label">主题</span>
-                    <div className="ui-seg">
-                      {(
-                        [
-                          ['light', '浅色'],
-                          ['dark', '深色'],
-                          ['system', '跟随系统']
-                        ] as Array<[ThemeMode, string]>
-                      ).map(([value, label]) => (
-                        <button
-                          key={value}
-                          type="button"
-                          className={'ui-seg-btn' + (themeMode === value ? ' is-on' : '')}
-                          onClick={() => {
-                            setThemeMode(value)
-                            setThemeModeState(value)
-                          }}
-                        >
-                          {label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  <SwitchRow
-                    label="开机自动启动"
-                    desc="打包安装后生效；关闭窗口会最小化到托盘。"
-                    checked={autoLaunch}
-                    onChange={(v) => void toggleAutoLaunch(v)}
-                  />
-                </SettingsCard>
-
-                <SettingsCard
-                  title="存储"
-                  desc="缓存目录与占用；cs.db 固定在应用数据目录，不随此项迁移。"
-                >
-                  <div
-                    className="st-cache-pick"
-                    role="button"
-                    tabIndex={0}
-                    title="点击选择新的缓存目录"
-                    onClick={() => void browseCachePath()}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault()
-                        void browseCachePath()
-                      }
-                    }}
+                <div className="set-pane" hidden={otherPane !== 'feishu'}>
+                  <SettingsCard
+                    title="飞书推送"
+                    desc="飞书应用凭证与推送自检；凭证仅本地加密存储。"
                   >
-                    <div className="st-cache-main">
-                      <span
-                        className={
-                          'st-cache-tag' + (cacheEffective?.isDefault === false ? ' custom' : '')
-                        }
-                      >
-                        {cacheEffective?.isDefault === false ? '自定义目录' : '默认目录'}
-                      </span>
-                      <span className="st-cache-dir">
-                        {cacheEffective ? cacheEffective.path : '加载中…'}
-                      </span>
+                    <div className="st-subtitle">飞书应用凭证</div>
+                    <FieldRow label="App ID">
+                      <input
+                        className="st-input"
+                        value={form['lark.appId'] ?? ''}
+                        onChange={(e) => patch('lark.appId', e.target.value)}
+                        onBlur={(e) => saveLarkField('lark.appId', e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') saveLarkField('lark.appId', e.currentTarget.value)
+                        }}
+                        placeholder="cli_…"
+                      />
+                    </FieldRow>
+                    <FieldRow label="App Secret">
+                      <input
+                        className="st-input"
+                        type="password"
+                        value={form['lark.appSecret'] ?? ''}
+                        onChange={(e) => patch('lark.appSecret', e.target.value)}
+                        onBlur={(e) => saveLarkField('lark.appSecret', e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter')
+                            saveLarkField('lark.appSecret', e.currentTarget.value)
+                        }}
+                        placeholder="应用密钥（本地加密存储）"
+                      />
+                    </FieldRow>
+                    <FeishuNotifySection />
+                  </SettingsCard>
+                </div>
+
+                <div className="set-pane" hidden={otherPane !== 'appearance'}>
+                  <SettingsCard title="外观与启动" desc="只影响本机显示与启动行为。">
+                    <div className="st-row">
+                      <span className="st-label">主题</span>
+                      <div className="ui-seg">
+                        {(
+                          [
+                            ['light', '浅色'],
+                            ['dark', '深色'],
+                            ['system', '跟随系统']
+                          ] as Array<[ThemeMode, string]>
+                        ).map(([value, label]) => (
+                          <button
+                            key={value}
+                            type="button"
+                            className={'ui-seg-btn' + (themeMode === value ? ' is-on' : '')}
+                            onClick={() => {
+                              setThemeMode(value)
+                              setThemeModeState(value)
+                            }}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
                     </div>
-                    <span className="st-cache-change">选择…</span>
-                  </div>
-                  <div className="st-actions">
-                    {cacheEffective?.isDefault === false && (
+                    <SwitchRow
+                      label="开机自动启动"
+                      desc="打包安装后生效；关闭窗口会最小化到托盘。"
+                      checked={autoLaunch}
+                      onChange={(v) => void toggleAutoLaunch(v)}
+                    />
+                  </SettingsCard>
+                </div>
+
+                <div className="set-pane" hidden={otherPane !== 'storage'}>
+                  <SettingsCard
+                    title="存储"
+                    desc="缓存目录与占用；cs.db 固定在应用数据目录，不随此项迁移。"
+                  >
+                    <div
+                      className="st-cache-pick"
+                      role="button"
+                      tabIndex={0}
+                      title="点击选择新的缓存目录"
+                      onClick={() => void browseCachePath()}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault()
+                          void browseCachePath()
+                        }
+                      }}
+                    >
+                      <div className="st-cache-main">
+                        <span
+                          className={
+                            'st-cache-tag' + (cacheEffective?.isDefault === false ? ' custom' : '')
+                          }
+                        >
+                          {cacheEffective?.isDefault === false ? '自定义目录' : '默认目录'}
+                        </span>
+                        <span className="st-cache-dir">
+                          {cacheEffective ? cacheEffective.path : '加载中…'}
+                        </span>
+                      </div>
+                      <span className="st-cache-change">选择…</span>
+                    </div>
+                    <div className="st-actions">
+                      {cacheEffective?.isDefault === false && (
+                        <button
+                          type="button"
+                          className="ui-btn"
+                          onClick={() => void resetCachePath()}
+                        >
+                          恢复默认
+                        </button>
+                      )}
+                      <span className="st-hint">切换后仅新缓存/导出写入新位置</span>
+                    </div>
+                    <div className="st-kv">
+                      <span>本地数据库</span>
+                      <span>{dataStats ? formatBytes(dataStats.dbBytes) : '—'}</span>
+                    </div>
+                    <div className="st-kv">
+                      <span>缓存占用</span>
+                      <span>{dataStats ? formatBytes(dataStats.cacheBytes) : '—'}</span>
+                    </div>
+                    <div className="st-actions">
                       <button
                         type="button"
-                        className="ui-btn"
-                        onClick={() => void resetCachePath()}
+                        className={`ui-btn${clearArmed ? ' is-danger is-solid' : ''}`}
+                        onClick={() => void clearCache()}
                       >
-                        恢复默认
+                        {clearArmed ? '再点一次确认清理' : '清理缓存'}
                       </button>
-                    )}
-                    <span className="st-hint">切换后仅新缓存/导出写入新位置</span>
-                  </div>
-                  <div className="st-kv">
-                    <span>本地数据库</span>
-                    <span>{dataStats ? formatBytes(dataStats.dbBytes) : '—'}</span>
-                  </div>
-                  <div className="st-kv">
-                    <span>缓存占用</span>
-                    <span>{dataStats ? formatBytes(dataStats.cacheBytes) : '—'}</span>
-                  </div>
-                  <div className="st-actions">
-                    <button
-                      type="button"
-                      className={`ui-btn${clearArmed ? ' is-danger is-solid' : ''}`}
-                      onClick={() => void clearCache()}
-                    >
-                      {clearArmed ? '再点一次确认清理' : '清理缓存'}
-                    </button>
-                    <span className="st-hint">仅清缓存，不影响密钥、配置与审计</span>
-                  </div>
-                  <div className="st-version">
-                    {APP_NAME} v{version || '—'}
-                  </div>
-                </SettingsCard>
+                      <span className="st-hint">仅清缓存，不影响密钥、配置与审计</span>
+                    </div>
+                    <div className="st-version">
+                      {APP_NAME} v{version || '—'}
+                    </div>
+                  </SettingsCard>
+                </div>
 
-                <SettingsCard
-                  title="监控与索引"
-                  desc="问题提取范围，以及历史检索索引的开关与状态。"
-                >
-                  <SwitchRow
-                    label="后台自动增量分析"
-                    desc="覆盖活跃会话的新消息自动提取；无新消息不消耗模型。"
-                    checked={autoScanIssue}
-                    onChange={(v) => {
-                      setAutoScanIssue(v)
-                      void configApi?.set('issue.autoScan.enabled', v ? '1' : '0')
-                      toast.success(v ? '已开启后台自动分析' : '已关闭后台自动分析')
-                    }}
-                  />
-                  <SwitchRow
-                    label="把单聊也纳入分析"
-                    desc="默认只分析群聊；开启后单聊也参与提取（模型调用变多）。"
-                    checked={scopeAll}
-                    onChange={(v) => {
-                      setScopeAll(v)
-                      void configApi?.set('monitor.scope', v ? 'all' : 'groups')
-                      toast.success(v ? '已开启：单聊也会被分析' : '已恢复：仅分析群聊')
-                    }}
-                  />
-                  <FieldRow
-                    label="静默收尾阈值"
-                    hint="小时：客服已回复、客户超过该时长再无消息 → 自动闭环；0 = 关闭"
+                <div className="set-pane" hidden={otherPane !== 'index'}>
+                  <SettingsCard
+                    title="监控与索引"
+                    desc="问题提取范围，以及历史检索索引的开关与状态。"
                   >
-                    <input
-                      type="number"
-                      min={0}
-                      max={720}
-                      className="st-input st-th-input"
-                      value={autoCloseHours}
-                      onChange={(e) => setAutoCloseHours(Number(e.target.value))}
-                      onBlur={() =>
-                        saveThreshold(
-                          'monitor.autoCloseHours',
-                          autoCloseHours,
-                          72,
-                          setAutoCloseHours
-                        )
-                      }
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter')
+                    <SwitchRow
+                      label="后台自动增量分析"
+                      desc="覆盖活跃会话的新消息自动提取；无新消息不消耗模型。"
+                      checked={autoScanIssue}
+                      onChange={(v) => {
+                        setAutoScanIssue(v)
+                        void configApi?.set('issue.autoScan.enabled', v ? '1' : '0')
+                        toast.success(v ? '已开启后台自动分析' : '已关闭后台自动分析')
+                      }}
+                    />
+                    <SwitchRow
+                      label="把单聊也纳入分析"
+                      desc="默认只分析群聊；开启后单聊也参与提取（模型调用变多）。"
+                      checked={scopeAll}
+                      onChange={(v) => {
+                        setScopeAll(v)
+                        void configApi?.set('monitor.scope', v ? 'all' : 'groups')
+                        toast.success(v ? '已开启：单聊也会被分析' : '已恢复：仅分析群聊')
+                      }}
+                    />
+                    <FieldRow
+                      label="静默收尾阈值"
+                      hint="小时：客服已回复、客户超过该时长再无消息 → 自动闭环；0 = 关闭"
+                    >
+                      <input
+                        type="number"
+                        min={0}
+                        max={720}
+                        className="st-input st-th-input"
+                        value={autoCloseHours}
+                        onChange={(e) => setAutoCloseHours(Number(e.target.value))}
+                        onBlur={() =>
                           saveThreshold(
                             'monitor.autoCloseHours',
                             autoCloseHours,
                             72,
                             setAutoCloseHours
                           )
+                        }
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter')
+                            saveThreshold(
+                              'monitor.autoCloseHours',
+                              autoCloseHours,
+                              72,
+                              setAutoCloseHours
+                            )
+                        }}
+                      />
+                    </FieldRow>
+                    <div className="st-subtitle">历史检索</div>
+                    <SwitchRow
+                      label="建立历史消息索引"
+                      desc="把最近 N 天正文写入本地 cs.db（明文，仅本机）；关闭后不再更新，已有索引仍可搜。"
+                      checked={searchIndexEnabled}
+                      onChange={(v) => {
+                        setSearchIndexEnabled(v)
+                        void configApi?.set('search.enabled', v ? '1' : '0')
+                        if (v && searchAccount) void window.api?.cs?.search?.ensure(searchAccount)
+                        toast.success(v ? '已开启历史消息索引' : '已关闭：不再更新索引')
                       }}
                     />
-                  </FieldRow>
-                  <div className="st-subtitle">历史检索</div>
-                  <SwitchRow
-                    label="建立历史消息索引"
-                    desc="把最近 N 天正文写入本地 cs.db（明文，仅本机）；关闭后不再更新，已有索引仍可搜。"
-                    checked={searchIndexEnabled}
-                    onChange={(v) => {
-                      setSearchIndexEnabled(v)
-                      void configApi?.set('search.enabled', v ? '1' : '0')
-                      if (v && searchAccount) void window.api?.cs?.search?.ensure(searchAccount)
-                      toast.success(v ? '已开启历史消息索引' : '已关闭：不再更新索引')
-                    }}
-                  />
-                  <div className="st-hint">
-                    {searchIdx
-                      ? `已索引 ${searchIdx.messages} 条 / ${searchIdx.sessions} 个会话 · 待回填 ${searchIdx.pending} · 最近 ${fmtIndexTs(searchIdx.lastTs)}`
-                      : '索引状态读取中…'}
-                  </div>
-                  <div className="st-actions">
-                    <button
-                      type="button"
-                      className="ui-btn"
-                      disabled={!searchAccount || searchRebuilding}
-                      onClick={() => void rebuildSearch()}
-                    >
-                      {searchRebuilding ? '重建中…' : '重建索引'}
-                    </button>
-                    <span className="st-hint">图片/视频没有 OCR，只保留占位后的文件名</span>
-                  </div>
-                </SettingsCard>
+                    <div className="st-hint">
+                      {searchIdx
+                        ? `已索引 ${searchIdx.messages} 条 / ${searchIdx.sessions} 个会话 · 待回填 ${searchIdx.pending} · 最近 ${fmtIndexTs(searchIdx.lastTs)}`
+                        : '索引状态读取中…'}
+                    </div>
+                    <div className="st-actions">
+                      <button
+                        type="button"
+                        className="ui-btn"
+                        disabled={!searchAccount || searchRebuilding}
+                        onClick={() => void rebuildSearch()}
+                      >
+                        {searchRebuilding ? '重建中…' : '重建索引'}
+                      </button>
+                      <span className="st-hint">图片/视频没有 OCR，只保留占位后的文件名</span>
+                    </div>
+                  </SettingsCard>
+                </div>
               </div>
             </div>
           )}

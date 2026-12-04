@@ -2351,7 +2351,7 @@ select.st-input {
   gap: var(--sp-3);
 }
 
-.wx-pane-tabs {
+.set-pane-tabs {
   display: flex;
   gap: 3px;
   width: fit-content;
@@ -2364,11 +2364,11 @@ select.st-input {
   scrollbar-width: none;
 }
 
-.wx-pane-tabs::-webkit-scrollbar {
+.set-pane-tabs::-webkit-scrollbar {
   display: none;
 }
 
-.wx-pane-tab {
+.set-pane-tab {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -2387,19 +2387,19 @@ select.st-input {
     border-color 0.14s ease;
 }
 
-.wx-pane-tab:hover {
+.set-pane-tab:hover {
   color: var(--text-1);
   background: var(--bg-hover);
 }
 
-.wx-pane-tab.is-on {
+.set-pane-tab.is-on {
   border-color: var(--brand-line);
   background: var(--brand-soft);
   color: var(--brand);
   font-weight: 500;
 }
 
-.wx-pane-opt {
+.set-pane-opt {
   padding: 0 5px;
   border-radius: var(--r-pill);
   background: var(--bg-panel);
@@ -2408,7 +2408,7 @@ select.st-input {
   font-weight: 400;
 }
 
-.wx-pane-tab.is-on .wx-pane-opt {
+.set-pane-tab.is-on .set-pane-opt {
   background: color-mix(in srgb, var(--brand) 10%, transparent);
   color: var(--brand);
 }
@@ -2427,4 +2427,19 @@ select.st-input {
 .wx-tabbed[data-pane='media'] .wx-wechat-grid:has(> .st-section:nth-child(3)) > .wx-media-card,
 .wx-tabbed[data-pane='diag'] .wx-wechat-grid:has(> .st-section:nth-child(3)) > .wx-diag-card {
   display: flex;
+}
+
+/* 通用设置页签容器：智能体 / 通用 / 日志复用；微信板块也用 set-panes 布局 */
+.set-panes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.set-pane {
+  min-width: 0;
+}
+
+.set-pane[hidden] {
+  display: none;
 }
