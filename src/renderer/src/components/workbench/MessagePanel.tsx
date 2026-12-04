@@ -1053,15 +1053,37 @@ function MessagePanel(): React.JSX.Element {
   const handleSend = async (): Promise<void> => {
     const text = draft.trim()
     if (sending || (!text && pendingFiles.length === 0)) return
+    // 目标会话在**点发送这一刻**固定：文本要等十几秒，期间切会话不能把附件发到新会话
+    const sentFor = activeSessionId
+    if (!sentFor) return
     const files = pendingFiles
     setDraft('')
     setPendingFiles([])
+    setAttachMenu(false)
     setSendLabel(text ? '发送文本…' : '')
-    if (text) await sendText(text, 'manual')
-    for (const f of files) {
-      if (!activeSessionId) break
-      setSendLabel(`发送${f.kind === 'image' ? '图片' : '文件'}:${f.name}…`)
-      await sendFile(f.path, f.kind)
+    if (text) {
+      const r = await sendText(text, 'manual', sentFor)
+      if (!r.ok) {
+        // 只有「没发出去」才回填；已发出但未校验的不回填，否则用户会再发一遍
+        setDraft((prev) => (prev ? prev : text))
+        setPendingFiles((prev) => (prev.length > 0 ? prev : files))
+        setSendLabel('')
+        return
+      }
+    }
+    for (let i = 0; i < files.length; i++) {
+      const f = files[i]
+      setSendLabel(
+        `发送${f.kind === 'image' ? '图片' : '文件'}:${f.name}…` +
+          (files.length > 1 ? `（${i + 1}/${files.length}）` : '')
+      )
+      const r = await sendFile(f.path, f.kind, sentFor)
+      if (!r.ok) {
+        // 失败的这一个及其后的都回填，用户可重试；已经发出去的不重复发
+        const rest = files.slice(i)
+        setPendingFiles((prev) => (prev.length > 0 ? prev : rest))
+        break
+      }
     }
     setSendLabel('')
   }
@@ -1213,7 +1235,8 @@ function MessagePanel(): React.JSX.Element {
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.shiftKey) {
+                // 输入法合成期（拼音候选未上屏）按 Enter 是"选词"，不是发送
+                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                   e.preventDefault()
                   void handleSend()
                 }

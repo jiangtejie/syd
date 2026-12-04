@@ -11,6 +11,18 @@ import type {
 } from '../../../shared/types'
 import { resolveInitialPage } from '../../../shared/onboarding'
 import { toast } from './toast'
+import { LOCAL_ID_PREFIX, mergeIncoming } from '../lib/optimisticMerge'
+
+/**
+ * 一次发送的对外结论（调用方据此决定是否回填草稿）。
+ * - ok=true 且 verified=false 表示「已发出但没确认」：**绝不能回填**，否则用户会再发一遍。
+ */
+export interface SendOutcome {
+  ok: boolean
+  status?: string
+  verified?: boolean
+  error?: string
+}
 
 /**
  * 客服工作台状态（T6/T7）。
@@ -116,9 +128,9 @@ interface WorkbenchState {
   loadAgents: () => Promise<void>
   generateSuggestions: () => Promise<void>
   adoptSuggestion: (text: string) => void
-  sendText: (text: string, source?: string) => Promise<void>
+  sendText: (text: string, source?: string, sessionId?: string) => Promise<SendOutcome>
   /** 发送单条图片/文件(与文本同一串行队列) */
-  sendFile: (path: string, kind: 'image' | 'file') => Promise<void>
+  sendFile: (path: string, kind: 'image' | 'file', sessionId?: string) => Promise<SendOutcome>
   /** 群问题视图：读取该群问题列表并自动触发窗口分析（主进程侧节流） */
   loadGroupIssues: (sessionId: string) => Promise<void>
   /** 手动强制重新分析当前群;reset=true 先清空本群待处理/跟进中记录再重扫(历史已解决/归档保留) */
@@ -692,18 +704,19 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
         break
       }
     }
-    if (sinceSortSeq === 0) return
-    const res = await wxApi.getMessagesSince(wxid, activeSessionId, sinceSortSeq).catch(() => null)
+    // 只有本地占位行时水位算不出来：拉最近一页整体对齐，否则那条占位永远不会被真实消息替换
+    const res =
+      sinceSortSeq > 0
+        ? await wxApi.getMessagesSince(wxid, activeSessionId, sinceSortSeq).catch(() => null)
+        : await wxApi.getMessages(wxid, activeSessionId, 50).catch(() => null)
     // 防竞态：刷新期间用户切走了会话则丢弃结果
     if (get().activeSessionId !== activeSessionId) return
-    if (res?.ok && res.messages && res.messages.length > 0) {
-      const have = new Set(get().messages.map((m) => m.serverId || `l:${m.localId}`))
-      const fresh = res.messages.filter((m) => !have.has(m.serverId || `l:${m.localId}`))
-      if (fresh.length > 0) {
-        set({ messages: [...get().messages, ...fresh] })
-        // 新消息到达:若对方刚发言,满足节流则自动生成建议(同一消息不重复触发)
-        void get().considerSuggestAuto(true)
-      }
+    if (!res?.ok || !res.messages) return
+    const merged = mergeIncoming(get().messages, res.messages)
+    if (merged.appended > 0 || merged.droppedOptimistic > 0) {
+      set({ messages: merged.messages })
+      // 新消息到达:若对方刚发言,满足节流则自动生成建议(同一消息不重复触发)
+      if (merged.appended > 0) void get().considerSuggestAuto(true)
     }
   },
 
@@ -755,14 +768,16 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
     void get().sendText(text)
   },
 
-  sendText: async (text: string, source?: string) => {
+  /**
+   * 发送文本。sessionId 由调用方在"点发送的那一刻"固定：文本要等十几秒，期间用户可能切会话，
+   * 目标不能让 store 事后重算（那会把消息/附件发到另一个会话里）。
+   */
+  sendText: async (text: string, source?: string, sessionId?: string): Promise<SendOutcome> => {
     const { wxid, activeSessionId, sessions } = get()
-    if (!wxid || !activeSessionId || !text.trim()) return
-    // 快照发送时的会话：发送期间用户可能切群，回显/结果都不能写到别的会话上
-    const sentFor = activeSessionId
+    const sentFor = sessionId || activeSessionId
+    if (!wxid || !sentFor || !text.trim()) return { ok: false, error: '会话未就绪' }
     const session = sessions.find((s) => s.username === sentFor)
-    const targetName =
-      session?.displayName || session?.nickname || session?.remark || activeSessionId
+    const targetName = session?.displayName || session?.nickname || session?.remark || sentFor
     set({ sending: true })
     try {
       let res: {
@@ -783,7 +798,7 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
         if (raced === SEND_TIMEOUT) {
           toast.error('发送结果未知：请到会话里确认是否已发出（不会自动重发）')
           set({ sending: false })
-          return
+          return { ok: false, status: 'unknown', error: '发送结果未知' }
         }
         res = raced
       } else {
@@ -796,12 +811,12 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
           // 已切到别的会话：不回显（否则这条气泡会出现在错误的会话里），只提示
           toast.success('已发送（你已切到其它会话，故未在此处回显）')
           set({ sending: false })
-          return
+          return { ok: true, status: 'sent', verified: res.result.verified }
         }
         // 本地追加已发送消息（真实库模式下稍后由监控推送对齐）
         const msg: ChatMessage = {
           localId: Date.now(),
-          serverId: `local-${Date.now()}`,
+          serverId: `${LOCAL_ID_PREFIX}${Date.now()}`,
           serverSeq: Date.now(),
           localType: 1,
           createTime: Date.now(),
@@ -812,7 +827,7 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
           rawContent: text.trim()
         }
         set({ messages: [...get().messages, msg] })
-        toast.success(res.result.verified ? '已发送' : '已发送（待校验）')
+        toast.success(res.result.verified ? '已发送' : '已发送（未校验）')
         // 稍后拉取真实消息列表,以微信库中的正式气泡替换本地乐观行
         window.setTimeout(() => {
           const st = get()
@@ -837,18 +852,30 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
             }
           : { sending: false }
       )
+      return res.ok
+        ? { ok: true, status: result?.status, verified: result?.verified }
+        : { ok: false, status: result?.status, error: res.error || result?.error }
     } catch (e) {
       console.error('[workbench] send failed', e)
       toast.error('发送失败')
       set({ sending: false, sendResult: { ok: false, error: '发送失败', status: 'failed' } })
+      return { ok: false, status: 'failed', error: '发送失败' }
     }
   },
 
-  /** 发送单条图片/文件(走主进程同一串行队列;文件消息不在本地乐观回显,由监控推送对齐) */
-  sendFile: async (path: string, kind: 'image' | 'file') => {
+  /**
+   * 发送单条图片/文件(走主进程同一串行队列;文件消息不在本地乐观回显,由监控推送对齐)。
+   * sessionId 与 sendText 同理：由调用方固定，避免"文本等十几秒期间切会话"把附件发错人。
+   */
+  sendFile: async (
+    path: string,
+    kind: 'image' | 'file',
+    sessionId?: string
+  ): Promise<SendOutcome> => {
     const { wxid, activeSessionId, sessions, sending } = get()
-    if (!wxid || !activeSessionId || !path.trim() || sending) return
-    const sentFor = activeSessionId
+    const sentFor = sessionId || activeSessionId
+    if (!wxid || !sentFor || !path.trim()) return { ok: false, error: '会话未就绪' }
+    if (sending) return { ok: false, error: '上一次发送还没结束' }
     const session = sessions.find((s) => s.username === sentFor)
     const targetName = session?.displayName || session?.nickname || session?.remark || sentFor
     set({ sending: true })
@@ -874,7 +901,7 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
         if (raced === SEND_TIMEOUT) {
           toast.error('发送结果未知：请到会话里确认文件是否已发出（不会自动重发）')
           set({ sending: false })
-          return
+          return { ok: false, status: 'unknown', error: '发送结果未知' }
         }
         res = raced
       } else {
@@ -885,7 +912,7 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
       const name = path.split(/[\\/]/).pop() ?? ''
       if (res.ok && res.result?.status === 'sent') {
         toast.success(
-          res.result.verified ? `${kind === 'image' ? '图片' : '文件'}已发送` : '已发送(待校验)'
+          res.result.verified ? `${kind === 'image' ? '图片' : '文件'}已发送` : '已发送（未校验）'
         )
         // 1.6s 后拉取真实消息(微信库落盘稍慢),让文件/图片正式气泡上屏
         window.setTimeout(() => {
@@ -910,10 +937,14 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
             }
           : { sending: false }
       )
+      return res.ok
+        ? { ok: true, status: result?.status, verified: result?.verified }
+        : { ok: false, status: result?.status, error: res.error || result?.error }
     } catch (e) {
       console.error('[workbench] sendFile failed', e)
       toast.error('文件发送失败')
       set({ sending: false, sendResult: { ok: false, error: '发送失败', status: 'failed' } })
+      return { ok: false, status: 'failed', error: '文件发送失败' }
     }
   },
 
