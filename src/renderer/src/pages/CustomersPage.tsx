@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS } from '../lib/paging'
 import { useWorkbenchStore } from '../stores/workbench'
 import { avatarColor, formatSessionTime } from '../lib/ui'
 import { useSessionAvatar } from '../lib/sessionAvatar'
@@ -15,7 +16,6 @@ import { useAsyncEffect } from '../lib/useAsyncEffect'
  */
 
 /** 每页条数选项 */
-const PAGE_SIZES = [10, 20, 50, 100]
 
 /**
  * 状态标签 → ui-chip 语气。
@@ -319,7 +319,7 @@ function CustomersPage(): React.JSX.Element {
   const [tagFilter, setTagFilter] = useState<string | null>(null)
   const [keyword, setKeyword] = useState('')
   const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(20)
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
   const [jumpValue, setJumpValue] = useState('')
   /** 抽屉里展示哪个客户:只记 id,渲染时从实时列表取(见下方 selected) */
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -635,7 +635,7 @@ function CustomersPage(): React.JSX.Element {
                 onChange={(e) => setPageSize(Number(e.target.value))}
                 aria-label="每页条数"
               >
-                {PAGE_SIZES.map((n) => (
+                {PAGE_SIZE_OPTIONS.map((n) => (
                   <option key={n} value={n}>
                     {n} 条/页
                   </option>

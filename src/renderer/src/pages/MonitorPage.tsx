@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS } from '../lib/paging'
 import { useWorkbenchStore } from '../stores/workbench'
 import { useAsyncEffect } from '../lib/useAsyncEffect'
 import { toast } from '../stores/toast'
@@ -26,7 +27,6 @@ import './monitor.css'
  */
 
 const TYPE_OPTIONS: FeedbackIssueType[] = ['客诉', '售后', '物流', '价格', '咨询', '建议', '其他']
-const PAGE_SIZES = [15, 30, 50, 100]
 
 type StatusTab = 'open' | 'done' | 'archived' | 'all'
 
@@ -54,7 +54,7 @@ function MonitorPage(): React.JSX.Element {
   const [groupFilter, setGroupFilter] = useState('')
   const [keyword, setKeyword] = useState('')
   const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(20)
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
 
   const [active, setActive] = useState<FeedbackIssue | null>(null)
   const [detail, setDetail] = useState<FeedbackIssueDetail | null>(null)
@@ -349,7 +349,7 @@ function MonitorPage(): React.JSX.Element {
       {filtered.length > pageSize && (
         <div className="mon-slim-pager">
           <div className="ui-seg">
-            {PAGE_SIZES.map((n) => (
+            {PAGE_SIZE_OPTIONS.map((n) => (
               <button
                 key={n}
                 type="button"
