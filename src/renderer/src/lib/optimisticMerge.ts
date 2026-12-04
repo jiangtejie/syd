@@ -16,6 +16,51 @@ export function isLocalOptimistic(m: { serverId?: string | null }): boolean {
   return typeof m.serverId === 'string' && m.serverId.startsWith(LOCAL_ID_PREFIX)
 }
 
+/** 微信系统消息（撤回/入群/时间提示等）：localType 10000，正文是灰色提示行 */
+export function isSystemNotice(m: ChatMessage): boolean {
+  if (m.localType === 10000) return true
+  return /撤回了一条消息$/.test((m.parsedContent || m.rawContent || '').trim())
+}
+
+/**
+ * 撤回：微信客户端的行为是「气泡消失，只留一行系统提示」。
+ *
+ * 消息表是追加式的：撤回后原消息行可能被删、也可能还在。两种情况下界面都必须只显示提示，
+ * 否则用户会同时看到"被撤回的那条"和"你撤回了一条消息"——撤回等于没撤回。
+ *
+ * 规则：找到提示之前最近的一条同侧消息（自己撤回 → 上一条我方；对方撤回 → 上一条该发送人），
+ * 从列表里摘掉。只摘一条，且跳过系统行，避免误伤更早的历史消息。
+ */
+export function applyRecallNotices(messages: ChatMessage[]): ChatMessage[] {
+  const list = messages || []
+  const drop = new Set<number>()
+  for (let i = 0; i < list.length; i++) {
+    const m = list[i]
+    const text = (m.parsedContent || m.rawContent || '').trim()
+    if (!/撤回了一条消息/.test(text)) continue
+    // "你撤回了一条消息" = 自己撤回；"「昵称」撤回了一条消息" = 对方撤回
+    const own = text.startsWith('你')
+    for (let j = i - 1; j >= 0; j--) {
+      if (drop.has(j)) continue
+      const prev = list[j]
+      if (isSystemNotice(prev)) continue
+      if (own ? !prev.isSend : prev.isSend) continue
+      if (
+        !own &&
+        m.senderUsername &&
+        prev.senderUsername &&
+        prev.senderUsername !== m.senderUsername
+      ) {
+        continue
+      }
+      drop.add(j)
+      break
+    }
+  }
+  if (drop.size === 0) return list
+  return list.filter((_, i) => !drop.has(i))
+}
+
 /** 归一化：去空白与零宽，只比前 80 字（与主进程 textMatchesSent 同口径） */
 export function normalizeForMatch(text: string | undefined | null): string {
   return (text || '')
@@ -69,5 +114,9 @@ export function mergeIncoming(existing: ChatMessage[], incoming: ChatMessage[]):
     kept.push(m)
   }
 
-  return { messages: [...kept, ...fresh], droppedOptimistic, appended: fresh.length }
+  return {
+    messages: applyRecallNotices([...kept, ...fresh]),
+    droppedOptimistic,
+    appended: fresh.length
+  }
 }

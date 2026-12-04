@@ -11,7 +11,12 @@ import type {
 } from '../../../shared/types'
 import { resolveInitialPage } from '../../../shared/onboarding'
 import { toast } from './toast'
-import { LOCAL_ID_PREFIX, mergeIncoming } from '../lib/optimisticMerge'
+import {
+  LOCAL_ID_PREFIX,
+  applyRecallNotices,
+  isSystemNotice,
+  mergeIncoming
+} from '../lib/optimisticMerge'
 
 /**
  * 一次发送的对外结论（调用方据此决定是否回填草稿）。
@@ -185,6 +190,19 @@ let detailReqSeq = 0
  * （sending 是全局布尔，卡住会让所有会话都发不出）。超时**不自动重试**——
  * 消息可能已经发出去了，重试就是重复发送。
  */
+const SUGGEST_TIMEOUT_MS = 45_000
+const SUGGEST_TIMEOUT = Symbol('suggest-timeout')
+
+/** 建议生成不能无限等：模型/网络卡住时 spinner 会一直转，看起来像"一直在生成" */
+async function withSuggestTimeout<T>(p: Promise<T>): Promise<T | typeof SUGGEST_TIMEOUT> {
+  return await Promise.race([
+    p,
+    new Promise<typeof SUGGEST_TIMEOUT>((resolve) =>
+      window.setTimeout(() => resolve(SUGGEST_TIMEOUT), SUGGEST_TIMEOUT_MS)
+    )
+  ])
+}
+
 const SEND_TIMEOUT_MS = 60_000
 const SEND_TIMEOUT = Symbol('send-timeout')
 
@@ -323,7 +341,7 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
         const res = await wxApi.getMessages(wxid, sessionId, 50)
         if (res.ok && res.messages) {
           set({
-            messages: res.messages,
+            messages: applyRecallNotices(res.messages),
             messagesHasMore: !!res.hasMore,
             nextCursor: res.nextCursor ?? null,
             loading: false
@@ -726,6 +744,9 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
     if (!wxid || !activeSessionId || suggestLoading || messages.length === 0) return
     const last = messages[messages.length - 1]
     if (!last || last.isSend) return // 最新是我方消息(或会话为空):不自动生成
+    // 系统提示（"你撤回了一条消息" 等）不是对方在说话：它没有"该怎么回"，
+    // 喂给模型只会得到一个莫名其妙的建议，而且会在每次刷新时重新触发。
+    if (isSystemNotice(last)) return
     const text = last.parsedContent?.trim()
     if (!text) return // 非文本(图片等)不触发
     const key = `${activeSessionId}::${last.serverId || `l:${last.localId}`}`
@@ -738,6 +759,8 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
   generateSuggestions: async () => {
     const { wxid, activeSessionId, sessions, messages } = get()
     if (!wxid || !activeSessionId || messages.length === 0) return
+    // 已经在生成：重复触发只会排队，界面上就是"一直正在生成建议…"
+    if (get().suggestLoading) return
     const session = sessions.find((s) => s.username === activeSessionId)
     const sessionName =
       session?.displayName || session?.nickname || session?.remark || activeSessionId
@@ -745,9 +768,19 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
     try {
       if (aiApi) {
         // 统一人设：不传 agentId，主进程按默认（当前生效）人设生成
-        const res = await aiApi.generateReply(wxid, activeSessionId, sessionName, messages, {})
+        const res = await withSuggestTimeout(
+          aiApi.generateReply(wxid, activeSessionId, sessionName, messages, {})
+        )
         // 防竞态：生成期间用户切走了会话则丢弃结果
         if (get().activeSessionId !== activeSessionId) return
+        if (res === SUGGEST_TIMEOUT) {
+          set({
+            suggestions: [],
+            suggestError: '生成超时（45 秒未返回），可以点「重新生成」',
+            suggestLoading: false
+          })
+          return
+        }
         if (res.ok && res.candidates && res.candidates.length > 0) {
           set({ suggestions: res.candidates, suggestLoading: false })
           return
