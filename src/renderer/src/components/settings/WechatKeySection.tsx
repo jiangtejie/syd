@@ -14,6 +14,7 @@ import { useAsyncEffect } from '../../lib/useAsyncEffect'
 
 const keyStoreApi = window.api?.cs?.keyStore
 const wxApi = window.api?.cs?.wx
+const cryptoApi = window.api?.cs?.crypto
 const dialogApi = window.api?.cs?.dialog
 const configApi = window.api?.cs?.config
 const mediaApi = window.api?.cs?.media
@@ -55,8 +56,42 @@ const SOURCE_TEXT: Record<string, string> = {
   manual: '手动粘贴'
 }
 
+function PowerIcon(): React.JSX.Element {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M12 3v9" />
+      <path d="M6.4 6.4a8 8 0 1 0 11.2 0" />
+    </svg>
+  )
+}
+
+function CheckIcon(): React.JSX.Element {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="m5 12.5 4.2 4.2L19 7" />
+    </svg>
+  )
+}
+
 function WechatKeySection(): React.JSX.Element {
   const storeWxid = useWorkbenchStore((s) => s.wxid)
+  const storeSource = useWorkbenchStore((s) => s.source)
   const [wxid, setWxid] = useState(storeWxid && storeWxid !== 'wxid_demo' ? storeWxid : '')
   const [accounts, setAccounts] = useState<KeyAccountInfo[]>([])
   const [dbPath, setDbPath] = useState('')
@@ -204,18 +239,44 @@ function WechatKeySection(): React.JSX.Element {
   }
 
   const doConnect = async (): Promise<void> => {
+    const id = wxid.trim()
+    if (!id) return toast.error('请先选择或填写账号 wxid')
     setBusy('connect')
     try {
-      const r = await wxApi?.connect(wxid.trim())
-      if (!r?.ok) {
-        toast.error(r?.error || '连接失败')
-        void loadStatus(wxid)
+      // 主按钮走「一体化接入」：校验密钥 → 推导图片密钥 → 预热解密 → 连接并启动监控。
+      // 单走 wx.connect 会跳过图片密钥与预热，用户还得再去点一次「解密一体化」——两个主按钮。
+      if (cryptoApi?.onboard && !connected) {
+        const r = await cryptoApi.onboard({ wxid: id }).catch(() => null)
+        if (!r) return toast.error('连接失败（主进程无响应）')
+        if (!r.ok) {
+          const failed = r.report?.steps.find((x) => x.status === 'fail')
+          toast.error(failed ? `${failed.label}：${failed.detail}` : r.error || '连接失败')
+          void loadStatus(id)
+          return
+        }
+        // 账号是 onboard 定位出来的：用户手填的 wxid 可能只是前缀，以报告为准
+        const finalId = r.report?.wxid || id
+        if (finalId !== id) setWxid(finalId)
+        // onboard 只负责 connect；实时监控的文件监听仍要显式拉起
+        await wxApi?.startWatch(finalId)
+        await useWorkbenchStore.getState().init(finalId)
+        toast.success(
+          r.connected?.ok === false
+            ? `已接入，但连接失败：${r.connected.error ?? ''}`
+            : '已连接并启动实时监控'
+        )
+        void loadStatus(finalId)
         return
       }
-      await wxApi?.startWatch(wxid.trim())
+      const r = await wxApi?.connect(id)
+      if (!r?.ok) {
+        toast.error(r?.error || '连接失败')
+        void loadStatus(id)
+        return
+      }
+      await wxApi?.startWatch(id)
       toast.success('已连接并启动实时监控')
-      // 让对话页用真实账号重新加载（真实库失败时会自动降级示例数据）
-      await useWorkbenchStore.getState().init(wxid.trim())
+      await useWorkbenchStore.getState().init(id)
     } finally {
       setBusy(null)
     }
@@ -336,18 +397,24 @@ function WechatKeySection(): React.JSX.Element {
   }
 
   const keyReady = !!status?.hasKey
+  const connected =
+    !!wxid.trim() && storeSource === 'wx' && storeWxid === wxid.trim() && wxid !== 'wxid_demo'
   const ffmpegInfo = ffmpegSummary(ffmpegSt)
 
   return (
-    <div className={'st-grid'}>
+    <>
       {/* 两张卡（2026-09 拆过一次，本次再归位）：左「账号与密钥」= 解密的入口与它的状态，
           右「语音转写与图片解密」= 两项可选能力。此前「密钥状态」挂在右卡尾部，但它报的是
           **数据库密钥**的状态，和语音转写/图片密钥没有关系 —— 归到左卡之后左右高度也更接近
           （470/635 → 约 520/590），配合 .st-grid 的等高规则就不再在列底留一个洞。 */}
       <SettingsCard
-        title="账号与密钥"
+        className="wx-connect-card"
+        title="连接微信"
+        desc="连接后读取本机微信库并启动实时监控；密钥只在本机解密，不上传。"
         extra={
-          !wxid.trim() ? (
+          connected ? (
+            <StatusPill tone="ok" text="已连接" />
+          ) : !wxid.trim() ? (
             <StatusPill tone="off" text="未选择账号" />
           ) : !status?.hasKey ? (
             <StatusPill tone="bad" text="未导入密钥" />
@@ -360,182 +427,209 @@ function WechatKeySection(): React.JSX.Element {
           )
         }
       >
-        {/* 当前账号：已保存密钥的账号下拉选择；无已导入账号或手动输入其他账号时展开文本输入 */}
-        {accounts.length > 0 && (
-          <label className="st-row">
-            <span className="st-label">当前账号</span>
-            <select
-              className="st-input"
-              value={accounts.some((a) => a.wxid === wxid) ? wxid : '__manual__'}
-              onChange={(e) => {
-                const v = e.target.value
-                if (v !== '__manual__') setWxid(v)
-              }}
-              title="选择已导入密钥的账号"
-            >
-              <option value="__manual__">＋ 手动输入其他账号…</option>
-              {accounts.map((a) => (
-                <option key={a.wxid} value={a.wxid}>
-                  {a.wxid}（{STATUS_TEXT[a.status ?? 'pending'] ?? a.status ?? '未知'}）
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
+        <div className="wx-hero">
+          <div className="wx-hero-fields">
+            {accounts.length > 0 && (
+              <label className="st-row">
+                <span className="st-label">当前账号</span>
+                <select
+                  className="st-input"
+                  value={accounts.some((a) => a.wxid === wxid) ? wxid : '__manual__'}
+                  onChange={(e) => {
+                    const v = e.target.value
+                    if (v !== '__manual__') setWxid(v)
+                  }}
+                  title="选择已导入密钥的账号"
+                >
+                  <option value="__manual__">＋ 手动输入其他账号…</option>
+                  {accounts.map((a) => (
+                    <option key={a.wxid} value={a.wxid}>
+                      {a.wxid}（{STATUS_TEXT[a.status ?? 'pending'] ?? a.status ?? '未知'}）
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
 
-        {(accounts.length === 0 || !accounts.some((a) => a.wxid === wxid)) && (
+            {(accounts.length === 0 || !accounts.some((a) => a.wxid === wxid)) && (
+              <label className="st-row">
+                <span className="st-label">
+                  {accounts.length > 0 ? '账号 wxid（手动输入）' : '当前账号 wxid'}
+                </span>
+                <input
+                  className="st-input"
+                  value={wxid}
+                  onChange={(e) => setWxid(e.target.value)}
+                  placeholder="wxid_xxxxxxxx"
+                />
+              </label>
+            )}
+
+            <label className="st-row">
+              <span className="st-label">微信数据根路径</span>
+              <input
+                className="st-input"
+                value={dbPath}
+                onChange={(e) => setDbPath(e.target.value)}
+                placeholder="如 C:\Users\xxx\Documents\xwechat_files"
+              />
+              <button type="button" className="ui-btn" onClick={() => void browse()}>
+                浏览…
+              </button>
+            </label>
+
+            <div className="wx-hero-meta">
+              <span>密钥</span>
+              <b className={status?.status === 'valid' ? 'st-ok' : status?.hasKey ? 'st-bad' : ''}>
+                {!wxid.trim()
+                  ? '—'
+                  : !status?.hasKey
+                    ? '未导入'
+                    : (STATUS_TEXT[status.status ?? 'pending'] ?? status.status)}
+              </b>
+              {lastError && (
+                <>
+                  <span>最近错误</span>
+                  <b className="st-bad">{lastError}</b>
+                </>
+              )}
+            </div>
+          </div>
+
+          <div className="wx-hero-action">
+            <button
+              type="button"
+              className={`wx-connect${connected ? ' is-connected' : ''}${busy === 'connect' ? ' is-busy' : ''}`}
+              disabled={busy !== null || !keyReady}
+              onClick={() => void doConnect()}
+              aria-busy={busy === 'connect'}
+              aria-label={connected ? '重新连接微信' : '连接微信并启动实时监控'}
+              title={
+                !keyReady
+                  ? '先在下方导入密钥'
+                  : connected
+                    ? '点击重新连接'
+                    : '验证密钥并启动实时监控'
+              }
+            >
+              <span className="wx-connect-halo" aria-hidden="true" />
+              <span className="wx-connect-core">
+                {busy === 'connect' ? (
+                  <span className="wx-connect-spinner" aria-hidden="true" />
+                ) : connected ? (
+                  <CheckIcon />
+                ) : (
+                  <PowerIcon />
+                )}
+                <strong>{busy === 'connect' ? '连接中' : connected ? '已连接' : '连接'}</strong>
+                <em>{connected ? '监控运行中' : '并启动监控'}</em>
+              </span>
+            </button>
+            <div className="wx-connect-hint">
+              {!keyReady
+                ? '先在下方导入密钥'
+                : connected
+                  ? '点击可重新连接'
+                  : '验证密钥并启动实时监控'}
+            </div>
+          </div>
+        </div>
+
+        <details className="st-fold wx-key-setup" open={!keyReady ? true : undefined}>
+          <summary>{keyReady ? '更换密钥 / 重新导入' : '导入密钥（首次接入）'}</summary>
           <label className="st-row">
-            <span className="st-label">
-              {accounts.length > 0 ? '账号 wxid（手动输入）' : '当前账号 wxid'}
-            </span>
+            <span className="st-label">数据库密钥</span>
             <input
               className="st-input"
-              value={wxid}
-              onChange={(e) => setWxid(e.target.value)}
-              placeholder="wxid_xxxxxxxx"
+              type={showKey ? 'text' : 'password'}
+              value={keyHex}
+              onChange={(e) => setKeyHex(e.target.value)}
+              placeholder="64 位十六进制，外部工具导出后粘贴到此处"
             />
+            <button
+              type="button"
+              className="ui-btn"
+              onClick={() => setShowKey((v) => !v)}
+              title={showKey ? '隐藏' : '显示'}
+            >
+              {showKey ? '隐藏' : '显示'}
+            </button>
           </label>
-        )}
-
-        <label className="st-row">
-          <span className="st-label">微信数据根路径</span>
-          <input
-            className="st-input"
-            value={dbPath}
-            onChange={(e) => setDbPath(e.target.value)}
-            placeholder="如 C:\Users\xxx\Documents\xwechat_files"
-          />
-          <button type="button" className="ui-btn" onClick={() => void browse()}>
-            浏览…
-          </button>
-        </label>
-
-        <label className="st-row">
-          {/* 标签只写「是什么」，格式细节放占位符 —— 标签折成两行会把整行的控件高度带偏 */}
-          <span className="st-label">数据库密钥</span>
-          <input
-            className="st-input"
-            type={showKey ? 'text' : 'password'}
-            value={keyHex}
-            onChange={(e) => setKeyHex(e.target.value)}
-            placeholder="64 位十六进制，外部工具导出后粘贴到此处"
-          />
-          <button
-            type="button"
-            className="ui-btn"
-            onClick={() => setShowKey((v) => !v)}
-            title={showKey ? '隐藏' : '显示'}
-          >
-            {showKey ? '隐藏' : '显示'}
-          </button>
-        </label>
-
-        <div className="st-actions">
-          <button
-            type="button"
-            className="ui-btn is-primary"
-            disabled={busy !== null}
-            onClick={() => void doImport()}
-          >
-            {busy === 'import' ? '导入中…' : '导入密钥'}
-          </button>
-          <button
-            type="button"
-            className="ui-btn"
-            disabled={busy !== null}
-            onClick={() => void doImportKeyFile()}
-            title="导入 wechat-decrypt-cli 产出的 JSON：账号口令与每库派生密钥都可；只有派生密钥时同样能解密（按库各取各的密钥）"
-          >
-            {busy === 'import' ? '导入中…' : '导入密钥文件'}
-          </button>
-          <button
-            type="button"
-            className="ui-btn"
-            disabled={busy !== null || !keyReady}
-            onClick={() => void doConnect()}
-          >
-            {busy === 'connect' ? '连接中…' : '连接并启动监控'}
-          </button>
-        </div>
-
-        {/* 密钥状态卡片 */}
-        {wxid.trim() && (
-          <div className="st-keystatus">
-            {!status?.hasKey ? (
-              <div className="st-kv">
-                <span>密钥状态</span>
-                <span className="st-bad">未导入</span>
-              </div>
-            ) : (
-              <>
-                <div className="st-kv">
-                  <span>密钥状态</span>
-                  <span className={status.status === 'valid' ? 'st-ok' : 'st-bad'}>
-                    {STATUS_TEXT[status.status ?? 'pending'] ?? status.status}
-                  </span>
-                </div>
-                <details className="st-fold">
-                  <summary>高级信息（密钥层级 / 来源 / 派生密钥）</summary>
-                  <div className="st-kv">
-                    <span>密钥层级</span>
-                    <span className={status.layer === 'none' ? 'st-bad' : 'st-ok'}>
-                      {LAYER_TEXT[status.layer ?? 'none']}
-                    </span>
-                  </div>
-                  {status.keyRingSize > 0 && (
-                    <div className="st-kv">
-                      <span>每库派生密钥</span>
-                      <span className="st-ok">
-                        {status.keyRingSize} 条
-                        <button
-                          type="button"
-                          className="ui-btn is-sm"
-                          disabled={busy !== null}
-                          onClick={() => void doClearKeyRing()}
-                        >
-                          清除
-                        </button>
-                      </span>
-                    </div>
-                  )}
-                  <div className="st-kv">
-                    <span>密钥来源</span>
-                    <span>{SOURCE_TEXT[status.source ?? ''] ?? status.source ?? '—'}</span>
-                  </div>
-                </details>
-                <div className="st-kv">
-                  <span>数据路径</span>
-                  <span className="st-path">{status.dbPath || '—'}</span>
-                </div>
-                {lastError && (
-                  <div className="st-kv">
-                    <span>最近错误</span>
-                    <span className="st-bad">{lastError}</span>
-                  </div>
-                )}
-              </>
-            )}
+          <div className="st-actions">
+            <button
+              type="button"
+              className="ui-btn"
+              disabled={busy !== null}
+              onClick={() => void doImport()}
+            >
+              {busy === 'import' ? '导入中…' : '导入密钥'}
+            </button>
+            <button
+              type="button"
+              className="ui-btn"
+              disabled={busy !== null}
+              onClick={() => void doImportKeyFile()}
+              title="导入 wechat-decrypt-cli 产出的 JSON：账号口令与每库派生密钥都可；只有派生密钥时同样能解密（按库各取各的密钥）"
+            >
+              {busy === 'import' ? '导入中…' : '导入密钥文件'}
+            </button>
           </div>
+        </details>
+
+        {status?.hasKey && (
+          <details className="st-fold">
+            <summary>高级信息（密钥层级 / 来源 / 派生密钥）</summary>
+            <div className="st-kv">
+              <span>密钥层级</span>
+              <span className={status.layer === 'none' ? 'st-bad' : 'st-ok'}>
+                {LAYER_TEXT[status.layer ?? 'none']}
+              </span>
+            </div>
+            {status.keyRingSize > 0 && (
+              <div className="st-kv">
+                <span>每库派生密钥</span>
+                <span className="st-ok">
+                  {status.keyRingSize} 条
+                  <button
+                    type="button"
+                    className="ui-btn is-sm"
+                    disabled={busy !== null}
+                    onClick={() => void doClearKeyRing()}
+                  >
+                    清除
+                  </button>
+                </span>
+              </div>
+            )}
+            <div className="st-kv">
+              <span>密钥来源</span>
+              <span>{SOURCE_TEXT[status.source ?? ''] ?? status.source ?? '—'}</span>
+            </div>
+          </details>
         )}
 
-        {/* 解密说明：解释上面那把密钥为什么「一个账号只有一把」—— 跟着它解释的对象留在左卡 */}
-        <div className="st-decrypt-note">
-          提示：微信 4.x（xwechat）是魔改 SQLCipher（页 4096、尾部 80B 保留区放 IV 与 HMAC-SHA512、
-          AES-256-CBC），标准 SQLCipher 驱动无法直开；本应用自带完整解密层 —— 解密前先用页 1 的 HMAC
-          验证密钥，再逐页校验解密（能抓出微信正在写入导致的撕裂页）、合并 WAL、结构自检后原子落盘。
-          <br />
-          <strong>一个账号只有一把密钥</strong>：每个库文件自带独立的随机 16 字节 salt，派生出的 AES
-          密钥按库各不相同，但口令是同一把 —— 所以这里粘一次即可解密该账号的全部数据库。
-          <br />
-          请填<strong>账号口令</strong>（KDF 之前的 64 位十六进制）。若你拿到的是某个库的
-          <strong>派生密钥</strong>（KDF 之后，内存扫描常按每库一把列出），它只开得动那一个库，
-          导入时会被识别并提示。取密钥请用外部工具导出后手动导入；密钥以系统级 safeStorage
-          保存，主进程持有明文，渲染端只看到状态。
-        </div>
+        <details className="st-fold">
+          <summary>解密说明</summary>
+          <div className="st-decrypt-note">
+            提示：微信 4.x（xwechat）是魔改 SQLCipher（页 4096、尾部 80B 保留区放 IV 与
+            HMAC-SHA512、 AES-256-CBC），标准 SQLCipher 驱动无法直开；本应用自带完整解密层 ——
+            解密前先用页 1 的 HMAC 验证密钥，再逐页校验解密（能抓出微信正在写入导致的撕裂页）、合并
+            WAL、结构自检后原子落盘。
+            <br />
+            <strong>一个账号只有一把密钥</strong>：每个库文件自带独立的随机 16 字节 salt，派生出的
+            AES 密钥按库各不相同，但口令是同一把 —— 所以这里粘一次即可解密该账号的全部数据库。
+            <br />
+            请填<strong>账号口令</strong>（KDF 之前的 64 位十六进制）。若你拿到的是某个库的
+            <strong>派生密钥</strong>（KDF 之后，内存扫描常按每库一把列出），它只开得动那一个库，
+            导入时会被识别并提示。密钥以系统级 safeStorage 保存，主进程持有明文，渲染端只看到状态。
+          </div>
+        </details>
       </SettingsCard>
 
       <SettingsCard
-        title="语音转写与图片解密"
+        className="wx-media-card"
+        title="媒体与转写（可选）"
+        desc="不影响连接；需要语音转写或图片解密时再配置。"
         extra={
           asrStage === null ? (
             <StatusPill tone="off" text="语音未检测" />
@@ -707,7 +801,7 @@ function WechatKeySection(): React.JSX.Element {
           <span className="st-hint">保存后从当前账号的 msg/attach 中取一张图验证密钥</span>
         </div>
       </SettingsCard>
-    </div>
+    </>
   )
 }
 

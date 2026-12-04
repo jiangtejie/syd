@@ -593,8 +593,10 @@ function SettingsPage(): React.JSX.Element {
 
       {tab === 'wechat' && (
         <div className="st-tab-panel">
-          <WechatKeySection />
-          <CryptoCenterSection />
+          <div className="st-grid wx-wechat-grid">
+            <WechatKeySection />
+            <CryptoCenterSection />
+          </div>
         </div>
       )}
 

@@ -1,14 +1,12 @@
 import { useCallback, useState } from 'react'
 import { SettingsCard, StatusPill } from './ui'
 import { useWorkbenchStore } from '../../stores/workbench'
-import { toast } from '../../stores/toast'
 import type { AccountReadiness } from '../../../../shared/api'
 import { useAsyncEffect } from '../../lib/useAsyncEffect'
 
 /**
- * 解密一体化（体检 / 一键接入 / 预热）：
- * 把「密钥 → 库解密 → 图片密钥 → 语音/转写 → 缓存」这条链路的现状一处说清，
- * 并提供一个按钮把它跑通 —— 运营一台闲置机器时不用再逐项试。
+ * 体检：把「密钥 → 库解密 → 图片密钥 → 语音/转写 → 缓存」的现状一处说清。
+ * 连接动作在「微信 → 连接微信」的大按钮里（走一体化接入），这里只做诊断，避免两个主按钮。
  */
 
 function fmtMB(bytes: number): string {
@@ -20,43 +18,21 @@ function fmtMB(bytes: number): string {
 function CryptoCenterSection(): React.JSX.Element {
   const wxid = useWorkbenchStore((s) => s.wxid)
   const cryptoApi = window.api?.cs?.crypto
-  const [busy, setBusy] = useState<'onboard' | 'check' | null>(null)
+  const [busy, setBusy] = useState<'check' | null>(null)
   const [readiness, setReadiness] = useState<AccountReadiness | null>(null)
 
   const check = useCallback(async (): Promise<void> => {
     if (!wxid) return
-    const r = await cryptoApi?.readiness(wxid).catch(() => null)
-    if (r?.ok && r.report) setReadiness(r.report)
-  }, [cryptoApi, wxid])
-
-  useAsyncEffect(check, [check])
-
-  const onboard = async (): Promise<void> => {
-    setBusy('onboard')
+    setBusy('check')
     try {
-      const r = await cryptoApi?.onboard({ wxid: wxid || undefined }).catch(() => null)
-      if (!r) return toast.error('一键接入失败（主进程无响应）')
-      if (r.report)
-        setReadiness({
-          ...(readiness ?? ({} as AccountReadiness)),
-          ...r.report,
-          steps: r.report.steps
-        } as AccountReadiness)
-      if (r.ok) {
-        toast.success(
-          r.connected?.ok === false
-            ? `接入完成，但连接失败：${r.connected.error ?? ''}`
-            : '一键接入完成：密钥就绪、库已预热、监控已启动'
-        )
-        await check()
-      } else {
-        const failed = r.report?.steps.find((s) => s.status === 'fail')
-        toast.error(failed ? `${failed.label}：${failed.detail}` : r.error || '一键接入未完成')
-      }
+      const r = await cryptoApi?.readiness(wxid).catch(() => null)
+      if (r?.ok && r.report) setReadiness(r.report)
     } finally {
       setBusy(null)
     }
-  }
+  }, [cryptoApi, wxid])
+
+  useAsyncEffect(check, [check])
 
   const steps = readiness?.steps ?? []
   const failed = steps.filter((s) => s.status === 'fail').length
@@ -65,8 +41,8 @@ function CryptoCenterSection(): React.JSX.Element {
 
   return (
     <SettingsCard
-      title="解密一体化"
-      desc="用「账号与密钥」里已导入的密钥：定位账号 → 推导图片密钥 → 预热解密 → 连接并启动监控；也可随时体检。"
+      title="体检与修复"
+      desc="只读检查：账号、密钥、库解密、图片密钥、语音与缓存。连接动作在左侧大按钮。"
       extra={
         <StatusPill
           tone={!wxid ? 'off' : failed > 0 ? 'bad' : warned > 0 ? 'warn' : 'ok'}
@@ -85,19 +61,11 @@ function CryptoCenterSection(): React.JSX.Element {
       <div className="st-actions">
         <button
           type="button"
-          className="ui-btn is-primary"
-          disabled={busy !== null}
-          onClick={() => void onboard()}
-        >
-          {busy === 'onboard' ? '接入中…' : '一键接入'}
-        </button>
-        <button
-          type="button"
           className="ui-btn"
           disabled={busy !== null || !wxid}
           onClick={() => void check()}
         >
-          体检
+          {busy === 'check' ? '体检中…' : '体检'}
         </button>
         <span className="st-hint">
           {wxid

@@ -1794,3 +1794,245 @@ select.st-input {
   margin-bottom: var(--sp-2);
   color: var(--text-2);
 }
+
+/* ══════════ 微信连接：主次层次 ══════════
+ * 连接是这一页唯一的主操作 → 大圆形按钮 + 呼吸环；
+ * 账号/路径是前置条件（左），密钥导入/高级信息/说明全部折叠（下）。
+ * 媒体与体检是可选能力，排在下一行两列（次级）。
+ */
+.st-grid.wx-wechat-grid,
+.st-grid.wx-wechat-grid:has(> .st-section:nth-child(3)) {
+  /* 这一页有 3 张卡，默认的 .st-grid 会切成 CSS 多列；这里恢复成真正的两列网格，
+     并让「连接」卡横跨两列，媒体/体检两张次级卡并排。 */
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+}
+
+.st-grid.wx-wechat-grid:has(> .st-section:nth-child(3)) > .st-section {
+  display: flex;
+  width: auto;
+  margin-bottom: 0;
+}
+
+.wx-connect-card {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 860px) {
+  .st-grid.wx-wechat-grid,
+  .st-grid.wx-wechat-grid:has(> .st-section:nth-child(3)) {
+    grid-template-columns: 1fr;
+  }
+}
+
+.wx-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 190px;
+  gap: var(--sp-4);
+  align-items: center;
+  padding: var(--sp-1) 0 var(--sp-3);
+}
+
+.wx-hero-fields {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.wx-hero-meta {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 3px var(--sp-3);
+  margin-top: var(--sp-2);
+  font-size: var(--fs-sm);
+}
+
+.wx-hero-meta span {
+  color: var(--text-3);
+}
+
+.wx-hero-meta b {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 500;
+  color: var(--text-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wx-hero-action {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.wx-connect {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 158px;
+  height: 158px;
+  padding: 0;
+  border: 1px solid var(--brand-line);
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 50% 42%, var(--brand-soft), transparent 64%), var(--bg-sunken);
+  color: var(--brand);
+  cursor: pointer;
+  transition:
+    transform 0.18s ease,
+    box-shadow 0.2s ease,
+    border-color 0.2s ease;
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--brand) 12%, transparent),
+    0 0 36px -14px var(--brand);
+}
+
+.wx-connect:hover:not(:disabled) {
+  transform: translateY(-2px) scale(1.015);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--brand) 22%, transparent),
+    0 0 46px -12px var(--brand);
+}
+
+.wx-connect:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 4px;
+}
+
+.wx-connect:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.wx-connect.is-connected {
+  border-color: var(--success-line);
+  color: var(--success);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--success) 16%, transparent),
+    0 0 36px -14px var(--success);
+}
+
+.wx-connect-halo {
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--brand-line);
+  border-radius: 50%;
+  pointer-events: none;
+  animation: wx-halo 3.2s ease-out infinite;
+}
+
+.wx-connect-halo::after {
+  content: '';
+  position: absolute;
+  inset: -12px;
+  border: 1px solid var(--brand-line);
+  border-radius: 50%;
+  opacity: 0.45;
+  animation: wx-halo 3.2s ease-out infinite 1.4s;
+}
+
+.wx-connect.is-connected .wx-connect-halo,
+.wx-connect.is-connected .wx-connect-halo::after {
+  border-color: var(--success-line);
+  animation-duration: 4.6s;
+}
+
+.wx-connect:disabled .wx-connect-halo,
+.wx-connect:disabled .wx-connect-halo::after {
+  animation: none;
+  opacity: 0.2;
+}
+
+.wx-connect-core {
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+}
+
+.wx-connect-core svg {
+  width: 30px;
+  height: 30px;
+  margin-bottom: 2px;
+}
+
+.wx-connect-core strong {
+  font-size: var(--fs-xl);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+.wx-connect-core em {
+  font-size: var(--fs-xs);
+  font-style: normal;
+  color: var(--text-3);
+}
+
+.wx-connect-spinner {
+  width: 30px;
+  height: 30px;
+  margin-bottom: 2px;
+  border: 2px solid var(--brand-soft);
+  border-top-color: var(--brand);
+  border-radius: 50%;
+  animation: wx-spin 0.9s linear infinite;
+}
+
+.wx-connect-hint {
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+  text-align: center;
+}
+
+@keyframes wx-halo {
+  0% {
+    transform: scale(0.96);
+    opacity: 0.8;
+  }
+  70% {
+    transform: scale(1.22);
+    opacity: 0;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes wx-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (max-width: 900px) {
+  .wx-hero {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .wx-hero-action {
+    flex-direction: row;
+    align-items: center;
+    gap: var(--sp-3);
+  }
+
+  .wx-connect {
+    width: 128px;
+    height: 128px;
+  }
+
+  .wx-connect-core strong {
+    font-size: var(--fs-lg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wx-connect-halo,
+  .wx-connect-halo::after,
+  .wx-connect-spinner {
+    animation: none;
+  }
+}
