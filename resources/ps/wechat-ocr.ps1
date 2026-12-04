@@ -222,10 +222,18 @@ function Find-WxPaneLeft {
     [int]$WinH = 0
   )
   if ($WinW -le 40 -or $WinH -le 40) { return 0 }
-  $bandMaxY = [Math]::Max(70, [int]($WinH * 0.10))   # title bar only, same reason as above
+  # The conversation title is the tell. Two things keep other rows out of the way:
+  #  - height: only the title row (about 5% down); the first session row sits at ~10% and its
+  #    right-aligned timestamp ("9月13日14:10") was being mistaken for the pane edge;
+  #  - side: the title starts in the right pane (> 35% width), so left-column rows never win.
+  # Getting this wrong is not cosmetic: the value is a hard filter for the composer gate, and an
+  # over-estimate rejects every left-aligned line in the input (real case: 682 for a pane at 482).
+  $bandMaxY = [Math]::Max(56, [int]($WinH * 0.07))
+  $minTitleX = $WinW * 0.35
   $best = $null
   foreach ($l in @($Lines)) {
     if ($l.y -gt $bandMaxY) { continue }
+    if ($l.x -le $minTitleX) { continue }
     if ((ConvertTo-WxName $l.text).Length -lt 2) { continue }
     if ($null -eq $best -or $l.x -gt $best.x) { $best = $l }
   }
@@ -259,6 +267,29 @@ function Test-WxShortBodyLanded {
   return $false
 }
 
+# Single-glyph bodies ("1" / "0" / a one-character ack) are ordinary in chat - "1" is
+# one of the most common replies - but one glyph is the weakest evidence there is: it could be
+# an unread badge, a timestamp or a toolbar icon. So unlike the two/three character rule this
+# one demands an EXACT match AND a position inside the input box itself: starting at the pane's
+# left edge and above the toolbar strip at the bottom of the window.
+function Test-WxSingleGlyphLanded {
+  param(
+    [string]$Text = '',
+    [string]$Target = '',
+    [double]$X = -1,
+    [double]$MaxX = -1,
+    [double]$Y = -1,
+    [double]$MaxY = -1
+  )
+  $t = ConvertTo-WxName $Text
+  $n = ConvertTo-WxName $Target
+  if ($n.Length -ne 1 -or $t.Length -ne 1) { return $false }
+  if ($t -ne $n) { return $false }
+  if ($X -lt 0 -or $MaxX -lt 0 -or $X -gt $MaxX) { return $false }
+  if ($Y -lt 0 -or $MaxY -lt 0 -or $Y -gt $MaxY) { return $false }
+  return $true
+}
+
 # Is the message we are about to send really sitting in the chat input? Scanned over the
 # bottom band of the right pane (the composer sits there; the send button and its toolbar
 # are noise that will not match). This is the last gate before Enter: pressing Enter on an
@@ -286,7 +317,16 @@ function Test-WxComposerHasBody {
       # floor is a length-three contract, and applied to two characters a single shared
       # glyph can clear it. The line must also sit at the composer's left edge, which is
       # what separates the input box from my own right-aligned bubbles.
-      if ($l.x -le ($minX + $AlignSlack) -and (Test-WxShortBodyLanded -Text $l.text -Target $Text)) { return $true }
+      if ($l.x -gt ($minX + $AlignSlack)) { continue }
+      if ($folded.Length -eq 1) {
+        # One glyph: the toolbar row hugs the bottom of the window (about 70px tall) and
+        # the text inside the input sits above it - that band separates "the 1 in the
+        # input" from "a toolbar icon OCR read as 1". Keep this file ASCII-only: PS 5.1
+        # reads a no-BOM script as ANSI and a mangled comment can swallow the next line.
+        if (Test-WxSingleGlyphLanded -Text $l.text -Target $Text -X $l.x -MaxX ($minX + $AlignSlack) -Y $l.y -MaxY ($WinH - 70)) { return $true }
+        continue
+      }
+      if (Test-WxShortBodyLanded -Text $l.text -Target $Text) { return $true }
       continue
     }
     if (Test-WxTextLanded -Text $l.text -Target $Text) { return $true }

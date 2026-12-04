@@ -165,6 +165,39 @@ Check (-not (Test-WxComposerHasBody -Lines $shortEcho -Text $hao -WinW 802 -WinH
 $shortAbove = @([pscustomobject]@{ text = $hao; x = 340; y = 560; w = 30; h = 12 })
 Check (-not (Test-WxComposerHasBody -Lines $shortAbove -Text $hao -WinW 802 -WinH 771 -PaneLeft 320)) 'a short body above the composer band is still refused'
 
+
+# Single-glyph bodies: "1" as a confirmation is one of the most common chat replies, and it used
+# to be refused before Enter ("body text is not in the chat input") because one glyph was treated
+# as no evidence at all. The rule now accepts an exact match, but only inside the input box: to the
+# right of the pane edge and above the toolbar strip that sits against the window bottom.
+$one = '1'
+Check (Test-WxSingleGlyphLanded -Text $one -Target $one -X 340 -MaxX 380 -Y 640 -MaxY 701) 'a one-glyph body that landed exactly is accepted'
+Check (-not (Test-WxSingleGlyphLanded -Text '2' -Target $one -X 340 -MaxX 380 -Y 640 -MaxY 701)) 'a different single glyph is not'
+Check (-not (Test-WxSingleGlyphLanded -Text $one -Target $one -X 340 -MaxX 380 -Y 740 -MaxY 701)) 'a glyph down in the toolbar strip does not count'
+Check (-not (Test-WxSingleGlyphLanded -Text $one -Target $one -X 700 -MaxX 380 -Y 640 -MaxY 701)) 'a glyph at the far right does not count'
+Check (-not (Test-WxSingleGlyphLanded -Text $one -Target $hao -X 340 -MaxX 380 -Y 640 -MaxY 701)) 'the single-glyph rule does not apply to longer targets'
+$glyphHit = @([pscustomobject]@{ text = $one; x = 340; y = 640; w = 5; h = 12 })
+Check (Test-WxComposerHasBody -Lines $glyphHit -Text $one -WinW 802 -WinH 771 -PaneLeft 320) 'one-glyph body in the input passes the Enter gate'
+$glyphToolbar = @([pscustomobject]@{ text = $one; x = 340; y = 740; w = 5; h = 12 })
+Check (-not (Test-WxComposerHasBody -Lines $glyphToolbar -Text $one -WinW 802 -WinH 771 -PaneLeft 320)) 'a toolbar icon read as a glyph does not stand in for the body'
+$glyphRight = @([pscustomobject]@{ text = $one; x = 700; y = 640; w = 5; h = 12 })
+Check (-not (Test-WxComposerHasBody -Lines $glyphRight -Text $one -WinW 802 -WinH 771 -PaneLeft 320)) 'a right-aligned glyph can not stand in for an empty input'
+$glyphCjk = [string][char]0x597D
+$glyphCjkHit = @([pscustomobject]@{ text = $glyphCjk; x = 340; y = 640; w = 12; h = 12 })
+Check (Test-WxComposerHasBody -Lines $glyphCjkHit -Text $glyphCjk -WinW 802 -WinH 771 -PaneLeft 320) 'a single CJK glyph (ack) passes too'
+
+# Pane edge, with the exact geometry from a real 12/4 failure (window 988x999): the title sits
+# at x=482, the first session row's right-aligned timestamp at (682,96). Taking the rightmost
+# long line returned 682, which then rejected every left-aligned line in the composer and made
+# good sends fail with "body text is not in the chat input".
+$titleBand = @(
+  [pscustomobject]@{ text = 'A B C 1 7 7 8 2 0 5 0 9 9 1'; x = 482; y = 48; w = 192; h = 12 },
+  [pscustomobject]@{ text = '9 1 3 1 4 : 1 0'; x = 682; y = 96; w = 24; h = 8 },
+  [pscustomobject]@{ text = 'A B C 1 7 7 8 2 0 5 0 9 9 1'; x = 126; y = 96; w = 192; h = 12 }
+)
+Check ((Find-WxPaneLeft -Lines $titleBand -WinW 988 -WinH 999) -eq 482) 'pane edge comes from the title, not from the session-row timestamp'
+$glyphReal = @([pscustomobject]@{ text = '1'; x = 490; y = 862; w = 5; h = 12 })
+Check (Test-WxComposerHasBody -Lines $glyphReal -Text '1' -WinW 988 -WinH 999 -PaneLeft 482) 'the real 12/4 one-glyph send now passes the Enter gate'
 Write-Host ''
 Write-Host '[7b] 1:1 contact hits sit ABOVE every section header (and OCR misses that header)'
 $contact = To-Lines $fx.contactLines
@@ -333,6 +366,18 @@ Write-Host ''
 if ($script:failed -eq 0) {
   Write-Host 'all checks passed'
   exit 0
+}
+
+Write-Host ''
+Write-Host '[99] PS scripts stay pure ASCII (PS 5.1 reads a no-BOM file as ANSI)'
+# A comment that decodes into a trailing backslash swallows the NEXT line - which is how a
+# Chinese comment once ate the predicate call right below it and every one-glyph send started
+# failing. Comments are not supposed to be load-bearing; keep the scripts ASCII.
+foreach ($p in (Get-ChildItem (Join-Path $PSScriptRoot '..\resources\ps') -Filter *.ps1)) {
+  $bytes = [System.IO.File]::ReadAllBytes($p.FullName)
+  $bad = 0
+  foreach ($b in $bytes) { if ($b -gt 127) { $bad++ } }
+  Check ($bad -eq 0) ($p.Name + ' is pure ASCII') ('non-ASCII bytes: ' + $bad)
 }
 Write-Host ($script:failed.ToString() + ' checks FAILED')
 exit 1

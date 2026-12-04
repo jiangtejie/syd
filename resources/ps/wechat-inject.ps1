@@ -915,7 +915,8 @@ function Invoke-SendText {
   } finally {
     Start-WxPause -Base 320 -Spread 160 -Hesitate $false
     Restore-WxClipboard -Saved $savedClip
-    # 置顶必须无条件收回：中途 return / 抛异常都会走到这里；被进程杀掉则由下一次发送清
+    # The topmost hold must be released unconditionally: every return and every throw goes
+    # through here; if the process is killed, the next send clears it at start
     if ($KeepTopMost -ne 0) { [void][Win32]::SetTopMost($hwnd, $false) }
   }
 }
@@ -986,7 +987,8 @@ function Invoke-SendFile {
   } finally {
     Start-WxPause -Base 320 -Spread 160 -Hesitate $false
     Restore-WxClipboard -Saved $savedClip
-    # 置顶必须无条件收回：中途 return / 抛异常都会走到这里；被进程杀掉则由下一次发送清
+    # The topmost hold must be released unconditionally: every return and every throw goes
+    # through here; if the process is killed, the next send clears it at start
     if ($KeepTopMost -ne 0) { [void][Win32]::SetTopMost($hwnd, $false) }
   }
 }
@@ -1058,7 +1060,7 @@ try {
         # diagnostics use the clipboard too - do not eat whatever the operator had copied
         $saved = Save-WxClipboard
         try {
-          # 诊断动作不置顶：它只是"打开看看"，不该把微信顶到用户面前
+          # Diagnostics must not rearrange z-order: it only looks, it should not push WeChat in front
           $out = Open-WxSession -Win $win -Target $Target -IsGroup $open.isGroup -Names $open.names -ShotDir $open.shotDir -KeepTopMost 0
         } finally {
           Start-WxPause -Base 200 -Spread 100 -Hesitate $false

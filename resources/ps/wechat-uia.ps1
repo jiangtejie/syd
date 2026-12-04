@@ -308,7 +308,7 @@ if ([string]::IsNullOrWhiteSpace($CachePath)) {
 . (Join-Path $PSScriptRoot 'wechat-window.ps1')
 
 # Pick the window the same way the injector does (one PID = one client, best-scoring window
-# per client). Hand-picking "the first title containing 微信" hits the hidden twin tool window,
+# per client). Hand-picking "the first title containing the client name" hits the hidden twin tool window,
 # whose accessibility tree is empty even on a client that supports controls.
 $records = New-Object System.Collections.ArrayList
 foreach ($w in [WxUia]::Windows()) {
