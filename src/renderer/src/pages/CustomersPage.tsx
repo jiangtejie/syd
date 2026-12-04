@@ -7,7 +7,12 @@ import { deriveCustomers, secondaryLabel, TAG_ORDER, type CustomerProfile } from
 import { toast } from '../stores/toast'
 import ConnectGuide from '../components/ConnectGuide'
 import type { CustomerStored } from '../../../shared/customerProfile'
-import type { SnsMoment } from '../../../shared/sns'
+import type {
+  SnsAnalysisResult,
+  SnsMediaResult,
+  SnsMoment,
+  SnsTimelineResult
+} from '../../../shared/sns'
 import './customers.css'
 import { useAsyncEffect } from '../lib/useAsyncEffect'
 
@@ -28,6 +33,23 @@ function statusTone(tag: string): string {
   if (tag === '待回复') return 'is-warn is-line'
   if (tag === '今日互动' || tag === '近7日互动') return 'is-ok is-line'
   return ''
+}
+
+/** preload 是进程启动时加载的：旧进程需要用通用 IPC 兜底，缺 handler 时提示重启 */
+function snsInvoke(): ((channel: string, ...args: unknown[]) => Promise<unknown>) | null {
+  const fn = window.electron?.ipcRenderer?.invoke
+  return typeof fn === 'function'
+    ? (fn as unknown as (channel: string, ...args: unknown[]) => Promise<unknown>)
+    : null
+}
+
+function snsErrText(error?: string): string {
+  const text = String(error || '').trim()
+  if (!text) return '朋友圈读取失败'
+  if (/No handler registered|no handler/i.test(text)) {
+    return '朋友圈接口未加载，请完全退出应用后重新启动（刷新页面无效）'
+  }
+  return text
 }
 
 /** 真实头像：会话自带 URL 优先，失败/缺失时经 IPC 取本地 head_image，最后回退首字块 */
@@ -81,14 +103,22 @@ function MomentThumb({
     if (!el) return
     const load = async (): Promise<void> => {
       const api = window.api?.cs?.sns
-      if (!api?.media) {
+      const invoke = snsInvoke()
+      if (!api?.media && !invoke) {
         setFailed(true)
         return
       }
       try {
-        const r = await api.media(wxid, media.thumb || media.url, media.thumbKey || media.key)
+        const r = api?.media
+          ? await api.media(wxid, media.thumb || media.url, media.thumbKey || media.key)
+          : ((await invoke?.(
+              'cs:sns:media',
+              wxid,
+              media.thumb || media.url,
+              media.thumbKey || media.key
+            )) as SnsMediaResult | undefined)
         if (!alive) return
-        if (r.ok && r.url) setSrc(r.url)
+        if (r?.ok && r.url) setSrc(r.url)
         else setFailed(true)
       } catch {
         if (alive) setFailed(true)
@@ -209,9 +239,10 @@ function ProfileDrawer({
   const loadMoments = useCallback(async (): Promise<void> => {
     if (customer.isGroup) return
     const sns = window.api?.cs?.sns
-    if (!sns?.timeline) {
+    const invoke = snsInvoke()
+    if (!sns?.timeline && !invoke) {
       setMoments([])
-      setMomentsError('当前版本没有朋友圈读取接口')
+      setMomentsError(snsErrText('No handler registered'))
       return
     }
     setMomentsLoading(true)
@@ -219,12 +250,17 @@ function ProfileDrawer({
     setAnalysis('')
     setAnalysisError('')
     try {
-      const res = await sns.timeline(wxid, { username: customer.wxid, limit: 20 })
-      if (res.ok) {
+      const res = sns?.timeline
+        ? await sns.timeline(wxid, { username: customer.wxid, limit: 20 })
+        : ((await invoke?.('cs:sns:timeline', wxid, {
+            username: customer.wxid,
+            limit: 20
+          })) as SnsTimelineResult | undefined)
+      if (res?.ok) {
         setMoments(res.moments ?? [])
       } else {
         setMoments([])
-        setMomentsError(res.error || '朋友圈读取失败')
+        setMomentsError(snsErrText(res?.error) || '朋友圈读取失败')
       }
     } catch (e) {
       setMoments([])
@@ -236,13 +272,17 @@ function ProfileDrawer({
 
   const analyzeMoments = async (): Promise<void> => {
     const sns = window.api?.cs?.sns
-    if (!sns?.analyze || (moments?.length ?? 0) === 0) return
+    const invoke = snsInvoke()
+    if ((!sns?.analyze && !invoke) || (moments?.length ?? 0) === 0) return
     setAnalysisLoading(true)
     setAnalysisError('')
     try {
-      const r = await sns.analyze(wxid, customer.wxid, 20)
-      if (r.ok && r.text) setAnalysis(r.text)
-      else setAnalysisError(r.error || 'AI 分析失败')
+      const r = sns?.analyze
+        ? await sns.analyze(wxid, customer.wxid, 20)
+        : ((await invoke?.('cs:sns:analyze', wxid, customer.wxid, 20)) as
+            SnsAnalysisResult | undefined)
+      if (r?.ok && r.text) setAnalysis(r.text)
+      else setAnalysisError(snsErrText(r?.error) || 'AI 分析失败')
     } catch (e) {
       setAnalysisError(e instanceof Error ? e.message : 'AI 分析失败')
     } finally {

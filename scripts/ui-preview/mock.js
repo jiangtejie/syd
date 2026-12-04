@@ -181,7 +181,7 @@
     },
     'issue.groupSenders': function () { return Promise.resolve({ ok: true, senders: [] }) },
     'issue.groupBadges': function () { return Promise.resolve({ ok: true, badges: { '1111@chatroom': 4 } }) },
-
+    'issue.metrics': function () {
       return Promise.resolve({
         ok: true,
         metrics: {
@@ -233,6 +233,69 @@
             { reason: '被风控拦截', count: 3 }
           ]
         }
+      })
+    },
+    // 朋友圈：给客户抽屉一个可看的样例（真实环境走 sns.db + CDN）
+    'sns.timeline': function () {
+      return Promise.resolve({
+        ok: true,
+        total: 3,
+        hasMore: false,
+        source: { dbPath: 'mock/sns.db', plaintext: false, count: 3 },
+        moments: [
+          {
+            id: 'm1',
+            username: 'wxid_huangqiao',
+            nickname: '黄巧',
+            createTime: Math.floor((now - 2 * HOUR) / 1000),
+            content: '今天的鸭肠到了，中午高峰期前给门店补了一车。',
+            type: 1,
+            media: [{ url: 'ct-media://media/wxid_demo/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_sns.jpg', thumb: 'ct-media://media/wxid_demo/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_sns.jpg', kind: 'image' }],
+            likes: ['李雪', '王强'],
+            comments: [{ nickname: '李雪', content: '辛苦了，下午到店' }]
+          },
+          {
+            id: 'm2',
+            username: 'wxid_huangqiao',
+            nickname: '黄巧',
+            createTime: Math.floor((now - 26 * HOUR) / 1000),
+            content: '新菜单试菜，锅底和甜品都调了一版。',
+            type: 1,
+            media: [
+              { url: 'ct-media://media/wxid_demo/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb_sns.jpg', thumb: 'ct-media://media/wxid_demo/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb_sns.jpg', kind: 'image' },
+              { url: 'ct-media://media/wxid_demo/cccccccccccccccccccccccccccccccc_sns.jpg', thumb: 'ct-media://media/wxid_demo/cccccccccccccccccccccccccccccccc_sns.jpg', kind: 'image' }
+            ],
+            likes: [],
+            comments: []
+          },
+          {
+            id: 'm3',
+            username: 'wxid_huangqiao',
+            nickname: '黄巧',
+            createTime: Math.floor((now - 3 * DAY) / 1000),
+            content: '',
+            type: 3,
+            media: [],
+            likes: ['赵磊'],
+            comments: [],
+            share: { title: '门店夏季活动方案', description: '满减 + 新品套餐', url: 'https://example.com' }
+          }
+        ]
+      })
+    },
+    'sns.status': function () {
+      return Promise.resolve({ ok: true, found: true, readable: true, count: 3 })
+    },
+    'sns.media': function () {
+      return Promise.resolve({
+        ok: true,
+        url: 'ct-media://media/wxid_demo/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_sns.jpg'
+      })
+    },
+    'sns.analyze': function () {
+      return Promise.resolve({
+        ok: true,
+        text: '近期关注点：新品试菜与门店补货。\n可跟进机会：下午确认鸭肠到店时间，顺带问新菜单反馈。\n注意事项：只有 3 条动态，样本不足。'
       })
     },
     // 消息级运营统计（看板下半屏）
