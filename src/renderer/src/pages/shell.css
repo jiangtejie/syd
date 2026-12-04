@@ -290,7 +290,7 @@
 .page-scroll {
   height: 100%;
   overflow-y: auto;
-  padding: 22px 26px 34px;
+  padding: 24px 28px 36px;
   /* 细滚动条：仅覆盖宽度/内缩，其余见 assets/base.css 全局实现 */
   --sb-w: 6px;
   --sb-inset: 0;
@@ -299,11 +299,11 @@
 /* 页面标题：左侧一条霓虹渐变竖条 —— 全站唯一的"结构装饰"，跨页统一 */
 .page-title {
   position: relative;
-  font-size: var(--fs-xl);
-  font-weight: 600;
+  font-size: 20px;
+  font-weight: 650;
   letter-spacing: 0.01em;
   color: var(--text-strong);
-  margin: 0 0 4px;
+  margin: 0 0 6px;
   padding-left: 13px;
 }
 
@@ -314,16 +314,18 @@
   top: 50%;
   transform: translateY(-50%);
   width: 3px;
-  height: 17px;
+  height: 20px;
   border-radius: 2px;
   background: var(--brand-gradient);
   box-shadow: var(--glow-brand);
 }
 
 .page-subtitle {
+  max-width: 92ch;
+  margin: 0 0 20px;
   font-size: var(--fs-sm);
+  line-height: 1.65;
   color: var(--text-3);
-  margin-bottom: 16px;
 }
 
 /* 卡片语言（2026-09 统一）：面板底 + 一档冷描边 + 一档极浅阴影 + 12px 圆角。

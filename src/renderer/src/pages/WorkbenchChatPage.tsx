@@ -949,7 +949,7 @@ export default function WorkbenchChatPage(): React.JSX.Element {
   return (
     <div className="wb-page">
       <aside className="wb-side">
-        <button type="button" className="ui-btn is-primary wb-new" onClick={createChat}>
+        <button type="button" className="ui-btn wb-new" onClick={createChat}>
           ＋ 新会话
         </button>
         <div className={'wb-side-tip' + (connected ? ' is-ok' : ' is-warn')}>
@@ -1122,7 +1122,7 @@ export default function WorkbenchChatPage(): React.JSX.Element {
             </span>
             <div className="wb-head-text">
               <b>{active?.title ?? '工作台'}</b>
-              <span className="wb-head-sub">AI 工作台 · 调用产品能力</span>
+              <span className="wb-head-sub">调用产品能力 · 结果带原文引用</span>
             </div>
           </div>
           <div className="wb-head-right wb-ws-box">
@@ -1173,11 +1173,9 @@ export default function WorkbenchChatPage(): React.JSX.Element {
               <div className="wb-hero-mark">
                 <SparkIcon size={26} />
               </div>
-              <div className="wb-hero-title">AI 工作台</div>
+              <div className="wb-hero-title">从哪里开始？</div>
               <div className="wb-hero-desc">
-                基于标准 agent 引擎,直接调用产品能力:问问题、查监控、看客户、算统计。
-                <br />
-                写操作类能力(后续开放)会先请求你确认。
+                查数据、读历史、写总结；结果会带原文引用，写操作先请求确认。
               </div>
               <div className="wb-hero-split">
                 <span>试试这样问</span>

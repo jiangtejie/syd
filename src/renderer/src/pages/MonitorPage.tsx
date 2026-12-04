@@ -188,7 +188,12 @@ function MonitorPage(): React.JSX.Element {
     return (
       <div className="page-scroll mon-page">
         <div className="mon-head">
-          <h2 className="page-title">监控</h2>
+          <div className="mon-head-main">
+            <h2 className="page-title">监控</h2>
+            <div className="page-subtitle mon-subtitle">
+              客户的事还没处理完；点开一条看证据与处置。
+            </div>
+          </div>
         </div>
         <ConnectGuide
           what="问题清单与证据"
@@ -201,9 +206,14 @@ function MonitorPage(): React.JSX.Element {
   return (
     <div className="page-scroll mon-page">
       <div className="mon-head">
-        <h2 className="page-title">监控</h2>
+        <div className="mon-head-main">
+          <h2 className="page-title">监控</h2>
+          <div className="page-subtitle mon-subtitle">
+            客户的事还没处理完；点开一条看证据与处置。
+          </div>
+        </div>
         <span className="mon-slim-sub">
-          客户的事还没处理完 · 待处理 <b className="ui-num">{counts.open}</b> 条
+          待处理 <b className="ui-num">{counts.open}</b> 条
           {counts.archived > 0 && ` · 已忽略 ${counts.archived}`}
         </span>
       </div>

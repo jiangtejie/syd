@@ -510,7 +510,7 @@
 }
 
 .wb-head-title b {
-  font-size: var(--fs-lg);
+  font-size: 17px;
   font-weight: 600;
   color: var(--text-strong);
   white-space: nowrap;

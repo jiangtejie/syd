@@ -530,8 +530,8 @@ function SettingsPage(): React.JSX.Element {
   return (
     <div className="page-scroll">
       <h2 className="page-title">设置</h2>
-      <div className="page-subtitle">
-        开关与下拉即时生效，输入框失焦即存{' '}
+      <div className="page-subtitle st-page-sub">
+        连接微信、配置智能体与通知 · 改动即时保存
         {savedTip && <span className="st-saved">{savedTip}</span>}
         {!loaded && '（加载中…）'}
       </div>

@@ -11,23 +11,20 @@ const MonitorPage = lazy(() => import('./MonitorPage'))
 
 export default function MonitorShell(): React.JSX.Element {
   return (
-    <div className="page-scroll mon-page">
-      <div className="mon-head">
-        <h2 className="page-title">监控</h2>
-      </div>
-      <div className="page-subtitle mon-subtitle">
-        客诉闭环：KPI 口径（待处理 / 跟进超时 / 疑似） · 追踪列表与处置指派 · 趋势图表
-      </div>
-      <Suspense
-        fallback={
+    <Suspense
+      fallback={
+        <div className="page-scroll mon-page">
+          <div className="mon-head">
+            <h2 className="page-title">监控</h2>
+          </div>
           <div className="mon-loading">
             <span className="ui-spin" aria-hidden="true" />
             加载中…
           </div>
-        }
-      >
-        <MonitorPage />
-      </Suspense>
-    </div>
+        </div>
+      }
+    >
+      <MonitorPage />
+    </Suspense>
   )
 }

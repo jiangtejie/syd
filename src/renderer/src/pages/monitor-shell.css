@@ -11,10 +11,25 @@
 /* 标题 + 页签同排：标题左（自带霓虹竖条，全局 .page-title）、页签右 */
 .mon-head {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: var(--sp-3);
   flex-wrap: wrap;
+}
+
+.mon-head-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.mon-head .page-subtitle {
+  margin: 0;
+}
+
+.mon-head .mon-slim-sub {
+  margin-top: 4px;
 }
 
 .mon-head .page-title {
@@ -55,7 +70,7 @@
 /* 说明文案：压到辅助字号，和标题/动作条拉开层级 */
 .mon-subtitle {
   margin: var(--sp-2) 0 var(--sp-4);
-  font-size: var(--fs-xs);
+  font-size: var(--fs-sm);
   line-height: 1.6;
   color: var(--text-3);
   max-width: 96ch;

@@ -87,7 +87,7 @@
 
 .wb-hero-title {
   margin-top: var(--sp-4);
-  font-size: var(--fs-kpi);
+  font-size: 20px;
   font-weight: 600;
   letter-spacing: 0.01em;
   color: var(--text-strong);

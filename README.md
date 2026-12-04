@@ -315,6 +315,7 @@ AI 通道未配置或调用失败。到设置里检查 Base URL / Key / 模型�
 | [docs/business-line-review.md](docs/business-line-review.md) | **业务线盘点**：哪些设计在拖累「聊天记录助理」定位 |
 | [docs/p1-removal-plan.md](docs/p1-removal-plan.md) | **P1 删除计划与执行记录**（C1–C6，逐文件/IPC/表/脚本） |
 | [docs/search-layer-design.md](docs/search-layer-design.md) | **历史消息检索层**：索引表/回填策略/检索接口/单聊范围 |
+| [docs/visual-hierarchy.md](docs/visual-hierarchy.md) | **页面主次分层规范**：标题/说明/主按钮/每页主角与检查方法 |
 | [docs/regression-checklist.md](docs/regression-checklist.md) | **合并前真机回归清单**：索引回填 / 搜索跳转 / 待回复 / 监控 / 助手 / 通知 |
 | [docs/performance-audit.md](docs/performance-audit.md) | 性能与冗余代码审计（含已修项） |
 

@@ -683,7 +683,7 @@ function WechatKeySection(): React.JSX.Element {
         <div className="st-actions">
           <button
             type="button"
-            className="ui-btn is-primary"
+            className="ui-btn"
             disabled={busy !== null}
             onClick={() => void saveAsrConfig()}
           >
@@ -781,7 +781,7 @@ function WechatKeySection(): React.JSX.Element {
           </button>
           <button
             type="button"
-            className="ui-btn is-primary"
+            className="ui-btn"
             disabled={busy !== null}
             onClick={() => void saveImgKeys()}
           >

@@ -37,7 +37,7 @@
 
 .cu-head-meta {
   padding-left: 13px;
-  font-size: var(--fs-xs);
+  font-size: var(--fs-sm);
   color: var(--text-3);
 }
 
@@ -147,7 +147,6 @@
   margin-left: var(--sp-1);
 }
 
-
 /* ── 客户表：sticky 表头 + hairline 行分隔 ── */
 .cu-list {
   padding: 0;
@@ -158,8 +157,7 @@
 .cu-row {
   display: grid;
   /* 每一行都是独立 grid 容器：轨道只能用定宽/fr，列与列之间才对齐 */
-  grid-template-columns:
-    minmax(0, 1.6fr) 62px minmax(0, 1.1fr) minmax(0, 1.4fr) 112px 52px
+  grid-template-columns: minmax(0, 1.6fr) 62px minmax(0, 1.1fr) minmax(0, 1.4fr) 112px 52px;
   align-items: center;
   gap: 10px;
   padding: 7px 14px;
@@ -326,7 +324,6 @@
   font-size: var(--fs-xs);
   font-weight: 600;
 }
-
 
 .cu-muted {
   color: var(--text-3);
