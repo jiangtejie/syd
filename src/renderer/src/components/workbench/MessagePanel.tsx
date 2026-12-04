@@ -940,14 +940,34 @@ function MessagePanel(): React.JSX.Element {
     }
   }, [activeSessionId])
 
+  /**
+   * 持续吸底：滚一次不够——头像是异步解码的，图片/语音卡片加载完列表还会继续变高，
+   * 只在那一刻滚一次的话，视口会停在"当时的最底部"，最后几条消息仍被挡在下面。
+   * 所以在 holdMs 内每帧补一次；用户自己往上滚（scrollTop 变小）就立刻放手，不抢视口。
+   */
+  const pinToBottom = useCallback((el: HTMLDivElement, holdMs = 500): void => {
+    const started = performance.now()
+    let last = el.scrollTop
+    const step = (): void => {
+      if (el.scrollTop + 4 < last) return // 用户往上翻了：交还控制权
+      el.scrollTop = el.scrollHeight
+      last = el.scrollTop
+      if (performance.now() - started < holdMs) requestAnimationFrame(step)
+    }
+    step()
+  }, [])
+
   // 消息更新：新会话加载完成则强制滚到底部；翻页加载保持视口锚点；否则仅当用户本就在底部附近时才跟随
   const anchorGapRef = useRef<number | null>(null)
   useEffect(() => {
     const el = bodyRef.current
     if (!el) return
     if (pendingScrollRef.current) {
+      // 还在加载这一屏时别消费标记：期间 dbChanged 可能把"上一个会话的列表"并进来，
+      // 一旦在这里滚掉，真正的消息到达后就只剩"接近底部"的判断，视口会停在中段。
+      if (loading) return
       pendingScrollRef.current = false
-      el.scrollTop = el.scrollHeight
+      pinToBottom(el, 1200)
       return
     }
     // 顶部翻页后:内容在顶部插入,按「距底距离不变」恢复视口,避免跳变
@@ -957,8 +977,8 @@ function MessagePanel(): React.JSX.Element {
       return
     }
     const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 120
-    if (nearBottom) el.scrollTop = el.scrollHeight
-  }, [messages])
+    if (nearBottom) pinToBottom(el, 400)
+  }, [messages, loading, pinToBottom])
 
   /** 加载更早一页(记录当前距底距离,翻页后恢复视口位置) */
   const requestOlder = (): void => {
