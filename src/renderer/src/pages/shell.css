@@ -299,7 +299,7 @@
 /* 页面标题：左侧一条霓虹渐变竖条 —— 全站唯一的"结构装饰"，跨页统一 */
 .page-title {
   position: relative;
-  font-size: 20px;
+  font-size: var(--fs-2xl);
   font-weight: 650;
   letter-spacing: 0.01em;
   color: var(--text-strong);

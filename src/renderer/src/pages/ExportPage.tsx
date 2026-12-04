@@ -31,7 +31,7 @@ const dialogApi = window.api?.cs?.dialog
  * 会话列表行高（必须与 .exp-sess-row 的 height 一致）。
  * 窗口化按它算渲染切片 —— 两处对不上会出现行错位/滚动条长度不对。
  */
-const ROW_H = 46
+const ROW_H = 52
 /** 视口上下各多渲染几行，滚动时不闪白 */
 const OVERSCAN = 6
 
@@ -51,6 +51,73 @@ const FORMAT_LABEL: Record<ChatFormat, string> = {
   txt: '文本 TXT',
   html: '网页 HTML',
   json: '数据 JSON'
+}
+const BIZ_ITEMS: Array<{
+  kind: 'issue' | 'audit' | 'team' | 'account'
+  tag: string
+  text: string
+}> = [
+  { kind: 'issue', tag: '群问题', text: '反馈（含证据消息、状态、跟进标记）' },
+  { kind: 'audit', tag: '发送审计', text: '发送审计日志 send_log' },
+  { kind: 'team', tag: '团队配置', text: '团队客服成员、智能体（人设）配置' },
+  { kind: 'account', tag: '账号摘要', text: '微信账号摘要（来源/状态，不含密钥）' }
+]
+
+function BizIcon({ kind }: { kind: (typeof BIZ_ITEMS)[number]['kind'] }): React.JSX.Element {
+  if (kind === 'issue') {
+    return (
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.7"
+        aria-hidden="true"
+      >
+        <path d="M4 6h16v10H9l-5 4V6z" strokeLinejoin="round" />
+        <path d="M8 10h8M8 13h5" strokeLinecap="round" />
+      </svg>
+    )
+  }
+  if (kind === 'audit') {
+    return (
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.7"
+        aria-hidden="true"
+      >
+        <path d="M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6l7-3z" strokeLinejoin="round" />
+        <path d="m9 12 2 2 4-4" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    )
+  }
+  if (kind === 'team') {
+    return (
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.7"
+        aria-hidden="true"
+      >
+        <circle cx="9" cy="9" r="3" />
+        <path d="M3.5 19c.6-3 2.8-4.5 5.5-4.5s4.9 1.5 5.5 4.5" strokeLinecap="round" />
+        <circle cx="17" cy="8" r="2.2" />
+        <path d="M15 12.5c2.4 0 4.2 1.3 5 3.8" strokeLinecap="round" />
+      </svg>
+    )
+  }
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+      <rect x="3.5" y="5" width="17" height="14" rx="2" />
+      <circle cx="9" cy="11" r="2" />
+      <path
+        d="M5.8 16c.5-1.6 1.8-2.4 3.2-2.4s2.7.8 3.2 2.4M14 10h4M14 13h4"
+        strokeLinecap="round"
+      />
+    </svg>
+  )
 }
 
 function ExportPage(): React.JSX.Element {
@@ -412,9 +479,27 @@ function ExportPage(): React.JSX.Element {
 
   return (
     <div className="page-scroll exp-page">
-      <h2 className="page-title">数据导出</h2>
-      <div className="page-subtitle">
-        导出微信会话与本地业务数据,用于留存/迁移/备份。敏感项(密钥/AI Key)一律不导出。
+      <div className="exp-head">
+        <div className="exp-head-main">
+          <h2 className="page-title">数据导出</h2>
+          <div className="page-subtitle">
+            导出微信会话与本地业务数据，用于留存 / 迁移 / 备份；仅写入本机，密钥与 API Key
+            一律不导出。
+          </div>
+        </div>
+        <span className="exp-local">
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.7"
+            aria-hidden="true"
+          >
+            <rect x="4" y="7" width="16" height="12" rx="2" />
+            <path d="M8 7V5h8v2M12 11v4M10 13h4" />
+          </svg>
+          仅写入本机
+        </span>
       </div>
 
       {!connected && (
@@ -450,53 +535,103 @@ function ExportPage(): React.JSX.Element {
 
       {connected && (
         <>
-          <div className="exp-tabs" role="tablist" aria-label="导出类型">
-            {(
-              [
-                ['chat', '聊天记录'],
-                ['biz', '业务数据']
-              ] as Array<[ExportTab, string]>
-            ).map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                role="tab"
-                aria-selected={tab === id}
-                className={`ui-tab exp-tab${tab === id ? ' is-active' : ''}`}
-                disabled={busy}
-                onClick={() => setTab(id)}
-              >
-                {label}
-              </button>
-            ))}
+          <div className="exp-modes" role="tablist" aria-label="导出类型">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'chat'}
+              className={`exp-mode${tab === 'chat' ? ' is-active' : ''}`}
+              disabled={busy}
+              onClick={() => setTab('chat')}
+            >
+              <span className="exp-mode-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
+                  <path d="M4 6h16v10H9l-5 4V6z" strokeLinejoin="round" />
+                  <path d="M8 10h8M8 13h5" strokeLinecap="round" />
+                </svg>
+              </span>
+              <span className="exp-mode-text">
+                <b>聊天记录</b>
+                <em>按会话导出 TXT / HTML / JSON</em>
+              </span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'biz'}
+              className={`exp-mode${tab === 'biz' ? ' is-active' : ''}`}
+              disabled={busy}
+              onClick={() => setTab('biz')}
+            >
+              <span className="exp-mode-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
+                  <path d="M4 7h16v12H4z" strokeLinejoin="round" />
+                  <path d="M4 7l4-3h8l4 3M9 12h6" strokeLinecap="round" />
+                </svg>
+              </span>
+              <span className="exp-mode-text">
+                <b>业务数据</b>
+                <em>问题、发送审计、团队配置</em>
+              </span>
+            </button>
           </div>
 
           {tab === 'chat' && (
             <div className="exp-chat-layout">
               {/* 左:会话选择 */}
               <div className="page-card exp-sessions">
-                <div className="exp-toolbar">
-                  <input
-                    className="ui-input exp-input"
-                    placeholder="搜索会话名称 / 微信号…"
-                    value={keyword}
-                    onChange={(e) => {
-                      setKeyword(e.target.value)
+                <div className="exp-card-head">
+                  <div className="exp-card-title">
+                    <b>选择会话</b>
+                    <span>{filtered.length} 个可导出</span>
+                  </div>
+                  <button
+                    type="button"
+                    className="ui-btn is-ghost is-sm"
+                    disabled={busy}
+                    onClick={() => {
                       resetListScroll()
+                      void loadSessions()
                     }}
-                  />
-                  {keyword && (
-                    <button
-                      type="button"
-                      className="ui-link"
-                      onClick={() => {
-                        setKeyword('')
+                  >
+                    刷新
+                  </button>
+                </div>
+                <div className="exp-toolbar">
+                  <span className="exp-search">
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                      aria-hidden="true"
+                    >
+                      <circle cx="11" cy="11" r="6.5" />
+                      <path d="m16 16 4 4" strokeLinecap="round" />
+                    </svg>
+                    <input
+                      className="exp-search-input"
+                      placeholder="搜索会话名称 / 微信号"
+                      value={keyword}
+                      onChange={(e) => {
+                        setKeyword(e.target.value)
                         resetListScroll()
                       }}
-                    >
-                      清除
-                    </button>
-                  )}
+                    />
+                    {keyword && (
+                      <button
+                        type="button"
+                        className="exp-search-clear"
+                        title="清除搜索"
+                        onClick={() => {
+                          setKeyword('')
+                          resetListScroll()
+                        }}
+                      >
+                        ✕
+                      </button>
+                    )}
+                  </span>
                   <select
                     className="ui-input ui-select exp-sel"
                     value={filter}
@@ -510,54 +645,6 @@ function ExportPage(): React.JSX.Element {
                     <option value="private">私聊</option>
                     <option value="oa">公众号</option>
                   </select>
-                </div>
-                <div className="exp-sess-head">
-                  <label className="exp-check">
-                    <input
-                      type="checkbox"
-                      checked={
-                        filtered.length > 0 && filtered.every((s) => selected.has(s.username))
-                      }
-                      disabled={busy}
-                      onChange={toggleAll}
-                    />
-                    全选
-                    <span className="exp-head-n ui-num">{filtered.length}</span>
-                  </label>
-                  <span className="exp-sess-count">
-                    已选 <b className="ui-num">{selected.size}</b>
-                  </span>
-                  <label className="exp-check">
-                    <input
-                      type="checkbox"
-                      checked={onlySelected}
-                      disabled={selected.size === 0}
-                      onChange={(e) => {
-                        setOnlySelected(e.target.checked)
-                        resetListScroll()
-                      }}
-                    />
-                    仅看已选
-                  </label>
-                  <button
-                    type="button"
-                    className="ui-link"
-                    disabled={busy || selected.size === 0}
-                    onClick={() => setSelected(new Set())}
-                  >
-                    清空
-                  </button>
-                  <button
-                    type="button"
-                    className="ui-link"
-                    disabled={busy}
-                    onClick={() => {
-                      resetListScroll()
-                      void loadSessions()
-                    }}
-                  >
-                    刷新
-                  </button>
                 </div>
                 <div
                   className="exp-sess-list"
@@ -610,12 +697,9 @@ function ExportPage(): React.JSX.Element {
                               key={s.username}
                               className={`exp-sess-row${selected.has(s.username) ? ' is-on' : ''}`}
                             >
-                              <input
-                                type="checkbox"
-                                checked={selected.has(s.username)}
-                                disabled={busy}
-                                onChange={() => toggleOne(s.username)}
-                              />
+                              <span className="exp-avatar" aria-hidden="true">
+                                {name.slice(0, 1)}
+                              </span>
                               <span className="exp-sess-main">
                                 <span className="exp-sess-name">
                                   {s.isGroup && <i className="ui-chip is-sm is-line exp-tag">群</i>}
@@ -626,6 +710,13 @@ function ExportPage(): React.JSX.Element {
                                 </span>
                                 <span className="exp-sess-sub ui-num">{s.username}</span>
                               </span>
+                              <input
+                                className="exp-check-input"
+                                type="checkbox"
+                                checked={selected.has(s.username)}
+                                disabled={busy}
+                                onChange={() => toggleOne(s.username)}
+                              />
                             </label>
                           )
                         })}
@@ -633,12 +724,55 @@ function ExportPage(): React.JSX.Element {
                     </div>
                   )}
                 </div>
+                <div className="exp-sess-foot">
+                  <label className="exp-check">
+                    <input
+                      type="checkbox"
+                      checked={
+                        filtered.length > 0 && filtered.every((x) => selected.has(x.username))
+                      }
+                      disabled={busy}
+                      onChange={toggleAll}
+                    />
+                    全选
+                  </label>
+                  <label className="exp-check">
+                    <input
+                      type="checkbox"
+                      checked={onlySelected}
+                      disabled={selected.size === 0}
+                      onChange={(e) => {
+                        setOnlySelected(e.target.checked)
+                        resetListScroll()
+                      }}
+                    />
+                    仅看已选
+                  </label>
+                  <button
+                    type="button"
+                    className="ui-link"
+                    disabled={busy || selected.size === 0}
+                    onClick={() => setSelected(new Set())}
+                  >
+                    清空
+                  </button>
+                  <span className="exp-sess-count">
+                    已选 <b className="ui-num">{selected.size}</b>
+                  </span>
+                </div>
               </div>
 
               {/* 右:选项与执行 */}
               <div className="page-card exp-opts">
+                <div className="exp-card-head">
+                  <div className="exp-card-title">
+                    <b>导出设置</b>
+                    <span>时间、格式与保存位置</span>
+                  </div>
+                </div>
+
                 <section className="exp-section">
-                  <div className="ui-label exp-section-title">时间范围</div>
+                  <div className="exp-section-title">时间范围</div>
                   <div className="ui-seg exp-seg" role="group" aria-label="时间范围">
                     {RANGE_PRESETS.map((r) => (
                       <button
@@ -675,34 +809,33 @@ function ExportPage(): React.JSX.Element {
                 </section>
 
                 <section className="exp-section">
-                  <div className="ui-label exp-section-title">格式</div>
-                  <div className="ui-seg exp-seg" role="group" aria-label="导出格式">
+                  <div className="exp-section-title">导出格式</div>
+                  <div className="exp-format-grid">
                     {(
                       [
-                        ['txt', '文本 TXT'],
-                        ['html', '网页 HTML'],
-                        ['json', '数据 JSON']
-                      ] as Array<[ChatFormat, string]>
-                    ).map(([id, label]) => (
+                        ['txt', '纯文本', '便于直接阅读'],
+                        ['html', '网页', '带排版与样式'],
+                        ['json', '结构化', '便于导入和处理']
+                      ] as Array<[ChatFormat, string, string]>
+                    ).map(([id, title, desc]) => (
                       <button
                         key={id}
                         type="button"
-                        className={`ui-seg-btn${format === id ? ' is-on' : ''}`}
+                        className={`exp-format${format === id ? ' is-on' : ''}`}
                         disabled={busy}
                         onClick={() => setFormat(id)}
                       >
-                        {label}
+                        <span className="exp-format-name">{id.toUpperCase()}</span>
+                        <span className="exp-format-title">{title}</span>
+                        <span className="exp-format-desc">{desc}</span>
                       </button>
                     ))}
                   </div>
-                  <div className="exp-hint">
-                    附件本体不包含在导出中（消息记录其 md5/文件名引用）；TXT 适合阅读，JSON
-                    保留结构化字段便于未来导入。
-                  </div>
+                  <div className="exp-hint">附件本体不导出，仅记录 md5 / 文件名引用。</div>
                 </section>
 
                 <section className="exp-section">
-                  <div className="ui-label exp-section-title">导出位置</div>
+                  <div className="exp-section-title">保存到</div>
                   <div className="exp-folder-row">
                     <span className="exp-folder ui-num" title={folder || undefined}>
                       {folder || '未选择（导出时弹窗选择）'}
@@ -718,35 +851,24 @@ function ExportPage(): React.JSX.Element {
                   </div>
                 </section>
 
-                {/* 导出摘要：点主按钮前先把「选了多少 / 范围 / 格式 / 去哪」核对一遍 */}
-                <div className="exp-summary">
-                  <div className="exp-summary-head">
-                    <span className="ui-label">导出摘要</span>
-                    <span className={`ui-chip is-sm${selected.size > 0 ? ' is-ok is-line' : ''}`}>
-                      {selected.size > 0 ? '已就绪' : '待选择会话'}
-                    </span>
-                  </div>
-                  <div className="exp-summary-main">
-                    <span className="exp-summary-n ui-num">{selected.size}</span>
-                    <span className="exp-summary-text">
+                <div className="exp-go-bar">
+                  <div className="exp-go-summary">
+                    <b className="ui-num">{selected.size}</b>
+                    <span>
                       个会话 · {RANGE_LABEL[range] ?? '全部时间'} · {FORMAT_LABEL[format]}
                     </span>
                   </div>
-                  <div className="exp-summary-sub">
-                    {folder ? `输出到 ${folder}` : '输出位置未选择（导出时弹窗选择目录）'}
-                  </div>
+                  <button
+                    type="button"
+                    className="ui-btn is-primary exp-btn exp-go"
+                    disabled={busy || selected.size === 0}
+                    onClick={() => void startChatExport()}
+                  >
+                    {busy ? '导出中…' : '开始导出'}
+                  </button>
                 </div>
-
-                <button
-                  type="button"
-                  className="ui-btn is-primary exp-btn exp-go"
-                  disabled={busy || selected.size === 0}
-                  onClick={() => void startChatExport()}
-                >
-                  {busy ? '导出中…' : `导出 ${selected.size} 个会话`}
-                </button>
                 {!busy && selected.size === 0 && (
-                  <div className="exp-hint">还需：在左侧至少选择一个会话</div>
+                  <div className="exp-hint">先在左侧选择至少一个会话</div>
                 )}
                 {renderProgress()}
                 {result && (
@@ -805,46 +927,49 @@ function ExportPage(): React.JSX.Element {
 
           {tab === 'biz' && (
             <div className="page-card exp-biz">
-              <div className="ui-label exp-section-title">本地业务数据（JSON 归档）</div>
-              <div className="exp-biz-list">
-                {(
-                  [
-                    ['群问题', '反馈（含证据消息、状态、跟进标记）'],
-                    ['发送审计', '发送审计日志 send_log'],
-                    ['团队配置', '团队客服成员、智能体（人设）配置'],
-                    ['账号摘要', '微信账号摘要（来源/状态，不含密钥）']
-                  ] as Array<[string, string]>
-                ).map(([tag, text]) => (
-                  <div key={tag} className="exp-biz-item">
-                    <span className="ui-chip is-sm is-line exp-biz-tag">{tag}</span>
-                    <span className="exp-biz-text">{text}</span>
+              <div className="exp-card-head">
+                <div className="exp-card-title">
+                  <b>业务数据</b>
+                  <span>JSON 归档 · 可在其他机器导入</span>
+                </div>
+              </div>
+              <div className="exp-biz-grid">
+                {BIZ_ITEMS.map((it) => (
+                  <div key={it.tag} className="exp-biz-card">
+                    <span className="exp-biz-icon">
+                      <BizIcon kind={it.kind} />
+                    </span>
+                    <b>{it.tag}</b>
+                    <em>{it.text}</em>
                   </div>
                 ))}
               </div>
               <div className="exp-hint">
-                该归档可在密钥/源库失效后用于回顾运营数据；文件为 JSON，可在其他机器导入查看。
+                该归档可在密钥 / 源库失效后用于回顾运营数据；文件为 JSON。
               </div>
-              <div className="exp-folder-row">
-                <span className="exp-folder ui-num" title={folder || undefined}>
-                  {folder || '未选择（导出时弹窗选择）'}
-                </span>
+              <div className="exp-biz-foot">
+                <div className="exp-folder-row">
+                  <span className="exp-folder ui-num" title={folder || undefined}>
+                    {folder || '未选择（导出时弹窗选择）'}
+                  </span>
+                  <button
+                    type="button"
+                    className="ui-btn is-sm exp-btn"
+                    disabled={busy}
+                    onClick={() => void pickFolder()}
+                  >
+                    选择目录
+                  </button>
+                </div>
                 <button
                   type="button"
-                  className="ui-btn is-sm exp-btn"
+                  className="ui-btn is-primary exp-btn exp-go"
                   disabled={busy}
-                  onClick={() => void pickFolder()}
+                  onClick={() => void startBizExport()}
                 >
-                  选择目录
+                  {busy ? '导出中…' : '导出业务数据'}
                 </button>
               </div>
-              <button
-                type="button"
-                className="ui-btn is-primary exp-btn exp-go"
-                disabled={busy}
-                onClick={() => void startBizExport()}
-              >
-                {busy ? '导出中…' : '导出业务数据'}
-              </button>
               {renderProgress()}
               {bizResult && (
                 <div className="exp-result">
