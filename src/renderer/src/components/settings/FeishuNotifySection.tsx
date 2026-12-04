@@ -270,9 +270,7 @@ export function FeishuNotifySection(): React.JSX.Element {
     <div className="st-grid wb-skills-full">
       <div className="st-hint">
         应用凭证:{cred ? cred.label : '读取中…'}
-        {cred && !cred.configured
-          ? ' —— 请先在 设置 → AI 助手 → 飞书应用凭证 填写 App ID / Secret'
-          : ''}
+        {cred && !cred.configured ? ' —— 请先在 设置 → 通用 → 凭证 填写 App ID / Secret' : ''}
       </div>
       {err && <div className="st-bad">✗ {err}</div>}
 

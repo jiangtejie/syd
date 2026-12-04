@@ -240,8 +240,8 @@ const SETTINGS_TAB_KEYS: readonly SettingsTab[] = ['wechat', 'ai', 'send', 'othe
 /** 记住上次所选 Tab（localStorage，首次进入默认「微信数据」） */
 const SETTINGS_TAB_KEY = 'cs.settingsTab'
 
-type AiPane = 'channel' | 'persona' | 'skills' | 'approval'
-type OtherPane = 'notify' | 'feishu' | 'appearance' | 'storage' | 'index'
+type AiPane = 'channel' | 'persona' | 'memo' | 'skills' | 'approval'
+type OtherPane = 'notify' | 'feishu' | 'push' | 'appearance' | 'storage' | 'index'
 type LogsPane = 'cost' | 'logs'
 
 /** 设置卡横向页签：与微信板块同一套视觉，复用给智能体/通用/日志 */
@@ -764,6 +764,7 @@ function SettingsPage(): React.JSX.Element {
                   tabs={[
                     ['channel', '通道'],
                     ['persona', '人设'],
+                    ['memo', '备忘'],
                     ['skills', '技能'],
                     ['approval', '审批']
                   ]}
@@ -919,12 +920,16 @@ function SettingsPage(): React.JSX.Element {
                 </div>
 
                 <div className="set-pane" hidden={aiPane !== 'persona'}>
-                  <SettingsCard
-                    title="人设与备忘"
-                    desc="全应用统一人设；备忘是跨会话的动态事实，每轮都会注入。"
-                  >
+                  <SettingsCard title="人设" desc="全应用统一人设，回复建议与助理共用。">
                     <AgentSettingsSection />
-                    <div className="st-subtitle">运营备忘</div>
+                  </SettingsCard>
+                </div>
+
+                <div className="set-pane" hidden={aiPane !== 'memo'}>
+                  <SettingsCard
+                    title="运营备忘"
+                    desc="跨会话的动态事实，每轮注入；与微信数据无关。"
+                  >
                     <WorkbenchMemoSection />
                   </SettingsCard>
                 </div>
@@ -1064,7 +1069,8 @@ function SettingsPage(): React.JSX.Element {
                   onChange={setOtherPane}
                   tabs={[
                     ['notify', '桌面'],
-                    ['feishu', '飞书'],
+                    ['feishu', '凭证'],
+                    ['push', '推送'],
                     ['appearance', '外观'],
                     ['storage', '存储'],
                     ['index', '索引']
@@ -1084,10 +1090,9 @@ function SettingsPage(): React.JSX.Element {
 
                 <div className="set-pane" hidden={otherPane !== 'feishu'}>
                   <SettingsCard
-                    title="飞书推送"
-                    desc="飞书应用凭证与推送自检；凭证仅本地加密存储。"
+                    title="飞书凭证"
+                    desc="飞书应用身份，仅本地加密存储；推送与机器人读取都复用它。"
                   >
-                    <div className="st-subtitle">飞书应用凭证</div>
                     <FieldRow label="App ID">
                       <input
                         className="st-input"
@@ -1114,6 +1119,14 @@ function SettingsPage(): React.JSX.Element {
                         placeholder="应用密钥（本地加密存储）"
                       />
                     </FieldRow>
+                  </SettingsCard>
+                </div>
+
+                <div className="set-pane" hidden={otherPane !== 'push'}>
+                  <SettingsCard
+                    title="飞书推送"
+                    desc="接收目标、事件开关、每日日报与最近发送记录；只推必要信息。"
+                  >
                     <FeishuNotifySection />
                   </SettingsCard>
                 </div>
