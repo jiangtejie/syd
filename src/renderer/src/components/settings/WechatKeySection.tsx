@@ -410,11 +410,9 @@ function WechatKeySection(): React.JSX.Element {
       <SettingsCard
         className="wx-connect-card"
         title="连接微信"
-        desc="连接后读取本机微信库并启动实时监控；密钥只在本机解密，不上传。"
+        desc="读取本机微信库并启动实时监控；密钥仅在本机解密。"
         extra={
-          connected ? (
-            <StatusPill tone="ok" text="已连接" />
-          ) : !wxid.trim() ? (
+          connected ? null : !wxid.trim() ? (
             <StatusPill tone="off" text="未选择账号" />
           ) : !status?.hasKey ? (
             <StatusPill tone="bad" text="未导入密钥" />
@@ -515,13 +513,6 @@ function WechatKeySection(): React.JSX.Element {
                 <em>{connected ? '监控运行中' : '并启动监控'}</em>
               </span>
             </button>
-            <div className="wx-connect-hint">
-              {!keyReady
-                ? '先在下方导入密钥'
-                : connected
-                  ? '点击可重新连接'
-                  : '验证密钥并启动实时监控'}
-            </div>
           </div>
         </div>
 
@@ -619,7 +610,7 @@ function WechatKeySection(): React.JSX.Element {
       <SettingsCard
         className="wx-media-card"
         title="媒体与转写（可选）"
-        desc="不影响连接；需要语音转写或图片解密时再配置。"
+        desc="需要语音转写或图片解密时再配置。"
         extra={
           asrStage === null ? (
             <StatusPill tone="off" text="语音未检测" />

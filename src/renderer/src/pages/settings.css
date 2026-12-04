@@ -1998,12 +1998,6 @@ select.st-input {
   animation: wx-spin 0.9s linear infinite;
 }
 
-.wx-connect-hint {
-  font-size: var(--fs-xs);
-  color: var(--text-3);
-  text-align: center;
-}
-
 @keyframes wx-halo {
   0% {
     transform: scale(0.96);

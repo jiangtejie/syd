@@ -288,9 +288,7 @@ function ProfileDrawer({
                 添加
               </button>
             </div>
-            <div className="cu-drawer-hint">
-              来源与标签是「触达目标筛选」和「营销归因」的依据 —— 微信里没有这两个字段，只有这里有。
-            </div>
+            <div className="cu-drawer-hint">来源与标签用于触达筛选和归因。</div>
           </section>
         </div>
 
@@ -617,9 +615,7 @@ function CustomersPage(): React.JSX.Element {
                 </svg>
               </span>
               <div className="ui-empty-title">当前账号还没有会话数据</div>
-              <div className="ui-empty-desc">
-                客户列表由微信会话实时派生：在微信里产生会话后，这里会自动出现客户与状态标签。
-              </div>
+              <div className="ui-empty-desc">微信里产生会话后，客户会自动出现在这里。</div>
             </div>
           ))}
         {totalPages > 1 && (

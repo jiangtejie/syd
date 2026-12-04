@@ -648,7 +648,7 @@ function SettingsPage(): React.JSX.Element {
     <div className="page-scroll">
       <h2 className="page-title">设置</h2>
       <div className="page-subtitle st-page-sub">
-        连接微信、配置智能体与通知 · 改动即时保存
+        连接微信、智能体与通知
         {savedTip && <span className="st-saved">{savedTip}</span>}
         {!loaded && '（加载中…）'}
       </div>
@@ -691,7 +691,7 @@ function SettingsPage(): React.JSX.Element {
                 <div className="set-pane" hidden={logsPane !== 'cost'}>
                   <SettingsCard
                     title="AI 运行与成本"
-                    desc="每次真实模型调用的成功率、失败原因与 token 用量；「本次运行」是内存态，按天数是落库记录。"
+                    desc="模型调用成功率、失败原因与 token 用量；本次运行仅在内存。"
                   >
                     <div className="st-actions">
                       <div className="ui-seg" role="group" aria-label="统计范围">
@@ -772,7 +772,7 @@ function SettingsPage(): React.JSX.Element {
                 <div className="set-pane" hidden={aiPane !== 'channel'}>
                   <SettingsCard
                     title="AI 通道"
-                    desc="OpenAI 兼容接口；改动即时保存，先点「测试连接」确认可用。"
+                    desc="OpenAI 兼容接口。"
                     extra={
                       <StatusPill
                         tone={boolVal(form['ai.enabled']) ? 'ok' : 'off'}
@@ -920,16 +920,13 @@ function SettingsPage(): React.JSX.Element {
                 </div>
 
                 <div className="set-pane" hidden={aiPane !== 'persona'}>
-                  <SettingsCard title="人设" desc="全应用统一人设，回复建议与助理共用。">
+                  <SettingsCard title="人设" desc="回复建议与助理共用同一人设。">
                     <AgentSettingsSection />
                   </SettingsCard>
                 </div>
 
                 <div className="set-pane" hidden={aiPane !== 'memo'}>
-                  <SettingsCard
-                    title="运营备忘"
-                    desc="跨会话的动态事实，每轮注入；与微信数据无关。"
-                  >
+                  <SettingsCard title="运营备忘" desc="每轮自动注入的长期事实。">
                     <WorkbenchMemoSection />
                   </SettingsCard>
                 </div>
@@ -939,10 +936,7 @@ function SettingsPage(): React.JSX.Element {
                 </div>
 
                 <div className="set-pane" hidden={aiPane !== 'approval'}>
-                  <SettingsCard
-                    title="工具审批"
-                    desc="写操作（含代发微信消息）的统一策略：每次询问 / 完全放行 / 始终拒绝；「始终允许」名单里的工具不再确认。"
-                  >
+                  <SettingsCard title="工具审批" desc="写操作统一策略；白名单内工具不再确认。">
                     <WorkbenchApprovalSection />
                   </SettingsCard>
                 </div>
@@ -952,7 +946,7 @@ function SettingsPage(): React.JSX.Element {
 
           {tab === 'send' && (
             <div className="st-tab-panel">
-              <SettingsCard title="发送" desc="只影响「主动代发」；只读建议与问题提取不受影响。">
+              <SettingsCard title="发送" desc="只影响主动代发。">
                 <div className="st-statbar">
                   <div className="st-status">
                     <div className="st-kv">
@@ -1077,7 +1071,7 @@ function SettingsPage(): React.JSX.Element {
                   ]}
                 />
                 <div className="set-pane" hidden={otherPane !== 'notify'}>
-                  <SettingsCard title="桌面通知" desc="系统通知与问题提示音。">
+                  <SettingsCard title="桌面通知">
                     <SwitchRow
                       label="新消息系统通知"
                       desc="后台消息到达时弹出系统通知（窗口未聚焦时）。"
@@ -1089,10 +1083,7 @@ function SettingsPage(): React.JSX.Element {
                 </div>
 
                 <div className="set-pane" hidden={otherPane !== 'feishu'}>
-                  <SettingsCard
-                    title="飞书凭证"
-                    desc="飞书应用身份，仅本地加密存储；推送与机器人读取都复用它。"
-                  >
+                  <SettingsCard title="飞书凭证" desc="飞书应用身份，仅本地加密存储。">
                     <FieldRow label="App ID">
                       <input
                         className="st-input"
@@ -1123,16 +1114,13 @@ function SettingsPage(): React.JSX.Element {
                 </div>
 
                 <div className="set-pane" hidden={otherPane !== 'push'}>
-                  <SettingsCard
-                    title="飞书推送"
-                    desc="接收目标、事件开关、每日日报与最近发送记录；只推必要信息。"
-                  >
+                  <SettingsCard title="飞书推送" desc="接收目标、事件开关、日报与发送记录。">
                     <FeishuNotifySection />
                   </SettingsCard>
                 </div>
 
                 <div className="set-pane" hidden={otherPane !== 'appearance'}>
-                  <SettingsCard title="外观与启动" desc="只影响本机显示与启动行为。">
+                  <SettingsCard title="外观与启动" desc="本机显示与启动。">
                     <div className="st-row">
                       <span className="st-label">主题</span>
                       <div className="ui-seg">
@@ -1167,10 +1155,7 @@ function SettingsPage(): React.JSX.Element {
                 </div>
 
                 <div className="set-pane" hidden={otherPane !== 'storage'}>
-                  <SettingsCard
-                    title="存储"
-                    desc="缓存目录与占用；cs.db 固定在应用数据目录，不随此项迁移。"
-                  >
+                  <SettingsCard title="存储" desc="缓存目录与占用；cs.db 不随此项迁移。">
                     <div
                       className="st-cache-pick"
                       role="button"
@@ -1235,10 +1220,7 @@ function SettingsPage(): React.JSX.Element {
                 </div>
 
                 <div className="set-pane" hidden={otherPane !== 'index'}>
-                  <SettingsCard
-                    title="监控与索引"
-                    desc="问题提取范围，以及历史检索索引的开关与状态。"
-                  >
+                  <SettingsCard title="监控与索引" desc="问题提取与历史检索。">
                     <SwitchRow
                       label="后台自动增量分析"
                       desc="覆盖活跃会话的新消息自动提取；无新消息不消耗模型。"

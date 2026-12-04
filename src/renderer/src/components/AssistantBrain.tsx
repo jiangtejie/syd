@@ -82,7 +82,7 @@ export function AssistantBrain(): React.JSX.Element {
               </span>
               <div className="brain-title">
                 <b>助理</b>
-                <span>跨全部聊天 · 结果带原文</span>
+                <span>结果带原文引用</span>
               </div>
               <span className="brain-scope">全部会话</span>
               <div className="brain-actions">

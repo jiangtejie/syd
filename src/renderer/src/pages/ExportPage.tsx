@@ -483,8 +483,7 @@ function ExportPage(): React.JSX.Element {
         <div className="exp-head-main">
           <h2 className="page-title">数据导出</h2>
           <div className="page-subtitle">
-            导出微信会话与本地业务数据，用于留存 / 迁移 / 备份；仅写入本机，密钥与 API Key
-            一律不导出。
+            导出会话与业务数据，用于留存 / 迁移 / 备份；密钥不导出。
           </div>
         </div>
         <span className="exp-local">
@@ -523,9 +522,7 @@ function ExportPage(): React.JSX.Element {
               </svg>
             </span>
             <div className="ui-empty-title">尚未连接微信</div>
-            <div className="ui-empty-desc">
-              导出的是本机微信库里的真实消息，需要先导入密钥并连接账号。
-            </div>
+            <div className="ui-empty-desc">先导入密钥并连接账号，才能读取本机消息。</div>
             <button type="button" className="ui-btn is-primary" onClick={() => setPage('settings')}>
               去设置微信数据与密钥
             </button>
@@ -767,7 +764,6 @@ function ExportPage(): React.JSX.Element {
                 <div className="exp-card-head">
                   <div className="exp-card-title">
                     <b>导出设置</b>
-                    <span>时间、格式与保存位置</span>
                   </div>
                 </div>
 
@@ -944,9 +940,7 @@ function ExportPage(): React.JSX.Element {
                   </div>
                 ))}
               </div>
-              <div className="exp-hint">
-                该归档可在密钥 / 源库失效后用于回顾运营数据；文件为 JSON。
-              </div>
+              <div className="exp-hint">密钥或源库失效后，仍可回顾这份 JSON 归档。</div>
               <div className="exp-biz-foot">
                 <div className="exp-folder-row">
                   <span className="exp-folder ui-num" title={folder || undefined}>

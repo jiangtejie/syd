@@ -1191,9 +1191,7 @@ export default function WorkbenchChatPage({
           {minimal && !loading && messages.length === 0 && (
             <div className="brain-welcome">
               <div className="brain-welcome-title">问点什么</div>
-              <div className="brain-welcome-desc">
-                跨全部聊天检索、总结与找证据；回答会带原文引用。
-              </div>
+              <div className="brain-welcome-desc">跨全部聊天检索与总结。</div>
               <div className="brain-welcome-chips">
                 {WB_PRESETS.slice(0, 4).map((p) => (
                   <button
@@ -1287,7 +1285,7 @@ export default function WorkbenchChatPage({
               </div>
             </div>
           )}
-          {activeId !== null && !loading && messages.length === 0 && !activeBusy && (
+          {activeId !== null && !minimal && !loading && messages.length === 0 && !activeBusy && (
             <div className="ui-empty wb-ai-empty">
               <span className="ui-empty-glyph">
                 <SparkIcon size={22} />

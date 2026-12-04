@@ -190,15 +190,10 @@ function MonitorPage(): React.JSX.Element {
         <div className="mon-head">
           <div className="mon-head-main">
             <h2 className="page-title">监控</h2>
-            <div className="page-subtitle mon-subtitle">
-              客户的事还没处理完；点开一条看证据与处置。
-            </div>
+            <div className="page-subtitle mon-subtitle">客户的事，还没处理完。</div>
           </div>
         </div>
-        <ConnectGuide
-          what="问题清单与证据"
-          detail="连接微信数据后，这里会按时间列出从聊天里提取出来的客户问题，点开可以看证据时间线。"
-        />
+        <ConnectGuide what="问题清单与证据" detail="连接后按时间列出客户问题，点开看证据。" />
       </div>
     )
   }
@@ -208,9 +203,7 @@ function MonitorPage(): React.JSX.Element {
       <div className="mon-head">
         <div className="mon-head-main">
           <h2 className="page-title">监控</h2>
-          <div className="page-subtitle mon-subtitle">
-            客户的事还没处理完；点开一条看证据与处置。
-          </div>
+          <div className="page-subtitle mon-subtitle">客户的事，还没处理完。</div>
         </div>
         <span className="mon-slim-sub">
           待处理 <b className="ui-num">{counts.open}</b> 条

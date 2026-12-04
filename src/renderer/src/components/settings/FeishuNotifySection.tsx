@@ -276,13 +276,13 @@ export function FeishuNotifySection(): React.JSX.Element {
 
       <SwitchRow
         label="启用飞书告警推送"
-        desc="开启后,新问题会通过机器人推送到下面的接收目标(只推必要信息,可在下方关闭单类事件)。"
+        desc="新问题推送到下方接收目标。"
         checked={!!config?.enabled}
         onChange={(v) => void onToggleEnabled(v)}
       />
       <SwitchRow
         label="新问题"
-        desc="后台增量分析发现新问题时推送(同一群 20 分钟内不重复)。"
+        desc="发现新问题时推送；同群 20 分钟内不重复。"
         checked={events.includes('issue_new')}
         onChange={(v) => void onToggleEvent('issue_new', v)}
       />
@@ -290,7 +290,7 @@ export function FeishuNotifySection(): React.JSX.Element {
       <div className="st-subtitle">每日日报</div>
       <SwitchRow
         label="每天定时推送日报"
-        desc="到点把「昨日新增/已解决 · 待处理 · 无人应 · 积压最久」推到上面的接收目标；与实时告警互不影响，也没有待办时照发一条（用来确认定时任务没死）。"
+        desc="到点推送昨日新增/已解决、待处理与积压；无待办也会发一条。"
         checked={!!digest?.enabled}
         onChange={(v) => void patchDigest({ enabled: v })}
       />

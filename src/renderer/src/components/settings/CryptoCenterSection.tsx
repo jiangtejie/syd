@@ -43,7 +43,7 @@ function CryptoCenterSection(): React.JSX.Element {
     <SettingsCard
       className="wx-diag-card"
       title="体检与修复"
-      desc="只读检查：账号、密钥、库解密、图片密钥、语音与缓存。连接动作在左侧大按钮。"
+      desc="只读检查账号、密钥、库、图片、语音与缓存。"
       extra={
         <StatusPill
           tone={!wxid ? 'off' : failed > 0 ? 'bad' : warned > 0 ? 'warn' : 'ok'}

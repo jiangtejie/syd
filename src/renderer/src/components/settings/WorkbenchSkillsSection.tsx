@@ -57,7 +57,7 @@ export default function WorkbenchSkillsSection(): React.JSX.Element {
     <div className="st-grid wb-skills-full">
       <SettingsCard
         title="业务技能(SKILL.md)"
-        desc="在技能目录放置 skills/名称/SKILL.md(frontmatter 需含 name/description)，启用后 AI 会按该技能口径回答；默认最多同时启用 3 个。新会话即时生效。"
+        desc="在 skills/名称/SKILL.md 放技能说明；启用后按该口径回答，最多 3 个。"
       >
         <div className="st-actions wb-skills-toolbar">
           <button type="button" className="ui-btn is-sm" onClick={() => void openDir()}>
