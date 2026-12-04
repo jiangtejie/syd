@@ -275,7 +275,15 @@ if ($n.Length -eq 0 -or $t.Length -lt 3) { return $false }
 | 树是否物化 | 根节点 `Qt51514QWindowIcon` → **`mmui::MainWindow`**；回写 0 后立刻退回 Qt 外壳 |
 | 控件树深度 | **1 个后代**：`MMUIRenderSubWindow`。没有 `ChatMasterView` / `session_list` / `chat_input_field` |
 
-验证条件：窗口可见、已置前、等待 1.5 秒；Raw / Control / Content 三种视图都只给一个子节点，
+验证条件：窗口可见、已置前；先等 1.5 秒、再连续轮询 9 秒，Raw / Control / Content 三种视图都只给一个子节点，
+`FindAll(Descendants, TrueCondition)` 恒为 1。又补了一次**交互验证**（点左侧会话行打开会话、点「微信」页签切页，再各等 1.8 秒），
+后代仍然恒为 1——所以不是「控件要等交互才注册」的时序问题。
+
+另一个反直觉的实测：两个版本的 Weixin.dll 里**都有**这些字符串——`mmui::ChatMasterView`、
+`mmui::ChatInputField`、chat_input_field、mmui::XTableView。所以准确的说法不是「这版没有新 UI 框架」，
+而是「**这一版的控件没有暴露到无障碍树**」（框架与类名都在，只是 provider 只给出自绘表面）。
+另外当前进程加载的是 `4.1.13.7` 的 DLL（8 月 13 日启动），而磁盘上 8 月 27 日已装 `4.1.13.12`——
+**.12 的树尚未测过**，重启微信即可让新 DLL 生效，是最后一次零成本验证。
 `FindAll(Descendants, TrueCondition)` 返回 1。所以不是遍历方式的问题，也不是"没激活"的问题——
 provider 是活的（根节点类名变了），**只是它没有暴露控件**。
 
