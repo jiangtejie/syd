@@ -260,9 +260,71 @@ export function parseMessageContent(content: string, localType: number): string 
   }
 }
 
-/** 系统消息清洗：剥 XML 声明/标签 + 去尾部时间戳数字（参考 CipherTalk cleanSystemMessage） */
+/** 去掉 CDATA 外壳，保留内容 */
+function stripCdata(text: string): string {
+  return String(text || '').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+}
+
+/**
+ * 系统消息清洗：**入群/邀请这类 sysmsgtemplate 要按模板还原**，不能只剥标签。
+ *
+ * 微信 4.x 的 raw 形如：
+ *   49839064426@chatroom:
+ *   <sysmsg type="sysmsgtemplate"><sysmsgtemplate><content_template>
+ *     <template><![CDATA["$username$"邀请"$names$"加入了群聊]]></template>
+ *     <link_list>
+ *       <link name="username"><memberlist><member><nickname>牛志华…</nickname></member></memberlist></link>
+ *       <link name="names"><memberlist><member><nickname>7L.</nickname></member>…
+ *
+ * 旧实现只剥 XML 标签，于是整条消息回显成 "<群id>:"（实测的线上问题）。
+ * 这里按模板把 $username$ / $names$ / $others$ 用 link_list 里的昵称填回去，
+ * 名单用 <separator> 连接；非模板系统消息（撤回/拍一拍）仍走剥标签兜底。
+ */
 export function cleanSystemMessage(content: string): string {
-  let cleaned = String(content || '')
+  let raw = String(content || '')
+  // 系统消息也带 "<发送人/群id>:\n" 前缀；只在后面确实是 sysmsg 时才剥，避免误伤普通文案
+  const stripped = raw.replace(/^\s*[^\n<]{1,80}:\s*\n?\s*/, '')
+  if (stripped.trimStart().startsWith('<sysmsg')) raw = stripped
+
+  const tplMatch = /<template>\s*([\s\S]*?)\s*<\/template>/.exec(raw)
+  if (tplMatch) {
+    const tpl = stripCdata(tplMatch[1]).trim()
+    const values = new Map<string, string>()
+    const linkRe = /<link\s+name="([^"]+)"[^>]*>([\s\S]*?)<\/link>/g
+    let lm: RegExpExecArray | null
+    while ((lm = linkRe.exec(raw)) !== null) {
+      const body = lm[2]
+      const nicks: string[] = []
+      const nickRe = /<nickname>\s*([\s\S]*?)\s*<\/nickname>/g
+      let nm: RegExpExecArray | null
+      while ((nm = nickRe.exec(body)) !== null) {
+        const v = stripCdata(nm[1]).trim()
+        if (v) nicks.push(v)
+      }
+      const sepMatch = /<separator>\s*([\s\S]*?)\s*<\/separator>/.exec(body)
+      const sep = stripCdata(sepMatch ? sepMatch[1] : '').trim() || '、'
+      const plainMatch = /<plain>\s*([\s\S]*?)\s*<\/plain>/.exec(body)
+      const plain = stripCdata(plainMatch ? plainMatch[1] : '').trim()
+      values.set(lm[1], nicks.length > 0 ? nicks.join(sep) : plain)
+    }
+    let out = tpl
+    for (const [name, value] of values) out = out.split('$' + name + '$').join(value)
+    out = out.replace(/\$[A-Za-z_]+\$/g, '') // 没认出的占位符清掉，别把 $xx$ 露给用户
+    out = decodeHtmlEntities(out).replace(/\s+/g, ' ').trim()
+    // 按 code point 截断：直接 slice(160) 可能把 emoji 的代理对切成半个字符
+    const chars = Array.from(out)
+    if (chars.length > 160) out = chars.slice(0, 160).join('') + '…'
+    if (out) return out
+  }
+
+  // 撤回/拍一拍等：优先取 replacemsg 的 CDATA，别把 <session>wxid</session> 也剥进正文
+  const replaceMatch = /<replacemsg>\s*([\s\S]*?)\s*<\/replacemsg>/.exec(raw)
+  if (replaceMatch) {
+    const msg = stripCdata(replaceMatch[1]).trim()
+    if (msg) return msg
+  }
+
+  let cleaned = stripCdata(raw)
   cleaned = cleaned.replace(/<\?xml[^?]*\?>/gi, '') // XML 声明
   cleaned = cleaned.replace(/<[^>]+>/g, '') // 所有标签
   cleaned = cleaned.replace(/\d+\s*$/, '') // 尾部时间戳数字（撤回消息后常带）

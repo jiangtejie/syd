@@ -323,6 +323,36 @@ export const DATA_MIGRATIONS: DataMigration[] = [
     }
   },
   {
+    id: 9,
+    name: 'issue-close-kind-backfill',
+    /**
+     * 老数据只有 auto_done 一个布尔：分不清「LLM 判定解决」「客户静默自动收尾」和「超期搁置」。
+     * 这里按可得信息回填 close_kind：
+     * - done + auto_done=1 → auto_legacy（历史自动关闭，无法再细分，统计上与真解决分开）
+     * - done              → manual
+     * - stalled           → auto_stalled
+     * - archived          → 按 archived_from 推断（归档只是从活跃列表挪走，口径继续可统计）
+     * 新写入由 setIssueStatus 显式写 kind，不再走推断。
+     */
+    run: (db) => {
+      const cols = db.prepare('PRAGMA table_info(issue_feedback)').all() as Array<{ name: string }>
+      if (!cols.some((c) => c.name === 'close_kind')) return
+      db.exec(`
+        UPDATE issue_feedback
+           SET close_kind = CASE
+             WHEN status = 'done' AND auto_done = 1 THEN 'auto_legacy'
+             WHEN status = 'done' THEN 'manual'
+             WHEN status = 'stalled' THEN 'auto_stalled'
+             WHEN status = 'archived' AND archived_from = 'done' AND auto_done = 1 THEN 'auto_legacy'
+             WHEN status = 'archived' AND archived_from = 'done' THEN 'manual'
+             WHEN status = 'archived' AND archived_from = 'stalled' THEN 'auto_stalled'
+             ELSE NULL
+           END
+         WHERE close_kind IS NULL
+      `)
+    }
+  },
+  {
     id: 8,
     name: 'drop-growth-module',
     /**

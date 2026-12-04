@@ -2,6 +2,7 @@ import { getDb } from '../database'
 import { getConfigNumber } from './config'
 import type {
   FeedbackIssue,
+  FeedbackIssueCloseKind,
   FeedbackIssueDetail,
   FeedbackIssueMethod,
   FeedbackIssueMsg,
@@ -14,7 +15,8 @@ import type {
 /**
  * issue_feedback 持久化（看板 · 群问题反馈）。
  * - 分析结果以「稳定 key」upsert：重复分析不产生重复行，且保留人工操作的状态；
- * - 状态字段：open / done / stalled / archived，仅由用户操作变更。
+ * - 状态字段：open / done / stalled / archived；人工操作与自动收尾都会变更，
+ *   由 close_kind 区分「人工解决 / AI 判定 / 静默收尾 / 超期搁置」。
  */
 
 interface IssueRow {
@@ -39,6 +41,7 @@ interface IssueRow {
   follow_up?: number | null
   follow_up_at?: number | null
   resolved_at?: number | null
+  close_kind?: string | null
   archived_from?: string | null
   last_reply_by?: string | null
   /** 处理备注：同事在飞书多维表格里写的结论（回写进本地，供看板展示） */
@@ -148,6 +151,7 @@ function rowToIssue(r: IssueRow): FeedbackIssue {
     reopenedFrom: r.reopened_from ?? undefined,
     customers: parseCustomers(r.customers),
     autoDone: r.auto_done === 1,
+    closeKind: (r.close_kind as FeedbackIssueCloseKind | null) ?? undefined,
     followUp: r.follow_up === 1,
     followUpAt: r.follow_up_at ?? undefined,
     lastReplyBy: r.last_reply_by ?? undefined,
@@ -333,40 +337,50 @@ export function upsertIssue(issue: NewIssue): { id: number; created: boolean } {
  * resolved_at 只在处置态写入（done/stalled），重新打开或归档时清空——趋势与「今日解决」据此计算，
  * 不再受 upsert 刷新 updated_at 的影响。
  */
-export function setIssueStatus(id: number, status: FeedbackIssueStatus, auto = false): void {
+export function setIssueStatus(
+  id: number,
+  status: FeedbackIssueStatus,
+  auto = false,
+  closeKind?: FeedbackIssueCloseKind
+): void {
   const now = Date.now()
-  const resolvedAt = status === 'done' || status === 'stalled' ? now : null
-  // 归档时记录「归档前的状态」：open = 人工判定不是问题（LLM 反例样本），
-  // done/stalled = 历史已闭环归档（累计闭环率仍要算它）；重新打开/流转时清空
-  let archivedFrom: string | null = null
+  const closing = status === 'done' || status === 'stalled'
+  const resolvedAt = closing ? now : null
+
+  // 归档只是把行挪出活跃列表：保留 close_kind，历史「真解决」口径仍可统计；
+  // archived_from 记录归档前状态（open = 人工判定不是问题，LLM 反例样本）
   if (status === 'archived') {
     const prev = getDb().prepare(`SELECT status FROM issue_feedback WHERE id = ?`).get(id) as
       { status: string } | undefined
-    archivedFrom = prev?.status ?? 'open'
-  }
-  if (auto && status === 'done') {
-    getDb()
-      .prepare(
-        `UPDATE issue_feedback SET status = ?, updated_at = ?, resolved_at = ?, archived_from = ?,
-           auto_done = 1, follow_up = 0, follow_up_at = NULL WHERE id = ?`
-      )
-      .run(status, now, resolvedAt, archivedFrom, id)
-  } else if (auto) {
-    getDb()
-      .prepare(
-        `UPDATE issue_feedback SET status = ?, updated_at = ?, resolved_at = ?, archived_from = ?,
-           follow_up = 0, follow_up_at = NULL WHERE id = ?`
-      )
-      .run(status, now, resolvedAt, archivedFrom, id)
-  } else {
-    // 人工操作：清除自动闭环与跟进中标记（人工重新打开/处理即不再展示“自动解决/跟进中”）
+    const archivedFrom = prev?.status ?? 'open'
     getDb()
       .prepare(
         `UPDATE issue_feedback SET status = ?, updated_at = ?, resolved_at = ?, archived_from = ?,
            auto_done = 0, follow_up = 0, follow_up_at = NULL WHERE id = ?`
       )
       .run(status, now, resolvedAt, archivedFrom, id)
+    return
   }
+
+  // 关闭方式：调用方显式传（LLM 判定 / 静默收尾 / 超期搁置），未传时按 auto 推断。
+  // 「已解决」统计只认 manual / ai_resolved，auto_silent / auto_stalled 单独展示。
+  const kind: FeedbackIssueCloseKind | null = closing
+    ? (closeKind ??
+      (status === 'done'
+        ? auto
+          ? 'auto_silent'
+          : 'manual'
+        : auto
+          ? 'auto_stalled'
+          : 'manual_stalled'))
+    : null
+  const autoDone = status === 'done' && auto ? 1 : 0
+  getDb()
+    .prepare(
+      `UPDATE issue_feedback SET status = ?, updated_at = ?, resolved_at = ?, archived_from = NULL,
+         auto_done = ?, close_kind = ?, follow_up = 0, follow_up_at = NULL WHERE id = ?`
+    )
+    .run(status, now, resolvedAt, autoDone, kind, id)
 }
 
 /**

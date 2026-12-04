@@ -92,6 +92,18 @@ const api: PreloadApi = {
       }
     },
     ai: {
+      understandImage: (opts: {
+        wxid: string
+        sessionId: string
+        imageMd5: string
+      }): Promise<{
+        ok: boolean
+        text?: string
+        error?: string
+        model?: string
+        ocrChars?: number
+        tier?: string
+      }> => ipcRenderer.invoke('cs:ai:understandImage', opts),
       generateReply: (
         wxid: string,
         sessionId: string,
@@ -264,6 +276,17 @@ const api: PreloadApi = {
         dbPath?: string
       }): Promise<{ ok: boolean; url?: string; error?: string }> =>
         ipcRenderer.invoke('cs:media:decryptVideo', opts),
+      openInWeChat: (opts: {
+        wxid: string
+        sessionId: string
+        imageMd5: string
+      }): Promise<{
+        ok: boolean
+        error?: string
+        attempts?: number
+        tier?: ImageTier
+        note?: string
+      }> => ipcRenderer.invoke('cs:media:openInWeChat', opts),
       testImageDecrypt: (
         wxid: string,
         dbPath?: string
@@ -276,6 +299,11 @@ const api: PreloadApi = {
         error?: string
       }> => ipcRenderer.invoke('cs:media:testImageDecrypt', wxid, dbPath),
       // ffmpeg 解析现状：设置页据此说清「随包已就绪，你不用填」还是「正在回退」
+      videoCover: (
+        wxid: string,
+        videoMd5: string
+      ): Promise<{ ok: boolean; dataUrl?: string; error?: string }> =>
+        ipcRenderer.invoke('cs:media:videoCover', wxid, videoMd5),
       ffmpegStatus: (): Promise<{ ok: boolean; status?: FfmpegStatus; error?: string }> =>
         ipcRenderer.invoke('cs:media:ffmpegStatus'),
       resolveEmoji: (
@@ -337,6 +365,16 @@ const api: PreloadApi = {
         groupUsername: string
       ): Promise<Result<{ issues?: FeedbackIssue[]; excluded?: boolean }>> =>
         ipcRenderer.invoke('cs:issue:listGroup', wxid, groupUsername),
+      /** 离线评测：固定样本跑生产提取链路并打分（不写库，需 AI 通道） */
+      runEval: (
+        cases: unknown[]
+      ): Promise<{
+        ok: boolean
+        cases?: unknown[]
+        summary?: unknown
+        model?: string
+        error?: string
+      }> => ipcRenderer.invoke('cs:issue:evalRun', cases),
       setGroupScope: (wxid, groupUsername, excluded, opts) =>
         ipcRenderer.invoke('cs:issue:setGroupScope', wxid, groupUsername, excluded, opts),
       groupSenders: (wxid, groupUsername) =>

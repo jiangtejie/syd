@@ -10,7 +10,8 @@ import {
   dialog,
   protocol,
   net,
-  nativeTheme
+  nativeTheme,
+  screen
 } from 'electron'
 import { join, resolve, sep } from 'path'
 import { pathToFileURL } from 'url'
@@ -19,6 +20,7 @@ import { createReadStream, existsSync, statSync } from 'fs'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import { getDb, closeDb, getLastMigrateResult } from './db/database'
+import { getConfig, setConfig } from './db/repos/config'
 import { getMediaRootDir, migrateLegacyCacheLayout } from './services/paths'
 import { mimeForMediaFile, parseMediaPath, parseRangeHeader } from './services/media/mediaProtocol'
 import { migrateStoredSecretPrefixes, migrateStoredSecrets } from './services/secrets'
@@ -174,11 +176,70 @@ function registerMediaProtocol(): void {
   })
 }
 
+interface WindowBoundsState {
+  x: number
+  y: number
+  width: number
+  height: number
+  maximized: boolean
+}
+
+const WINDOW_STATE_KEY = 'window.bounds'
+
+/** 读上次窗口位置/大小；缺失或损坏返回 null，走默认尺寸 */
+function readWindowState(): WindowBoundsState | null {
+  try {
+    const raw = getConfig(WINDOW_STATE_KEY)
+    if (!raw) return null
+    const v = JSON.parse(raw) as Partial<WindowBoundsState>
+    const nums = [v.x, v.y, v.width, v.height]
+    if (nums.some((n) => typeof n !== 'number' || !Number.isFinite(n))) return null
+    return {
+      x: v.x as number,
+      y: v.y as number,
+      width: v.width as number,
+      height: v.height as number,
+      maximized: v.maximized === true
+    }
+  } catch {
+    return null
+  }
+}
+
+/**
+ * 把上次的 bounds 钳到最近显示器的工作区内：
+ * 换显示器、拔掉副屏、分辨率变小之后，窗口不会恢复到屏幕外。
+ */
+function fitWindowState(saved: WindowBoundsState): WindowBoundsState {
+  const target = screen.getDisplayMatching({
+    x: saved.x,
+    y: saved.y,
+    width: saved.width,
+    height: saved.height
+  })
+  const wa = target.workArea
+  const width = Math.max(1024, Math.min(saved.width, wa.width))
+  const height = Math.max(720, Math.min(saved.height, wa.height))
+  const x = Math.min(Math.max(saved.x, wa.x), wa.x + wa.width - width)
+  const y = Math.min(Math.max(saved.y, wa.y), wa.y + wa.height - height)
+  return { x, y, width, height, maximized: saved.maximized }
+}
+
 function createWindow(): void {
+  // 有上次的位置/大小就恢复（按当前显示器工作区钳制）；
+  // 没有则用 1280×840 的默认值：五个页面在这个尺寸下都不挤，再大只会两侧留白。
+  // 小屏（1366×768、1080p@125%）按工作区收缩，保证整窗含任务栏可见；下限仍是 1024×720。
+  const saved = readWindowState()
+  const restored = saved ? fitWindowState(saved) : null
+  const { workAreaSize } = screen.getPrimaryDisplay()
+  const width =
+    restored?.width ?? Math.max(1024, Math.min(1280, Math.round(workAreaSize.width * 0.86)))
+  const height =
+    restored?.height ?? Math.max(720, Math.min(840, Math.round(workAreaSize.height * 0.88)))
   mainWindow = new BrowserWindow({
-    width: 1400,
-    // 默认高度取较高档位(1080p 屏含任务栏仍完整可见),让三栏消息区更舒展
-    height: 980,
+    ...(restored ? { x: restored.x, y: restored.y } : {}),
+    width,
+    height,
     // 最小宽度 1024:此前是 1240 —— 那是"右栏写死 520px"时代的产物。
     // 右栏改成比例栏 + 窄窗口断点后(见 pages/workbench.css),1024 下三栏仍然成立:
     // 会话 220 | 消息 433 | 右栏 307,而旧的 1240 下限下消息区只有 312。
@@ -205,12 +266,46 @@ function createWindow(): void {
     }
   })
 
+  // 改变大小/位置 500ms 后落盘；关闭时再兜底存一次（走 getNormalBounds，
+  // 最大化/最小化时记的是还原后的尺寸）
+  let saveBoundsTimer: ReturnType<typeof setTimeout> | null = null
+  const persistWindowState = (): void => {
+    if (!mainWindow || mainWindow.isDestroyed()) return
+    const b = mainWindow.getNormalBounds()
+    try {
+      setConfig(
+        WINDOW_STATE_KEY,
+        JSON.stringify({
+          x: b.x,
+          y: b.y,
+          width: b.width,
+          height: b.height,
+          maximized: mainWindow.isMaximized()
+        })
+      )
+    } catch (err) {
+      appLog.warn('保存窗口位置失败：' + (err instanceof Error ? err.message : String(err)))
+    }
+  }
+  const schedulePersist = (): void => {
+    if (saveBoundsTimer) clearTimeout(saveBoundsTimer)
+    saveBoundsTimer = setTimeout(persistWindowState, 500)
+  }
+  mainWindow.on('resize', schedulePersist)
+  mainWindow.on('move', schedulePersist)
+
   mainWindow.on('ready-to-show', () => {
+    if (restored?.maximized) mainWindow?.maximize()
     mainWindow?.show()
   })
 
   // 关闭 → 最小化到托盘（托盘菜单「退出」才真正退出）
   mainWindow.on('close', (e) => {
+    if (saveBoundsTimer) {
+      clearTimeout(saveBoundsTimer)
+      saveBoundsTimer = null
+    }
+    persistWindowState()
     if (!isQuitting) {
       e.preventDefault()
       mainWindow?.hide()

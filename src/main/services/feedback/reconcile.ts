@@ -94,7 +94,7 @@ export function reconcileOpenIssues(
     // 锚点早于读取窗口：本轮无从判定（既不谎报已回复，也不误清跟进中）
     if (p.occurAt < windowStart - ANCHOR_TOLERANCE_MS) {
       if (now - p.occurAt > AUTO_CLOSE_MAX_AGE_MS) {
-        setIssueStatus(p.id, 'stalled', true)
+        setIssueStatus(p.id, 'stalled', true, 'auto_stalled')
         out.stalled++
         out.changed++
       }
@@ -138,7 +138,7 @@ export function reconcileOpenIssues(
       now
     )
     if (closeAt !== null) {
-      setIssueStatus(p.id, 'done', true)
+      setIssueStatus(p.id, 'done', true, 'auto_silent')
       out.closed++
       out.changed++
       continue

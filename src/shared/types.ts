@@ -138,6 +138,10 @@ export interface ChatMessage {
   /** 转账付款/收款显示名（主进程解析：群昵称/备注/昵称，己方为“我”） */
   transferPayerName?: string
   transferReceiverName?: string
+  /** 渲染端标记：该消息已被撤回（气泡保留、用警示色展示；见 optimisticMerge.applyRecallNotices） */
+  recalled?: boolean
+  /** 撤回提示原文（“你撤回了一条消息” / “「张三」撤回了一条消息”），用于气泡上的说明 */
+  recalledNote?: string
 }
 
 /** 合并转发聊天记录单条（type 19） */
@@ -356,6 +360,19 @@ export type FeedbackIssueType = '客诉' | '售后' | '物流' | '价格' | '咨
 /** 处理状态：open 待处理 / done 已处理 / stalled 已搁置 / archived 已归档 */
 export type FeedbackIssueStatus = 'open' | 'done' | 'stalled' | 'archived'
 
+/**
+ * 关闭方式（status=done/stalled 时有意义）：
+ * - manual        人工点「已解决」
+ * - ai_resolved   LLM 判定客户已确认/无需处理
+ * - auto_silent   客服回复后客户静默超阈值，规则自动收尾
+ * - manual_stalled 人工「暂搁置」
+ * - auto_stalled  锚点超期，规则自动搁置
+ * - auto_legacy   历史版本自动关闭，无法再细分
+ * 「已解决」统计只认 manual / ai_resolved；其余单独展示，避免把沉默与超时算成解决。
+ */
+export type FeedbackIssueCloseKind =
+  'manual' | 'ai_resolved' | 'auto_silent' | 'manual_stalled' | 'auto_stalled' | 'auto_legacy'
+
 /** 严重度（分析提取：LLM 判定 + 规则情绪词升级；默认 一般） */
 export type FeedbackIssueSeverity = '紧急' | '高' | '一般'
 
@@ -400,6 +417,8 @@ export interface FeedbackIssue {
   assignee?: string
   /** 是否由引擎自动闭环（客户静默收尾 / 检测到客服已回复后自动 done） */
   autoDone?: boolean
+  /** 关闭方式：区分人工解决 / AI 判定 / 静默收尾 / 超期搁置（见 FeedbackIssueCloseKind） */
+  closeKind?: FeedbackIssueCloseKind
   /** 闭环时间（置 done/stalled 时写入，重开清空）：趋势与「今日解决」的口径来源 */
   resolvedAt?: number
   /** 跟进中：客服/团队已回复但尚未闭环（规则按回复判定、LLM 按 status=跟进中 输出） */

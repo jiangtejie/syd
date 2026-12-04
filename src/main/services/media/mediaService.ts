@@ -82,6 +82,8 @@ export interface DecryptImageResult {
    */
   degradedReason?: ImageDegradedReason
   source?: 'cache' | 'new'
+  /** 解密后的本地文件（命中缓存或新写入），给 OCR / AI 读图用 */
+  path?: string
   error?: string
 }
 
@@ -270,6 +272,92 @@ function findDatByMd5(root: string, md5: string, suffix: string): string | null 
   return probe(mediaIndex(root)) ?? probe(mediaIndex(root, true))
 }
 
+export interface ImageTierFileInfo {
+  path: string
+  size: number
+  mtimeMs: number
+}
+
+/**
+ * 本地已落地的图片档位文件（只读元信息，不解密、不需要密钥）。
+ *
+ * 「在微信里打开并补图」用它做验收：点击前后比较 orig 是否出现 / mtime 是否变化，
+ * 比截图或 OCR 判断"微信到底下载了没有"可靠得多。
+ */
+export function imageTierFiles(
+  wxid: string,
+  md5: string
+): { orig?: ImageTierFileInfo; thumb?: ImageTierFileInfo; hd?: ImageTierFileInfo } {
+  const out: { orig?: ImageTierFileInfo; thumb?: ImageTierFileInfo; hd?: ImageTierFileInfo } = {}
+  const id = (wxid || '').trim()
+  const hash = (md5 || '').trim().toLowerCase()
+  if (!id || !/^[0-9a-f]{32}$/.test(hash)) return out
+  const profile = keyRepo.getKey(id)
+  const dbPath = profile?.dbPath?.trim()
+  if (!dbPath) return out
+  const attachRoot = findAttachRoot(dbPath, id)
+  if (!attachRoot) return out
+  for (const tier of ['orig', 'thumb', 'hd'] as const) {
+    const p = findDatByMd5(attachRoot, hash, tierSuffix(tier))
+    if (!p) continue
+    try {
+      const st = statSync(p)
+      out[tier] = { path: p, size: st.size, mtimeMs: st.mtimeMs }
+    } catch {
+      /* 文件刚被清理：当作不存在 */
+    }
+  }
+  return out
+}
+
+export interface VideoCoverResult {
+  ok: boolean
+  /** data:image/jpeg;base64,...（封面通常 5~80KB，直接给渲染端，不用再走协议） */
+  dataUrl?: string
+  error?: string
+}
+
+/**
+ * 视频消息的本地封面：微信自己把海报缓存在 `msg/video/<YYYY-MM>/<md5>.jpg`
+ * （另有更小的 `_thumb.jpg`）。视频播放走 decryptVideo，气泡先显示这张海报，
+ * 否则就是一块黑底 🎬——用户实测反馈的「视频无法回显」。
+ */
+export function videoCover(wxid: string, videoMd5: string): VideoCoverResult {
+  const id = (wxid || '').trim()
+  const md5 = (videoMd5 || '').trim().toLowerCase()
+  if (!id || !/^[0-9a-f]{32}$/.test(md5)) return { ok: false, error: '缺少有效的 wxid / videoMd5' }
+  const profile = keyRepo.getKey(id)
+  const dbPath = profile?.dbPath?.trim()
+  if (!dbPath) return { ok: false, error: '未配置微信数据根路径' }
+  const root = join(dbPath, 'msg', 'video')
+  if (!existsSync(root)) return { ok: false, error: '没有视频目录' }
+  let months: string[] = []
+  try {
+    months = readdirSync(root, { withFileTypes: true })
+      .filter((e) => e.isDirectory())
+      .map((e) => e.name)
+      .sort()
+      .reverse()
+  } catch {
+    return { ok: false, error: '读取视频目录失败' }
+  }
+  for (const month of months) {
+    for (const name of [md5 + '.jpg', md5 + '_thumb.jpg', md5 + '.png']) {
+      const p = join(root, month, name)
+      if (!existsSync(p)) continue
+      try {
+        const buf = readFileSync(p)
+        if (buf.length === 0 || buf.length > 3 * 1024 * 1024) continue
+        const mime = name.endsWith('.png') ? 'image/png' : 'image/jpeg'
+        return { ok: true, dataUrl: 'data:' + mime + ';base64,' + buf.toString('base64') }
+      } catch {
+        /* 读不到就试下一个 */
+      }
+    }
+  }
+  return { ok: false, error: '未找到视频封面（可能视频还没下载过）' }
+}
+
 /**
  * 解密图片 .dat → 写入缓存目录 → 返回 ct-media:// URL（含实际命中的档位 foundKind）。
  * 按 tierOrder(kind) 由好到差逐级尝试；纯 HEVC 的档位用 ffmpeg 转 JPEG。
@@ -320,7 +408,14 @@ export async function decryptImage(opts: DecryptImageOptions): Promise<DecryptIm
     const cached = findCachedMedia(wxid, md5, k)
     if (cached) {
       const ext = extname(cached).slice(1)
-      return { ok: true, url: toMediaUrl(wxid, cached), ext, foundKind: k, source: 'cache' }
+      return {
+        ok: true,
+        url: toMediaUrl(wxid, cached),
+        ext,
+        foundKind: k,
+        source: 'cache',
+        path: join(getMediaCacheDir(wxid), cached)
+      }
     }
     const datPath = findDatByMd5(attachRoot, md5, tierSuffix(k))
     if (!datPath) {
@@ -408,13 +503,33 @@ async function tryDecryptOne(
     const cacheName = `${md5}_${foundKind}${ext}`
     const cacheFile = join(cacheDir, cacheName)
     writeFileSync(cacheFile, finalData)
-    return { ok: true, url: toMediaUrl(wxid, cacheName), ext, foundKind, source: 'new' }
+    return {
+      ok: true,
+      url: toMediaUrl(wxid, cacheName),
+      ext,
+      foundKind,
+      source: 'new',
+      path: cacheFile
+    }
   } catch (e) {
     return {
       ok: false,
       error: `${md5}_${foundKind} 解密失败: ${e instanceof Error ? e.message : String(e)}`
     }
   }
+}
+
+/**
+ * 取一张图片的本地明文文件（优先高清/默认/缩略图逐级回退），供 OCR / 多模态模型读取。
+ * 只解密到缓存目录，不经过渲染端。
+ */
+export async function imageFileForAi(
+  wxid: string,
+  imageMd5: string
+): Promise<{ ok: boolean; path?: string; tier?: ImageTier; error?: string }> {
+  const r = await decryptImage({ wxid, imageMd5 })
+  if (!r.ok || !r.path) return { ok: false, error: r.error || '图片解密失败' }
+  return { ok: true, path: r.path, tier: r.foundKind }
 }
 
 /** 找 attach 目录下第一个 <md5>[_t|_h].dat（用于测试密钥），返回其 md5 */
@@ -505,6 +620,8 @@ export interface DecryptVideoOptions {
 export interface DecryptVideoResult {
   ok: boolean
   url?: string
+  /** 解密/拷贝后的本地文件，供后续处理使用 */
+  path?: string
   error?: string
 }
 
@@ -570,7 +687,7 @@ export async function decryptVideo(opts: DecryptVideoOptions): Promise<DecryptVi
     if (!existsSync(cacheFile)) {
       copyFileSync(srcPath, cacheFile)
     }
-    return { ok: true, url: toMediaUrl(wxid, cacheName) }
+    return { ok: true, url: toMediaUrl(wxid, cacheName), path: cacheFile }
   } catch (e) {
     return {
       ok: false,

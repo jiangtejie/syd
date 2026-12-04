@@ -116,6 +116,14 @@ export const COLUMN_MIGRATIONS: ColumnMigration[] = [
   },
   {
     table: 'issue_feedback',
+    column: 'close_kind',
+    ddl: 'TEXT',
+    note:
+      '关闭方式：manual/ai_resolved/auto_silent/manual_stalled/auto_stalled/auto_legacy。' +
+      '「已解决」只认 manual/ai_resolved；静默收尾与超时搁置单独统计，避免解决率虚高'
+  },
+  {
+    table: 'issue_feedback',
     column: 'archived_from',
     ddl: 'TEXT',
     note: '归档前状态：区分「人工判定不是问题」(open) 与「历史已解决归档」(done/stalled)'

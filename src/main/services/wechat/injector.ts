@@ -405,6 +405,58 @@ export async function sendToChat(
   }
 }
 
+/**
+ * 只打开会话，不输入任何内容（补图前把微信切到目标会话）。
+ *
+ * 复用发送链路同一条搜索/点击/标题校验逻辑，但走脚本的 `open` 动作：
+ * 它把正文写入之前的每一步都做了（搜索、点结果行、读标题、最近邻校验），
+ * 只是不粘贴、不按回车；开着 `-KeepTopMost 0`，不改变窗口层级。
+ */
+export async function openChatToSession(
+  targetName: string,
+  ctx: InjectContext = {}
+): Promise<InjectResult> {
+  const target = targetName.length > 30 ? targetName.slice(0, 30) : targetName
+  const jobDir = createJobShotDir()
+  const namesFile = writeNamesFile(ctx.names)
+  clearPhase(jobDir)
+  try {
+    const args = [
+      '-Action',
+      'open',
+      '-Target',
+      target,
+      '-IsGroup',
+      ctx.isGroup === false ? '0' : '1',
+      '-ShotDir',
+      jobDir,
+      '-IdleTimeoutMs',
+      '8000'
+    ]
+    if (namesFile) args.push('-NamesFile', namesFile)
+    const r = await runPs(args)
+    const rawErr = r.error as string | undefined
+    if (!r.ok && rawErr) injectLog.warn(`打开会话失败原文：${rawErr}`)
+    return {
+      ok: !!r.ok,
+      code: readCode(r.code),
+      error: humanizeInjectError(rawErr) ?? rawErr,
+      opened: r.opened as string | undefined,
+      shotDir: jobDir
+    }
+  } catch (e) {
+    return { ...describeRunError(e, jobDir), shotDir: jobDir }
+  } finally {
+    if (namesFile) {
+      try {
+        rmSync(namesFile, { force: true })
+      } catch {
+        /* 临时文件删不掉不影响结果 */
+      }
+    }
+  }
+}
+
 /* ── 图片/文件发送 ── */
 
 /** 单文件发送上限(微信对文件/图片的常规限制内留余量) */

@@ -1,6 +1,7 @@
 import { ipcMain } from 'electron'
 import type { AiGenOptions, ChatMessage } from '../../shared/types'
 import { generateSuggestions } from '../services/ai/suggest'
+import { understandImage } from '../services/ai/imageUnderstand'
 import { listRemoteModels, readProviderConfig, testAiConnection } from '../services/ai/provider'
 import { createLogger } from '../services/logging'
 import { aiRunSummary } from '../db/repos/aiRunRepo'
@@ -15,6 +16,19 @@ const aiLog = createLogger('ai')
  * cs:ai:test({ baseUrl?, apiKey?, model? }) → 用传入/已保存参数测试 OpenAI 兼容通道连通性
  */
 export function registerAiHandlers(): void {
+  // 聊天图片右键「AI 识别图片内容」：本地 OCR + 前后会话上下文 → 文本模型生成三段解释
+  ipcMain.handle(
+    'cs:ai:understandImage',
+    async (_e, opts: { wxid: string; sessionId: string; imageMd5: string }) => {
+      try {
+        return await understandImage(opts)
+      } catch (e) {
+        aiLog.error('understandImage failed', e)
+        return { ok: false, error: e instanceof Error ? e.message : String(e) }
+      }
+    }
+  )
+
   ipcMain.handle(
     'cs:ai:generateReply',
     async (

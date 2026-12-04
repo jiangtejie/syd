@@ -92,9 +92,29 @@ export function collectDigestData(wxid: string, now = Date.now()): DigestData {
   const yStart = today0 - 86_400_000
 
   const created = issues.filter((i) => i.createdAt >= yStart && i.createdAt < today0).length
-  const resolved = issues.filter(
+  const closedInWindow = issues.filter(
     (i) => !!i.resolvedAt && i.resolvedAt >= yStart && i.resolvedAt < today0
-  ).length
+  )
+  /** close_kind 缺失的老数据按状态/auto_done 回退，保证口径不因迁移未跑而失真 */
+  const kindOf = (i: (typeof issues)[number]): string | undefined =>
+    i.closeKind ??
+    (i.status === 'done'
+      ? i.autoDone
+        ? 'auto_legacy'
+        : 'manual'
+      : i.status === 'stalled'
+        ? 'auto_stalled'
+        : undefined)
+  const countKind = (kinds: string[]): number =>
+    closedInWindow.filter((i) => {
+      const k = kindOf(i)
+      return !!k && kinds.includes(k)
+    }).length
+  // 「已解决」只算人工确认；AI 判定、静默归档、搁置各自单列（客户沉默/超时 != 解决）
+  const resolved = countKind(['manual'])
+  const aiResolved = countKind(['ai_resolved'])
+  const autoClosed = countKind(['auto_silent', 'auto_legacy'])
+  const stalled = countKind(['auto_stalled', 'manual_stalled'])
   const openList = issues.filter((i) => i.status === 'open' && !i.needConfirm)
   const noReplyList = openList.filter((i) => !i.followUp)
   const following = openList.filter((i) => i.followUp && !i.followUpOverdue).length
@@ -109,6 +129,9 @@ export function collectDigestData(wxid: string, now = Date.now()): DigestData {
     dateLabel: label(now),
     created,
     resolved,
+    aiResolved,
+    autoClosed,
+    stalled,
     open: openList.length,
     noReply: noReplyList.length,
     following,

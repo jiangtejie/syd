@@ -36,6 +36,8 @@ import { topicSame, type TopicFacts } from './issueSimilarity'
 import { ruleExtract } from './ruleExtract'
 import { analyzeLlmIssues, APX_MAX, chunkMainRows, normalizeIssues } from './llmExtract'
 import { fmtStamp } from '../../../shared/monitorMetrics'
+import { ocrImageMd5 } from '../media/imageOcr'
+import { createLogger } from '../logging'
 import { AUTO_CLOSE_MAX_AGE_MS, reconcileOpenIssues } from './reconcile'
 import {
   fmtRow,
@@ -73,6 +75,12 @@ import type { ChatMessage, FeedbackIssue, FeedbackIssueStatus } from '../../../s
 const GROUP_AUTO_REANALYZE_MS = 2 * 60_000
 
 const groupRunKeys = new Map<string, Promise<AnalyzeGroupResult>>()
+const analyzerLog = createLogger('issue-analyze')
+
+/** 每群每轮最多 OCR 的图片数 / 总耗时预算 / 写入上下文的字符上限 */
+const ISSUE_IMAGE_OCR_MAX = 6
+const ISSUE_IMAGE_OCR_BUDGET_MS = 20_000
+const ISSUE_IMAGE_OCR_CHARS = 280
 
 /** 单群分析覆盖度（面板据此提示「窗口是否被截断」） */
 export interface IssueCoverage {
@@ -129,6 +137,54 @@ function peekLatestRow(
 /** 全部读取消息 → LLM 文本行 */
 function buildRows(msgs: ChatMessage[], team: Set<string>): LlmRow[] {
   return msgs.filter((m) => isTextLike(m) || m.localType === 3).map((m) => fmtRow(m, team))
+}
+
+/**
+ * 给主区的图片行补 OCR 文字。
+ *
+ * 为什么要做：私域群里的客诉/售后大量是「文字 + 图片」甚至纯图片（破损、单据、标签），
+ * 模型以前只看到 [图片]，等于把最关键的信息丢了。这里只对**本轮主区**的图片做 OCR，
+ * 每群限 6 张、总预算 20s，优先客户发的图，避免把一轮分析拖成分钟级。
+ * OCR 结果按 md5 缓存在媒体目录，同一张图不会重复识别。
+ */
+async function augmentRowsWithImageOcr(
+  rows: LlmRow[],
+  wxid: string,
+  team: Set<string>
+): Promise<number> {
+  const isCustomer = (r: LlmRow): boolean =>
+    !r.msg.isSend && !(r.msg.senderUsername && team.has(r.msg.senderUsername))
+  const candidates = rows
+    .filter((r) => r.msg.localType === 3 && !!r.msg.imageMd5)
+    .sort((a, b) => {
+      const ac = isCustomer(a) ? 1 : 0
+      const bc = isCustomer(b) ? 1 : 0
+      if (ac !== bc) return bc - ac
+      return b.msg.createTime - a.msg.createTime
+    })
+  const deadline = Date.now() + ISSUE_IMAGE_OCR_BUDGET_MS
+  let picked = 0
+  let added = 0
+  for (const row of candidates) {
+    if (picked >= ISSUE_IMAGE_OCR_MAX || Date.now() > deadline) break
+    picked++
+    const md5 = row.msg.imageMd5
+    if (!md5) continue
+    try {
+      const r = await ocrImageMd5(wxid, md5)
+      if (!r.ok || !r.text) continue
+      const text = r.text.replace(/\s+/g, ' ').trim()
+      if (text.length < 2) continue
+      row.text +=
+        ' ｜图片文字：' +
+        text.slice(0, ISSUE_IMAGE_OCR_CHARS) +
+        (text.length > ISSUE_IMAGE_OCR_CHARS ? '…' : '')
+      added++
+    } catch {
+      /* 单张失败不影响提取 */
+    }
+  }
+  return added
 }
 
 /** LLM 不可用/失败时：规则全量（读取范围内，幂等） */
@@ -315,6 +371,15 @@ export async function analyzeGroupIssues(
         apxRows.length = 0
       }
 
+      // 3.5) 图片补 OCR：只做本轮主区、优先客户图、限时限量。
+      // 文本模型看不到图；这是图片客诉（破损/单据/标签）进入提取的唯一入口。
+      if (provider && mainRows.length > 0) {
+        const ocrCount = await augmentRowsWithImageOcr(mainRows, wxid, team)
+        if (ocrCount > 0) {
+          analyzerLog.info('图片 OCR ' + ocrCount + ' 张 → ' + (groupName || groupUsername))
+        }
+      }
+
       // 4) 提取：LLM 按段分批消费（每批落库后再取下一批 openHints；某批失败则该批起
       //    剩余消息用规则补读，避免高活跃群截断丢段，也避免整窗漏提）
       let method: 'llm' | 'rule' = 'rule'
@@ -399,7 +464,8 @@ export async function analyzeGroupIssues(
                 if (target) existing = findIssueByKey(target.key)
               }
               if (existing && existing.status === 'open') {
-                setIssueStatus(existing.id, 'done', true)
+                // LLM 语义闭环：标记来源，统计时与人工解决分开（不冒充人工确认）
+                setIssueStatus(existing.id, 'done', true, 'ai_resolved')
               }
               continue
             }

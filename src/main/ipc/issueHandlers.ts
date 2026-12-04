@@ -15,6 +15,7 @@ import {
   confirmIssueDoubt
 } from '../db/repos/issueRepo'
 import { isGroupExcluded, setGroupExcluded } from '../services/feedback/groupScope'
+import { runFeedbackEval, type EvalCaseInput } from '../services/feedback/evalRun'
 import type { FeedbackIssueStatus } from '../../shared/types'
 import { createLogger } from '../services/logging'
 import { fail } from './_util'
@@ -81,6 +82,16 @@ export function registerIssueHandlers(): void {
       })
     }
   )
+
+  // 离线评测：固定聊天样本 + 期望议题 → 用生产同一条提取链路跑批并打分（不写库）
+  ipcMain.handle('cs:issue:evalRun', async (_e, cases: EvalCaseInput[]) => {
+    try {
+      return await runFeedbackEval(cases)
+    } catch (err) {
+      issueLog.error('evalRun failed', err)
+      return { ok: false as const, error: err instanceof Error ? err.message : String(err) }
+    }
+  })
 
   // 某群的问题列表（工作台「群问题」视图本地读取，秒开）；excluded=该群是否已排除监控
   ipcMain.handle('cs:issue:listGroup', (_e, wxid: string, groupUsername: string) => {

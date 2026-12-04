@@ -196,6 +196,15 @@ export interface CsApi {
     onDbChanged: (callback: (payload: DbChangedPayload) => void) => () => void
   }
   ai: {
+    /** 右键图片：OCR + 会话上下文 → AI 解释图片内容/意图（cs:ai:understandImage） */
+    understandImage: (opts: { wxid: string; sessionId: string; imageMd5: string }) => Promise<{
+      ok: boolean
+      text?: string
+      error?: string
+      model?: string
+      ocrChars?: number
+      tier?: string
+    }>
     generateReply: (
       wxid: string,
       sessionId: string,
@@ -343,6 +352,16 @@ export interface CsApi {
       videoMd5: string
       dbPath?: string
     }) => Promise<{ ok: boolean; url?: string; error?: string }>
+    /** 在微信里打开这张图（UIA 定位 + 点击），触发默认图下载；只对只有缩略图的图有意义 */
+    openInWeChat: (opts: { wxid: string; sessionId: string; imageMd5: string }) => Promise<{
+      ok: boolean
+      error?: string
+      /** 点了几张可见图片才命中 */
+      attempts?: number
+      /** 命中后本地拿到的档位 */
+      tier?: ImageTier
+      note?: string
+    }>
     testImageDecrypt: (
       wxid: string,
       dbPath?: string
@@ -352,6 +371,15 @@ export interface CsApi {
       ext?: string
       foundKind?: ImageTier
       degradedReason?: ImageDegradedReason
+      error?: string
+    }>
+    /** 视频消息的本地封面（微信缓存的 <md5>.jpg），回 data URL */
+    videoCover: (
+      wxid: string,
+      videoMd5: string
+    ) => Promise<{
+      ok: boolean
+      dataUrl?: string
       error?: string
     }>
     /** ffmpeg 解析现状（随包 / 配置 / 环境变量 / PATH 各自是否命中） */
@@ -421,6 +449,14 @@ export interface CsApi {
       wxid: string,
       groupUsername: string
     ) => Promise<Result<{ issues?: FeedbackIssue[]; excluded?: boolean }>>
+    /** 离线评测：固定样本跑生产提取链路并打分（需 AI 通道，不写库） */
+    runEval: (cases: unknown[]) => Promise<{
+      ok: boolean
+      cases?: unknown[]
+      summary?: unknown
+      model?: string
+      error?: string
+    }>
     /** 群级参与开关：excluded=true 该群不参与自动分析；archiveOpen=true 顺带归档现有 open 记录 */
     setGroupScope: (
       wxid: string,

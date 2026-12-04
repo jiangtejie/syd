@@ -20,8 +20,14 @@ export interface DigestData {
   dateLabel: string
   /** 昨日新增 */
   created: number
-  /** 昨日解决 */
+  /** 昨日人工确认解决 */
   resolved: number
+  /** 昨日 AI 判定闭环（非人工确认，单独展示） */
+  aiResolved: number
+  /** 昨日客户静默自动归档（不算解决） */
+  autoClosed: number
+  /** 昨日超期/人工暂搁置（不算解决） */
+  stalled: number
   /** 当前待处理（不含疑似） */
   open: number
   /** 无人应（客户在等，群里没人回过） */
@@ -57,6 +63,9 @@ export function renderDigest(d: DigestData): string {
   const out: string[] = [`📋 群问题日报 · ${d.dateLabel}`]
 
   const stats: string[] = [`新增 ${d.created}`, `已解决 ${d.resolved}`]
+  if (d.aiResolved > 0) stats.push(`AI 判定 ${d.aiResolved}`)
+  if (d.autoClosed > 0) stats.push(`自动归档 ${d.autoClosed}`)
+  if (d.stalled > 0) stats.push(`已搁置 ${d.stalled}`)
   stats.push(`待处理 ${d.open}`)
   if (d.noReply > 0) stats.push(`其中无人应 ${d.noReply}`)
   if (d.following > 0) stats.push(`跟进中 ${d.following}`)
@@ -75,7 +84,7 @@ export function renderDigest(d: DigestData): string {
   }
 
   if (
-    d.created + d.resolved + d.open + d.overdue === 0 &&
+    d.created + d.resolved + d.aiResolved + d.autoClosed + d.stalled + d.open + d.overdue === 0 &&
     d.topBacklog.length === 0 &&
     d.waiting.length === 0
   ) {

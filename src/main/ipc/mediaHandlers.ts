@@ -3,13 +3,15 @@ import {
   decryptImage,
   decryptVideo,
   ffmpegStatus,
-  testImageDecrypt
+  testImageDecrypt,
+  videoCover
 } from '../services/media/mediaService'
 import type { DecryptImageOptions, DecryptVideoOptions } from '../services/media/mediaService'
 import { resolveEmojiLocal, type ResolveEmojiInput } from '../services/media/emojiService'
 import { getVoiceWav } from '../services/media/voice'
 import { getDecryptedKey, hasAnyKey } from '../services/keyStoreService'
 import { asrTencentStatus, saveAsrSecretKey, transcribeVoice } from '../services/media/asrTencent'
+import { openImageInWeChat } from '../services/wechat/uiaChat'
 
 /** 图片/视频 .dat 解密 IPC（M3）：渲染进程传 wxid + md5 → 返回可访问的 ct-media:// URL */
 export function registerMediaHandlers(): void {
@@ -28,9 +30,28 @@ export function registerMediaHandlers(): void {
     }
   })
   // ffmpeg 解析现状：设置页据此说清「随包已就绪，你不用填」还是「正在回退」
+  // 「在微信里打开并补图」：UIA 定位图片消息 → 点击 → 等默认图落地
+  ipcMain.handle(
+    'cs:media:openInWeChat',
+    async (_e, opts: { wxid: string; sessionId: string; imageMd5: string }) => {
+      try {
+        return await openImageInWeChat(opts || { wxid: '', sessionId: '', imageMd5: '' })
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : String(err) }
+      }
+    }
+  )
   ipcMain.handle('cs:media:ffmpegStatus', () => {
     try {
       return { ok: true, status: ffmpegStatus() }
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) }
+    }
+  })
+  // 视频气泡封面：微信缓存的 <md5>.jpg，直接回 data URL
+  ipcMain.handle('cs:media:videoCover', (_e, wxid: string, videoMd5: string) => {
+    try {
+      return videoCover(wxid, videoMd5)
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : String(err) }
     }
