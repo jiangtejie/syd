@@ -28,9 +28,14 @@ try {
   const bundle = join(work, 'onboarding.cjs')
   buildSync({
     entryPoints: [join(root, 'src/shared/onboarding.ts')],
-    bundle: true, platform: 'node', format: 'cjs', outfile: bundle
+    bundle: true,
+    platform: 'node',
+    format: 'cjs',
+    outfile: bundle
   })
-  const { resolveInitialPage, isValidPage, firstRunState, FIRST_RUN_STEPS, PAGE_IDS } = require(bundle)
+  const { resolveInitialPage, isValidPage, firstRunState, FIRST_RUN_STEPS, PAGE_IDS } = require(
+    bundle
+  )
 
   console.log('落地页：')
   ok(resolveInitialPage(null) === 'chat', '★ 首启（没记住过）落在「对话」，不是 AI 工作台')
@@ -38,7 +43,10 @@ try {
   ok(resolveInitialPage('') === 'chat', '空串落在「对话」')
   ok(resolveInitialPage('monitor') === 'monitor', '记住过的页面照用（用户停在哪就是哪）')
   ok(resolveInitialPage('chat') === 'chat', '记住 chat')
-  ok(resolveInitialPage('workbench') === 'workbench', '记住 AI 工作台也照用（不强行纠正用户）')
+  ok(
+    resolveInitialPage('workbench') === 'chat',
+    '旧版「AI 工作台」落点改为对话（页面已收进助理浮层）'
+  )
   ok(resolveInitialPage('dashboard') === 'monitor', '历史别名 dashboard → 监控')
   ok(resolveInitialPage('  chat  ') === 'chat', '两侧空白不影响')
   ok(resolveInitialPage('nonsense') === 'chat', '★ 认不出的值兜底到「对话」（不白屏）')
@@ -49,9 +57,12 @@ try {
   ok(isValidPage('growth') === false, '★ 营销页已下线，不再是合法页面键')
   ok(resolveInitialPage('growth') === 'chat', '★ 老用户记住的 growth 回落「对话」（不白屏）')
   ok(isValidPage('dashboard') === false, 'dashboard 是别名不是页面键')
-  ok(isValidPage('') === false && isValidPage(null) === false && isValidPage(123) === false, '空值/非字符串安全')
+  ok(
+    isValidPage('') === false && isValidPage(null) === false && isValidPage(123) === false,
+    '空值/非字符串安全'
+  )
   // 6 = 工作台/监控/对话/客户/设置/数据（值班页 P1-C3 下线后从 7 降到 6）
-  ok(Array.isArray(PAGE_IDS) && PAGE_IDS.length >= 6, '页面键清单非空', String(PAGE_IDS.length))
+  ok(Array.isArray(PAGE_IDS) && PAGE_IDS.length >= 5, '页面键清单非空', String(PAGE_IDS.length))
 
   console.log('首启向导该不该弹：')
   const done = firstRunState({ done: true, accountCount: 0, keyCount: 0 })
@@ -60,7 +71,10 @@ try {
   ok(ready.show === false, '★ 有账号又有密钥 → 不弹（哪怕从没点过向导）')
   const noAccount = firstRunState({ done: false, accountCount: 0, keyCount: 0 })
   ok(noAccount.show === true && noAccount.step === 1, '没找到账号 → 第 1 步')
-  ok(noAccount.title.length > 0 && noAccount.detail.length > 0 && noAccount.action.length > 0, '第 1 步文案齐全（不出现空按钮）')
+  ok(
+    noAccount.title.length > 0 && noAccount.detail.length > 0 && noAccount.action.length > 0,
+    '第 1 步文案齐全（不出现空按钮）'
+  )
   const noKey = firstRunState({ done: false, accountCount: 2, keyCount: 0 })
   ok(noKey.show === true && noKey.step === 2, '有账号没密钥 → 第 2 步')
   ok(noKey.detail.includes('在应用外'), '★ 第 2 步说明白「这一步在应用外」（这是首日流失的那一屏）')
@@ -72,7 +86,11 @@ try {
   ok(empty.show === true && empty.step === 1, '缺字段也不炸')
   ok(FIRST_RUN_STEPS.length === 3, '步骤条三步', String(FIRST_RUN_STEPS.length))
 } finally {
-  try { rmSync(work, { recursive: true, force: true }) } catch { /* Windows 偶发占用 */ }
+  try {
+    rmSync(work, { recursive: true, force: true })
+  } catch {
+    /* Windows 偶发占用 */
+  }
 }
 
 console.log(failed === 0 ? '\n全部通过 ✅' : '\n' + failed + ' 项失败 ❌')

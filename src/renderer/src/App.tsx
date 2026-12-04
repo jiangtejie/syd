@@ -1,11 +1,11 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { useWorkbenchStore, type WorkbenchPage } from './stores/workbench'
 import Workbench from './pages/Workbench'
-import WorkbenchChatPage from './pages/WorkbenchChatPage'
+import { AssistantBrain } from './components/AssistantBrain'
 
 /**
  * 非首屏页面懒加载:此前 9 个页面 + echarts(1.1MB) 全部打进唯一 chunk,
- * 冷启动要解析 4.26MB。默认页(对话/AI 工作台)保持同步加载,其余按需拉取。
+ * 冷启动要解析 4.26MB。默认页(对话)保持同步加载,其余按需拉取。
  */
 const MonitorShell = lazy(() => import('./pages/MonitorShell'))
 const CustomersPage = lazy(() => import('./pages/CustomersPage'))
@@ -98,10 +98,9 @@ function NavIcon({ name }: { name: NavIconName }): React.JSX.Element {
 }
 
 const NAV_ITEMS: Array<{ key: WorkbenchPage; icon: NavIconName; label: string }> = [
-  { key: 'workbench', icon: 'workbench', label: 'AI' },
+  { key: 'chat', icon: 'chat', label: '对话' },
   // 「运营看板」已并入「监控」的页签（见 pages/MonitorShell.tsx），导航不再单列
   { key: 'monitor', icon: 'monitor', label: '监控' },
-  { key: 'chat', icon: 'chat', label: '对话' },
   { key: 'customers', icon: 'customers', label: '客户' },
   { key: 'export', icon: 'export', label: '数据' }
 ]
@@ -272,11 +271,6 @@ function App(): React.JSX.Element {
                 </Suspense>
               </div>
             )}
-            {page === 'workbench' && (
-              <div className="app-page">
-                <WorkbenchChatPage />
-              </div>
-            )}
             {page === 'monitor' && (
               <div className="app-page">
                 <Suspense fallback={<PageLoading />}>
@@ -293,6 +287,7 @@ function App(): React.JSX.Element {
             )}
           </div>
         </div>
+        <AssistantBrain />
         <ToastHost />
         <ConfirmHost />
         {/* 首启向导：只在确实缺账号/密钥时自己弹出来（判定在 shared/onboarding） */}

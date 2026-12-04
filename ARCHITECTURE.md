@@ -27,7 +27,7 @@ Electron 桌面应用：读本机微信数据 → 本地库与工作台 → AI �
    ▲ ipcRenderer.invoke                      │ webContents.send（事件推送）
 preload：contextBridge 暴露 window.api.cs.*（实现即契约，见下）
    ▲
-渲染进程 renderer：五个页面 + 设置 + zustand；只经 window.api 调 IPC，不直连任何库
+渲染进程 renderer：四个页面 + 设置 + 助理浮层 + zustand；只经 window.api 调 IPC，不直连任何库
 ```
 
 **桥接口唯一真源**：`src/shared/api.ts` 定义 `PreloadApi`/`CsApi`，preload 以 `const api: PreloadApi = {…}` 对着它编译，
@@ -77,7 +77,7 @@ src/
 ├─ preload/                      contextBridge（index.ts 实现 + 15 行 index.d.ts）
 ├─ renderer/src/
 │  ├─ App.tsx                    外壳：标题栏 + 左导航 + 页面区 + ToastHost/ConfirmHost/ErrorBoundary
-│  ├─ pages/                     对话(Workbench) / AI(WorkbenchChat) / 监控 / 客户 / 数据 / 设置
+│  ├─ pages/                     对话(Workbench) / 监控 / 客户 / 数据 / 设置；WorkbenchChat 仅作助理浮层主体
 │  ├─ components/                workbench(消息面板/群问题面板/建议面板) · monitor(证据抽屉/状态徽标) · settings
 │  ├─ stores/                    workbench / workbenchChat / toast / confirmDialog
 │  └─ lib/                       customers / monitorMetrics(已迁 shared) / monitorChips / teamNames / ui / toolTimeline / imageFit / sessionAvatar
@@ -270,7 +270,10 @@ PBKDF2 不可逆，它们无法被合并回口令（真机实测：19 个库 19 
 
 本地背景（本群待办、历史问题、团队名单）零成本注入 → 模型可调用**只读工具**（读群问题/搜历史/查团队）→ 输出 1~3 条候选。发送始终是人工闸门。
 
-### 6.3 AI 工作台（`ai/workbench/*`）
+### 6.3 助理 / 工作台引擎（`ai/workbench/*` + `components/AssistantBrain`）
+
+> 入口已收为全局「助理」浮层（右下角 / Ctrl/⌘+K），不占导航；`pages/WorkbenchChatPage.tsx`
+> 以 `minimal` 模式嵌入，侧栏/页头不渲染。
 
 标准 agent 循环：`engine`（多轮 + 工具调用 + 事件流）· `tools`（能力注册表派生的工具面）· `skills`（技能说明）· `approval`（写操作审批）· `context`/`memo`（会话上下文与备忘录）· `events`（`ai:wb` 推向渲染端）。会话可绑定**工作区目录**，智能体可读写其文件。
 
@@ -580,7 +583,7 @@ schema 分三层，改表前先判断属于哪一层（见 `db/schema/`）：
 | `team` | `list/save/remove` | 团队客服名单 |
 | `reply` | `overview/stats/getSendStatus/resetCircuit/stopAll` | 发送质量与熔断 |
 | `ai` `agent` | 生成候选、智能体 CRUD | AI 建议 |
-| `wb` | `listChats/searchChats/messages/create/stop/retry/approve/workspace/skills/trustTool/…` | AI 工作台 |
+| `wb` | `listChats/searchChats/messages/create/stop/retry/approve/workspace/skills/trustTool/…` | 助理浮层（工作台引擎） |
 | `crypto` | `discover/readiness/warmup/onboard` | **解密一体化**：账号发现、体检、预热解密、一键接入 |
 | `media` | `decryptImage/decryptVideo/resolveEmoji/testImageDecrypt/voiceWav/voiceTranscript/asrStatus/asrSaveSecret` | 媒体解密与云语音转写 |
 | `feishu` | `notify/digest/contact` | 飞书通知、每日日报、通讯录（跟进人 → open_id） |

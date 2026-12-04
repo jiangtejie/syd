@@ -320,7 +320,12 @@ function WbApprovals(): React.JSX.Element | null {
   )
 }
 
-export default function WorkbenchChatPage(): React.JSX.Element {
+export default function WorkbenchChatPage({
+  minimal = false
+}: {
+  /** 助理抽屉模式：隐藏侧栏/页头/工作区，只保留对话流与输入框 */
+  minimal?: boolean
+} = {}): React.JSX.Element {
   const wxid = useWorkbenchStore((s) => s.wxid)
   const connected = !!wxid && wxid !== 'wxid_demo'
   const [draft, setDraft] = useState('')
@@ -503,6 +508,21 @@ export default function WorkbenchChatPage(): React.JSX.Element {
     ensureWorkbenchEvents()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 账号切换时重建工作台会话(全仓同款模式)
   }, [accountKey])
+
+  /** 助理抽屉：没有会话时自动建一个「助理对话」，让输入框立即可用 */
+  const autoCreatedRef = useRef(false)
+  useEffect(() => {
+    if (!minimal || chats === null || activeId !== null || autoCreatedRef.current) return
+    if (chats.length > 0) return
+    autoCreatedRef.current = true
+    void createChatStore('助理对话')
+  }, [minimal, chats, activeId, createChatStore])
+
+  // 抽屉打开/切换会话后把焦点交给输入框
+  useEffect(() => {
+    if (!minimal) return
+    requestAnimationFrame(() => taRef.current?.focus())
+  }, [minimal, activeId])
 
   // 切会话:先滚到底并进入「跟随」态(消息异步加载,加载完成后由下方 effect 再滚一次)
   useEffect(() => {
@@ -947,7 +967,7 @@ export default function WorkbenchChatPage(): React.JSX.Element {
   }
 
   return (
-    <div className="wb-page">
+    <div className={`wb-page${minimal ? ' is-brain' : ''}`}>
       <aside className="wb-side">
         <button type="button" className="ui-btn wb-new" onClick={createChat}>
           ＋ 新会话
@@ -1168,6 +1188,26 @@ export default function WorkbenchChatPage(): React.JSX.Element {
         </div>
 
         <div className="wb-body" ref={bodyRef} onScroll={handleBodyScroll}>
+          {minimal && !loading && messages.length === 0 && (
+            <div className="brain-welcome">
+              <div className="brain-welcome-title">问点什么</div>
+              <div className="brain-welcome-desc">
+                跨全部聊天检索、总结与找证据；回答会带原文引用。
+              </div>
+              <div className="brain-welcome-chips">
+                {WB_PRESETS.slice(0, 4).map((p) => (
+                  <button
+                    key={p.label}
+                    type="button"
+                    className="ui-pill brain-welcome-chip"
+                    onClick={() => applyPreset(p.text)}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           {!activeId && (
             <div className="wb-hero">
               <div className="wb-hero-mark">

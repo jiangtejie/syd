@@ -9,12 +9,15 @@
  */
 
 /** 应用外壳的页面键（与 stores/workbench.ts 的 WorkbenchPage 保持一致） */
-export const PAGE_IDS = ['workbench', 'monitor', 'chat', 'customers', 'settings', 'export'] as const
+export const PAGE_IDS = ['monitor', 'chat', 'customers', 'settings', 'export'] as const
 
 export type PageId = (typeof PAGE_IDS)[number]
 
 /** 历史别名：'dashboard' 现在落到「监控 · 运营看板」页签，不是独立页面 */
-export const LEGACY_PAGE_ALIASES: Record<string, PageId> = { dashboard: 'monitor' }
+export const LEGACY_PAGE_ALIASES: Record<string, PageId> = {
+  dashboard: 'monitor',
+  workbench: 'chat'
+}
 
 export function isValidPage(v: unknown): v is PageId {
   return typeof v === 'string' && (PAGE_IDS as readonly string[]).includes(v)
