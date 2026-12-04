@@ -21,6 +21,7 @@ import {
   shouldReuseChat,
   retryPolicyFor
 } from '../src/main/services/send/guard.ts'
+import { pollLanded } from '../src/main/services/send/landed.ts'
 import {
   decideSendLock,
   parseSendLock,
@@ -354,5 +355,140 @@ log(parseSendLock('{"pid":0,"since":1}') === null, '非法 pid → null')
 log(shouldReleaseSendLock(lockFresh, 4242), '释放时只删自己的锁')
 log(!shouldReleaseSendLock(lockFresh, 111), '别人接管过之后，不能把别人的锁删掉')
 log(!shouldReleaseSendLock(null, 111), '没有锁文件 → 不删任何东西')
+
+console.log('\n[15] 发送后轮询：四种结论各走哪条路（读库与时钟都注入，不用真机）')
+// 这段循环决定一次发送被记成 verified / unverified / missing / unverifiable，
+// 分别对应「成功」「成功但没确认」「失败并计熔断」「无法校验且不计数」——判错就是熔断误触发或失败被记成成功。
+const mkMsg = (over) =>
+  Object.assign({ sortSeq: 1, localId: 1, isSend: true, localType: 1, parsedContent: '' }, over)
+const wmTest = { maxSeq: 100, ids: ['100:1'] }
+const mkClock = () => {
+  const c = { t: 0 }
+  c.now = () => c.t
+  c.sleep = async (ms) => {
+    c.t += ms
+  }
+  return c
+}
+
+{
+  // 第一次就读到 → verified，且只轮询一次
+  const c = mkClock()
+  const ok = [mkMsg({ sortSeq: 101, localId: 2, parsedContent: '好的' })]
+  const r = await pollLanded({
+    read: () => ok,
+    judge: (ms) => checkTextLanded(ms, wmTest, '好的'),
+    now: c.now,
+    sleep: c.sleep,
+    intervalMs: 1000,
+    timeoutMs: 5000
+  })
+  log(
+    r.status === 'verified' && r.polls === 1,
+    '第一次就读到 → verified，只读一次',
+    JSON.stringify(r)
+  )
+}
+
+{
+  // 前两次什么都没读到，第三次读到 → verified，且时钟按间隔推进
+  const c = mkClock()
+  let n = 0
+  const r = await pollLanded({
+    read: () => {
+      n += 1
+      return n >= 3 ? [mkMsg({ sortSeq: 101, localId: 2, parsedContent: '收到' })] : []
+    },
+    judge: (ms) => checkTextLanded(ms, wmTest, '收到'),
+    now: c.now,
+    sleep: c.sleep,
+    intervalMs: 1000,
+    timeoutMs: 5000
+  })
+  log(
+    r.status === 'verified' && r.polls === 3,
+    '落库慢一拍也能等到 → verified（第 3 次轮询命中）',
+    JSON.stringify(r)
+  )
+  log(c.t === 2000, '两次空轮询正好等了两个间隔', String(c.t))
+}
+
+{
+  // 一直读不到任何消息 → missing（唯一计熔断的一种）
+  const c = mkClock()
+  const r = await pollLanded({
+    read: () => [],
+    judge: (ms) => checkTextLanded(ms, wmTest, '好的'),
+    now: c.now,
+    sleep: c.sleep,
+    intervalMs: 1000,
+    timeoutMs: 2500
+  })
+  log(r.status === 'missing', '超时且确实没有新消息 → missing（计熔断）', JSON.stringify(r))
+  log(
+    r.polls === 4 && c.t === 2500,
+    '预算用满才下结论，不四舍五入到整间隔',
+    'polls=' + r.polls + ' t=' + c.t
+  )
+}
+
+{
+  // 有新的我方消息，但内容对不上 → unverified（不计熔断）
+  const c = mkClock()
+  const r = await pollLanded({
+    read: () => [mkMsg({ sortSeq: 101, localId: 2, parsedContent: '在吗' })],
+    judge: (ms) => checkTextLanded(ms, wmTest, '好的收到'),
+    now: c.now,
+    sleep: c.sleep,
+    intervalMs: 1000,
+    timeoutMs: 2000
+  })
+  log(
+    r.status === 'unverified',
+    '有新的我方消息但内容不同 → unverified（不计熔断）',
+    JSON.stringify(r)
+  )
+}
+
+{
+  // 库一直读不出来 → unverifiable（观测能力问题，不算发送失败）
+  const c = mkClock()
+  const r = await pollLanded({
+    read: () => null,
+    judge: (ms) => checkTextLanded(ms, wmTest, '好的'),
+    now: c.now,
+    sleep: c.sleep,
+    intervalMs: 1000,
+    timeoutMs: 2000
+  })
+  log(
+    r.status === 'unverifiable',
+    '库读不出来 → unverifiable（不计熔断，也不误报成功）',
+    JSON.stringify(r)
+  )
+}
+
+{
+  // 读一次抛异常，不能把异常当成「没发出去」；后面读到了照样 verified
+  const c = mkClock()
+  let n = 0
+  const r = await pollLanded({
+    read: () => {
+      n += 1
+      if (n === 1) throw new Error('db locked')
+      return [mkMsg({ sortSeq: 101, localId: 2, parsedContent: '好的' })]
+    },
+    judge: (ms) => checkTextLanded(ms, wmTest, '好的'),
+    now: c.now,
+    sleep: c.sleep,
+    intervalMs: 500,
+    timeoutMs: 3000
+  })
+  log(
+    r.status === 'verified' && r.polls === 2,
+    '读库抛一次异常被当成「这一轮没看见」，不中断轮询',
+    JSON.stringify(r)
+  )
+}
 console.log(failed === 0 ? '\n全部通过 ✅' : `\n${failed} 项未通过 ❌`)
 process.exit(failed === 0 ? 0 : 1)

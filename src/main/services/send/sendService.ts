@@ -1,4 +1,5 @@
 import type { ChatMessage, SendResult, SendStatusInfo } from '../../../shared/types'
+import { pollLanded, type LandedOutcome } from './landed'
 import { sendToChat, sendFileToChat, injectEnabled, type InjectContext } from '../wechat/injector'
 import * as wxService from '../wechat/wxService'
 import {
@@ -19,7 +20,6 @@ import {
   contentDupCheck,
   type GuardSession,
   type SendWatermark,
-  type LandedResult,
   type OpenedChat
 } from './guard'
 import { createLogger } from '../logging'
@@ -79,15 +79,6 @@ function verifyTimeoutMs(): number {
 /** 文件比文本落库慢，给更长的上限 */
 function verifyFileTimeoutMs(): number {
   return Math.max(0, getConfigNumber('send.verifyFileTimeoutMs', 12_000))
-}
-
-type LandedStatus = 'verified' | 'unverified' | 'missing' | 'unverifiable'
-
-interface LandedOutcome {
-  status: LandedStatus
-  reason?: string
-  /** 轮询了几次（写日志，便于判断该不该调间隔） */
-  polls: number
 }
 
 const queue: SendJob[] = []
@@ -174,56 +165,19 @@ function readWatermark(wxid: string, sessionId: string): SendWatermark | null {
   }
 }
 
-/**
- * 发送后轮询水位，直到判据满足或超时。
- *
- * 判据只看「水位之后有没有出现新我方消息」，不看 create_time 与本地时钟的差值——微信的
- * create_time 是服务端时间，机器时钟有几秒偏差就会把刚发的消息筛掉。
- *
- * 返回四种状态，调用方据此决定「成功 / 未确认 / 失败 / 无法校验」：
- * - verified    : 内容/类型匹配（唯一算真正成功的一种）
- * - unverified  : 有新我方消息但内容没对上 → 记为已发送未确认，不计熔断
- * - missing     : 超时了会话里仍没有新我方消息 → 真失败，计熔断
- * - unverifiable: 发送前没拍成水位，或发送后库一直读不出来 → 乐观记未确认，不计熔断
- */
-async function pollLanded(
-  wxid: string,
-  sessionId: string,
-  wm: SendWatermark | null,
-  timeoutMs: number,
-  judge: (msgs: ChatMessage[]) => LandedResult
-): Promise<LandedOutcome> {
-  if (!wm) return { status: 'unverifiable', reason: '发送前未能拍下会话水位，无法确认', polls: 0 }
-  const interval = verifyIntervalMs()
-  const deadline = Date.now() + timeoutMs
-  let polls = 0
-  let last: LandedResult | null = null
-  let readable = false
-  for (;;) {
-    polls += 1
-    try {
-      const res = wxService.getMessages(wxid, sessionId, 30, undefined, true)
-      if (res.ok && res.messages) {
-        last = judge(res.messages)
-        readable = true
-      }
-    } catch {
-      /* 这一轮读失败：继续等到 deadline，读库失败本身不算发送失败 */
-    }
-    if (last && last.matched) return { status: 'verified', polls }
-    const left = deadline - Date.now()
-    if (left <= 0) break
-    await sleep(Math.min(interval, left))
+/** 读一次最近消息用于校验；读不到返回 null——"看不见"不等于"没变化" */
+function readForVerify(wxid: string, sessionId: string): ChatMessage[] | null {
+  try {
+    const res = wxService.getMessages(wxid, sessionId, 30, undefined, true)
+    return res.ok && res.messages ? res.messages : null
+  } catch {
+    return null
   }
-  if (!readable) return { status: 'unverifiable', reason: '发送后微信库不可读，无法确认', polls }
-  if (last && last.newOutgoing) {
-    return { status: 'unverified', reason: '会话里出现了新的我方消息，但内容未精确匹配', polls }
-  }
-  return {
-    status: 'missing',
-    reason: '发送后 ' + Math.round(timeoutMs / 1000) + ' 秒内该会话没有出现新的我方消息',
-    polls
-  }
+}
+
+/** 发送前没拍成水位：无从比较，判"无法校验"（不计熔断，也不误报成功） */
+function noWatermark(): LandedOutcome {
+  return { status: 'unverifiable', reason: '发送前未能拍下会话水位，无法确认', polls: 0 }
 }
 
 /**
@@ -494,13 +448,16 @@ async function drain(): Promise<void> {
             at: Date.now()
           }
         } else {
-          const v = await pollLanded(
-            job.wxid,
-            job.sessionId,
-            watermark,
-            verifyFileTimeoutMs(),
-            (msgs) => checkFileLanded(msgs, watermark, job.file!.kind, job.file!.name)
-          )
+          const v = watermark
+            ? await pollLanded<ChatMessage>({
+                read: () => readForVerify(job.wxid, job.sessionId),
+                judge: (msgs) => checkFileLanded(msgs, watermark, job.file!.kind, job.file!.name),
+                now: Date.now,
+                sleep,
+                intervalMs: verifyIntervalMs(),
+                timeoutMs: verifyFileTimeoutMs()
+              })
+            : noWatermark()
           result = settleOutcome(v, 'file', decision.name)
         }
       } else {
@@ -530,13 +487,16 @@ async function drain(): Promise<void> {
             at: Date.now()
           }
         } else {
-          const v = await pollLanded(
-            job.wxid,
-            job.sessionId,
-            watermark,
-            verifyTimeoutMs(),
-            (msgs) => checkTextLanded(msgs, watermark, job.text)
-          )
+          const v = watermark
+            ? await pollLanded<ChatMessage>({
+                read: () => readForVerify(job.wxid, job.sessionId),
+                judge: (msgs) => checkTextLanded(msgs, watermark, job.text),
+                now: Date.now,
+                sleep,
+                intervalMs: verifyIntervalMs(),
+                timeoutMs: verifyTimeoutMs()
+              })
+            : noWatermark()
           result = settleOutcome(v, 'text', decision.name)
         }
       }

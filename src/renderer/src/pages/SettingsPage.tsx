@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { SendStatusInfo } from '../../../shared/types'
+import type { SendOverview, SendStatusInfo } from '../../../shared/types'
 import { APP_NAME } from '../../../shared/appInfo'
 import WechatKeySection from '../components/settings/WechatKeySection'
 import CryptoCenterSection from '../components/settings/CryptoCenterSection'
@@ -274,6 +274,45 @@ function PaneTabs<T extends string>({
   )
 }
 
+/**
+ * 失败原因的显示名。
+ *
+ * send_log 里的失败原因存的是「稳定错误码 · 中文提示」，看板按 code 归并——所以这里要能把
+ * code 翻成人话。**只做显示**：未知 code 原样显示（比猜一个错的解释好），老记录的整串中文
+ * 失败原因也会原样透出。
+ */
+const REASON_LABELS: Record<string, string> = {
+  VERIFY_MISSING: '已发出，但库里没有新消息',
+  VERIFY_UNMATCHED: '已发出，但内容未逐字匹配',
+  VERIFY_UNAVAILABLE: '无法校验（库读不出来 / 没拍成水位）',
+  BODY_NOT_IN_INPUT: '正文没能进到输入框',
+  ATTACHMENT_MISSING: '图片/文件没能粘进输入框',
+  WRONG_CHAT: '打开的不是目标会话',
+  SEARCH_ROW_MISSING: '搜索结果里没找到该会话',
+  SEARCH_BOX_UNAVAILABLE: '微信搜索框打不开',
+  WINDOW_COVERED: '微信窗口被别的窗口盖住',
+  FOCUS_FAILED: '微信窗口没拿到前台焦点',
+  FOCUS_STOLEN: '发送过程中焦点被抢',
+  MOUSE_STOLEN: '发送过程中鼠标被移走',
+  CLIPBOARD_BUSY: '系统剪贴板被占用',
+  OCR_MISSING: '系统缺中文 OCR 组件',
+  OCR_FAILED: '截图识别失败',
+  SCREENSHOT_FAILED: '窗口截图失败',
+  MULTI_INSTANCE: '检测到多个微信实例',
+  WINDOW_NOT_FOUND: '没找到微信窗口',
+  USER_ACTIVE: '检测到你正在操作，已让路',
+  WORKSTATION_LOCKED: '电脑已锁屏',
+  LOCKED_BY_PEER: '另一个实例正在发送',
+  SCRIPT_ERROR: '注入脚本异常',
+  TIMEOUT: '注入超时',
+  STATE_UNKNOWN: '发送状态未知',
+  FILE_MISSING: '待发送的文件不存在'
+}
+
+function reasonLabel(reason: string): string {
+  return REASON_LABELS[reason] ?? reason
+}
+
 function SettingsPage(): React.JSX.Element {
   /** 外观主题：真源在 lib/appearance（localStorage），这里留一份 state 只为了让按钮选中态刷新 */
   const [themeMode, setThemeModeState] = useState<ThemeMode>(() => readThemeMode())
@@ -294,6 +333,7 @@ function SettingsPage(): React.JSX.Element {
   const [loaded, setLoaded] = useState(false)
   const [savedTip, setSavedTip] = useState('')
   const [sendStatus, setSendStatus] = useState<SendStatusInfo | null>(null)
+  const [sendOverview, setSendOverview] = useState<SendOverview | null>(null)
   const [aiTesting, setAiTesting] = useState(false)
   /** AI 运行与成本的范围：'run'=本次运行(内存态) / 数字=近 N 天(落库) */
   const [aiCostScope, setAiCostScope] = useState<'run' | 1 | 7 | 30>(7)
@@ -397,6 +437,12 @@ function SettingsPage(): React.JSX.Element {
     }
   }
 
+  /** 近 7 天发送质量：闭环校验通过率 + 失败原因 Top（来自 send_log 审计） */
+  const refreshSendOverview = async (): Promise<void> => {
+    const r = await replyApi?.overview().catch(() => null)
+    if (r?.ok && r.data) setSendOverview(r.data)
+  }
+
   useEffect(() => {
     void configApi?.getAll().then((cfg) => {
       setForm((prev) => {
@@ -428,6 +474,12 @@ function SettingsPage(): React.JSX.Element {
     void replyApi
       ?.getSendStatus()
       .then(setSendStatus)
+      .catch(() => undefined)
+    void replyApi
+      ?.overview()
+      .then((r) => {
+        if (r?.ok && r.data) setSendOverview(r.data)
+      })
       .catch(() => undefined)
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 挂载时一次性刷新缓存目录展示（异步回调后 setState）
     void refreshCachePath()
@@ -570,6 +622,7 @@ function SettingsPage(): React.JSX.Element {
     await replyApi?.resetCircuit()
     const s = await replyApi?.getSendStatus().catch(() => null)
     setSendStatus(s ?? null)
+    await refreshSendOverview()
   }
 
   /** 选择通道预设：仅自动填充官方接口地址（模型名不预置，留空待「获取模型」或手动填写） */
@@ -643,6 +696,16 @@ function SettingsPage(): React.JSX.Element {
   const modelCandidates = Array.from(
     new Set([...aiModels, form['ai.model']].filter((m) => typeof m === 'string' && m.trim() !== ''))
   ) as string[]
+
+  // 发送质量卡片：只做展示，数值全部来自 send_log 聚合（没数据时显示破折号而不是 0%）
+  const sendSent = sendOverview?.totals?.sent ?? 0
+  const sendFailed = sendOverview?.totals?.failed ?? 0
+  const sendBlocked = (sendOverview?.totals?.rejected ?? 0) + (sendOverview?.totals?.halted ?? 0)
+  const sendRate = sendOverview?.verifiedRate ?? null
+  const sendRateText = sendRate === null ? '—' : Math.round(sendRate * 100) + '%'
+  const sendUnverifiedText =
+    sendRate === null || sendSent === 0 ? '—' : String(Math.round(sendSent * (1 - sendRate)))
+  const sendFailReasons = sendOverview?.failReasons ?? []
 
   return (
     <div className="page-scroll">
@@ -1050,6 +1113,55 @@ function SettingsPage(): React.JSX.Element {
                     onChange={(v) => setNow('send.humanizeDelay', boolStr(v))}
                   />
                 </details>
+              </SettingsCard>
+
+              <SettingsCard
+                title="近 7 天发送质量"
+                desc="来自发送审计：闭环校验通过率与失败原因 Top（失败原因按稳定错误码归并，鼠标悬停看原始码）。"
+                extra={
+                  <button
+                    type="button"
+                    className="ui-btn is-ghost"
+                    onClick={() => void refreshSendOverview()}
+                  >
+                    刷新
+                  </button>
+                }
+              >
+                <div className="st-statbar">
+                  <div className="st-status">
+                    <div className="st-kv">
+                      <span>已发送</span>
+                      <span>{sendOverview ? sendSent : '—'}</span>
+                    </div>
+                    <div className="st-kv">
+                      <span>闭环校验通过率</span>
+                      <span>{sendRateText}</span>
+                    </div>
+                    <div className="st-kv">
+                      <span>未确认</span>
+                      <span>{sendUnverifiedText}</span>
+                    </div>
+                    <div className="st-kv">
+                      <span>失败 / 被拦</span>
+                      <span className={sendFailed > 0 ? 'st-bad' : undefined}>
+                        {sendOverview ? sendFailed + ' / ' + sendBlocked : '—'}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+                {sendFailReasons.length === 0 ? (
+                  <div className="st-hint">
+                    {sendOverview ? '近 7 天没有失败记录。' : '还没有读取到发送记录。'}
+                  </div>
+                ) : (
+                  sendFailReasons.map((r) => (
+                    <div className="st-kv" key={r.reason}>
+                      <span title={r.reason}>{reasonLabel(r.reason)}</span>
+                      <span>{r.count}</span>
+                    </div>
+                  ))
+                )}
               </SettingsCard>
             </div>
           )}

@@ -351,7 +351,7 @@ P1 删掉了第二套引擎（`ai/chat/service.ts`）与会话级能力挂载层
   出现变化（`Wait-WxDraftChange`，5 秒）才按回车；没变化就发 `Esc` 并以 `ATTACHMENT_MISSING` 失败（可安全重试，
   因为这次什么都没发出去）。**探针自己失败（截不到图）一律放行**——看不见不等于没发生。用像素不用 OCR 的原因：
   粘进去的图片根本没有文字，文件也只剩一个文件名卡片。
-- **审计**：全部发送写 `send_log`（mode/source/result/verified/error_reason），error_reason 存「CODE · 中文提示」，看板按 CODE 分组出「闭环校验通过率 / 失败原因 Top」（老记录没有 code，退回整串分组，两种口径共存）。
+- **审计与观测**：全部发送写 `send_log`（mode/source/result/verified/error_reason），error_reason 存「CODE · 中文提示」。  「设置 → 发送 → 近 7 天发送质量」读 `cs:reply:overview`：已发送 / 闭环校验通过率 / 未确认 / 失败，以及按 **CODE** 归并的失败原因 Top  （老记录没有 code 时退回整串分组，两种口径共存；界面把 code 翻成人话，悬停看原始码）。
 
 ### 7.1 为什么这条链路要按「发出去收不回」来设计
 
