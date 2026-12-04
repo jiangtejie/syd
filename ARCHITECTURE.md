@@ -313,8 +313,20 @@ P1 删掉了第二套引擎（`ai/chat/service.ts`）与会话级能力挂载层
 
 - **全局串行队列**：注入是独占资源，排队逐个执行。
 - **注入引擎**：`injector.ts` 调 PowerShell（`resources/ps/wechat-inject.ps1`）→ Win32 找窗口 → 抢前台 → `Ctrl+F` 搜会话 → 剪贴板粘贴 → Enter。
+- **让开自己**：注入期间把本应用窗口最小化（仅当它**可见且在前台**，`inject.yieldWindow`，默认开）。
+  生产环境里挡在微信前面的往往就是本应用，而 Windows 不允许后台进程从别的应用手里抢前台——
+  脚本会拍到自己、按键也会落在自己身上。恢复放在 `injector.ts` 的 `finally` 里（不是 PowerShell
+  子进程），所以子进程被超时杀掉也不会把窗口留在最小化；用户自己收起的窗口不会被我们还回来。
 - **闸门与会话策略**：`sendGate.ts` 决定「AI 是否可发 / 是否需人工审批」——总开关 `send.agentEnabled`，逐次审批跟随统一的工具审批策略（`wb.approval.*`；旧 `send.approve=0` 仍视为免确认）。
 - **频控与熔断**：日上限（默认 200）、拟人化延迟；发送后回查微信库做**闭环校验**，连续失败自动熔断。
+- **闭环校验 = 水位**（`guard.ts` 的 `pickWatermark` / `checkTextLanded` / `checkFileLanded`）：
+  发送**前**拍该会话的「最大 `sort_seq` + 该序号上的 `(sortSeq,localId)` 身份集合」，发送后按 1s 轮询
+  （文本 10s、文件 12s），只认**严格越过水位**的新我方消息。并列 `sort_seq` 靠身份集合排除，
+  所以「刚发出去、序号恰好与上一条相同」不会被判成旧消息；反过来，**水位之前**就存在的同文消息
+  也不可能冒充这一次发送。判据不看 `create_time` 与本地时钟的差值（微信是服务端时间，几秒偏差
+  就把刚发的筛掉）。校验结论分四种：`verified`（内容/类型对上）、`unverified`（有新我方消息但内容
+  没对上）、`missing`（超时且确认没有新消息）、`unverifiable`（没拍成水位/库读不出来）。
+  **只有 `missing` 计入熔断**——读库失败是我们的观测能力问题，不是微信没发出去。
 - **风控闸门（服务器侧「像不像人」，纯函数 + 自检）**：
   ① **同会话连发**：同一会话在 90 秒窗口内最多 3 条（`send.sessionBurstWindowSec` / `send.sessionBurstMax`），
   第 4 条即拦。口径刻意不做「两条之间硬间隔 N 秒」——客户追问、客服补一条，人 20 秒内回两条很正常，
@@ -323,7 +335,23 @@ P1 删掉了第二套引擎（`ai/chat/service.ts`）与会话级能力挂载层
   比较用 `normalizeForCompare`（去空白/零宽、只比前 80 字），同文案换个称呼前缀也算同一条。
   两者都**只拒绝、不排队等待**：队列是串行的，等 90 秒会把后面所有任务一起拖住，而且渲染端 60s 就超时；
   拦截统一记 `send_log`（status=rejected）并回中文原因。设置在「设置 → 发送」里可调，0 = 关闭。
-- **审计**：全部发送写 `send_log`（mode/source/result/verified/error_reason），看板据此出「闭环校验通过率 / 失败原因 Top」。
+- **失败码与重试矩阵**：脚本的每个失败点由一个纯函数 `Get-WxErrorCode` 归到稳定 code
+  （`WINDOW_COVERED` / `SEARCH_ROW_MISSING` / `WRONG_CHAT` / `FOCUS_STOLEN` / `STATE_UNKNOWN` / `TIMEOUT` …），
+  `guard.ts` 的 `retryPolicyFor` 决定「能不能重试 / 等多久 / 计不计熔断」——改一句提示文案不再
+  影响重试语义；只有拿不到 code 的路径才退回字符串判据。口径：**只有「还没按回车」的失败可重试**；
+  `BODY_NOT_IN_INPUT` 与 `OCR_MISSING` 计入熔断（链路根本干不了活），用户操作 / 锁屏 / 被遮挡不计数。
+- **跨进程发送锁**：注入是「抢键盘 + 改剪贴板」的独占动作，而 `requestSingleInstanceLock` 只防「同一个
+  安装包开两份」——打包版 + 开发版、或两个 Windows 会话照样会同时驱动同一块桌面。现在每次发送前在
+  `%TEMP%\wechat-cs-send.lock` 上抢锁（**会话级**而非 userData 级：打包版与开发版的 userData 不同，
+  放 userData 等于各锁各的，正好漏掉要防的场景）（`wx` 独占创建，被抢再判一次），锁内记 `pid/since`；持有者已死或超过 2 分钟
+  未释放则接管（崩溃后不会永久卡死），释放时只删自己的锁。拿不到锁 → 本条 `rejected/LOCKED_BY_PEER`，
+  宁可少发一条，也不让两个实例同时打字。
+- **附件的回车闸**：文件/图片以前粘完直接按回车——粘不进去就是在空输入框上按回车，外面还记一条「已发送」。
+  现在粘贴前先拍一次输入框底部条带的像素签名（`Get-WxComposerBandRect` + `Get-WxDraftSignature`），粘贴后轮询到条带
+  出现变化（`Wait-WxDraftChange`，5 秒）才按回车；没变化就发 `Esc` 并以 `ATTACHMENT_MISSING` 失败（可安全重试，
+  因为这次什么都没发出去）。**探针自己失败（截不到图）一律放行**——看不见不等于没发生。用像素不用 OCR 的原因：
+  粘进去的图片根本没有文字，文件也只剩一个文件名卡片。
+- **审计**：全部发送写 `send_log`（mode/source/result/verified/error_reason），error_reason 存「CODE · 中文提示」，看板按 CODE 分组出「闭环校验通过率 / 失败原因 Top」（老记录没有 code，退回整串分组，两种口径共存）。
 
 ### 7.1 为什么这条链路要按「发出去收不回」来设计
 
@@ -338,10 +366,11 @@ P1 删掉了第二套引擎（`ai/chat/service.ts`）与会话级能力挂载层
         ↓ 通过
 注入（PS：微信实例检测 → 抬窗+点开搜索框 → OCR 定位结果行并点击 → OCR 读回会话标题校验 → 清空输入框 → 粘贴正文 → Enter）
         ↓ 只在「还没输入正文」的阶段失败才安全重试一次（抢前台/剪贴板/搜索框没开/截图失败/打错会话）
-闭环校验（读微信库）
-  ├─ 文本归一化后命中       → 已发送（verified）
-  ├─ 有新发出消息但文本不同 → 视为已发送（未逐字校验），**不熔断**
-  └─ 会话里没有新消息       → 失败，连续 2 次熔断（**熔断状态持久化，重启仍拦截**）
+闭环校验（发送前拍 sort_seq 水位 → 注入 → 1s 轮询 10s/12s，只认越过水位的新我方消息）
+  ├─ 内容/类型命中           → 已发送（verified）
+  ├─ 有新我方消息但内容不同  → 已发送（未逐字校验），**不熔断**
+  ├─ 没拍成水位 / 库读不出来 → 已发送（无法校验），**不熔断**（这是观测能力问题，不是发送失败）
+  └─ 超时且确认没有新消息     → 失败，连续 2 次熔断（**熔断状态持久化，重启仍拦截**）
 ```
 
 其他配套：队列上限 20（防雪崩）、渲染端 60s 超时兜底（防 `sending` 卡死导致全站发不出）、
@@ -368,6 +397,11 @@ P1 删掉了第二套引擎（`ai/chat/service.ts`）与会话级能力挂载层
 
 #### 7.1.2 打开会话：微信 4.x 只能「看着点」（`resources/ps/wechat-ocr.ps1`）
 
+**先判「要不要搜」**：同一会话连发时，脚本先只读**一帧**会话标题（`wx-reuse.png`），标题严格匹配目标
+（≥0.8）且没有被会话列表里更近的名字压过时，直接进入粘贴——跳过下面第 1–4 步（两次点击、三张截图、
+两次清空）。证明不了就照旧完整搜索，**一个字都不会先打出去**。缓存由主进程持有（`send.reuseChatSec`，
+默认 60 秒，0 = 关闭），注入失败即清空——窗口状态未明时不拿旧标题去赌。
+
 「搜会话名 → 回车」在微信 4.x 上**必然打开错东西**：搜索面板最上面是「搜索网络结果」加两条联想词，
 回车命中的第一行从来不是群聊。而 4.x 是自绘界面（UI Automation 只暴露一个 `MMUIRenderSubWindow`），
 3.x 时代那套「UIA 读列表 + 选中行」的写法在 4.x 上直接失效。所以打开动作是：
@@ -393,11 +427,14 @@ P1 删掉了第二套引擎（`ai/chat/service.ts`）与会话级能力挂载层
 5. 通过后才清空聊天输入框（避免把别人的草稿一起发出去）→ 粘贴正文 → Enter。
 
 **三道闸门，失败方向一律是「不发」**：① 点击前校验坐标真的落在微信窗口上（`Resolve-WxClickPoint`，
-窗口被移出屏幕/太小时直接拒绝，绝不点进别的程序）；② 打开会话后 OCR 读回**会话标题**并与会话全表做最近邻
+窗口被移出屏幕/被别的窗口占住时**直接拒绝**，绝不改点标题栏——那会把「被遮挡」伪装成「搜索框没打开」）；② 打开会话后 OCR 读回**会话标题**并与会话全表做最近邻
 比对；③ 输入正文后 OCR 读回**聊天输入框**（长正文会滚动，判据接受任意可见片段），对不上就不按回车。
 锁屏（`GetForegroundWindow()==0`）直接给明确错误，不做无谓的重试。
 
-失败时的截图（`wx-last-search.png` / `wx-after-click.png` / `wx-last-opened.png` / `wx-before-enter.png`）留在 `userData/inject-shots/`，
+> 遮挡探针覆盖标题栏 / 搜索条 / 下拉结果 / 输入框四条带（`Get-WxCoverProbePoints`，六点采样），并跳过桌面、任务栏与输入法（`Test-WxBenignOverlay`）——只探标题栏与搜索框两点时，盖在结果面板上的浮层会被当成微信自己的画面，最后以「找不到结果行」收场。
+> 抢不到前台也**不再报成「被遮挡」**：没有别的窗口在顶上时，错误串直接说「微信窗口没能拿到前台焦点」（模态/UAC/全屏/锁屏）。
+
+每次发送的诊断落在 `userData/inject-shots/<yyyyMMdd-HHmmss>-<4位随机>/` 一个目录里（整目录回放，不再互相覆盖）：截图 `wx-*.png`、每帧 OCR 的文本行 `ocr-*.json`（搜索探针 / 结果 / 会话标题 / 输入框 / 复用帧）、阶段时间线 `phase.log`、以及给进程层判断「回车按没按」的 `wx-phase.txt`。注入失败时日志里会打出这个目录，可以直接看微信当时到底显示了什么、又被识别成了什么。目录名**故意不带会话 id**（截图里已经有客户名，路径不该再泄一份）。保留策略按目录滚动（`wechat.injectShotsKeepFiles` 现在指目录数，默认 20；`wechat.injectShotsKeepDays` 默认 3 天），老版本散在根目录的截图仍按文件清理，升级不用迁移。
 可以直接看微信当时到底显示了什么。诊断：`-Action list`（微信实例）、`-Action open -Target 群名`
 （只打开并读回标题，绝不输入正文）。
 
@@ -600,7 +637,7 @@ schema 分三层，改表前先判断属于哪一层（见 `db/schema/`）：
 | 分组 | 键 |
 | --- | --- |
 | AI | `ai.enabled/baseUrl/apiKey/model/temperature/agent/nativeTools`、`wb.allowReasoner`、`wb.skills.enabled/maxOn`、`wb.approval.mode/allow/deny`、`cap.disable` |
-| 发送 | `send.agentEnabled`、`send.dailyLimit`、`send.humanizeDelay`、`send.halted`、`inject.enabled` |
+| 发送 | `send.agentEnabled`、`send.dailyLimit`、`send.humanizeDelay`、`send.halted`、`inject.enabled`、`send.verifyIntervalMs`（默认 1000）、`send.verifyTimeoutMs`（默认 10000）、`send.verifyFileTimeoutMs`（默认 12000）、`send.reuseChatSec`（默认 60，0=不复用）、`inject.yieldWindow`（默认开）、`inject.idleTimeoutMs`（默认 15000） |
 | 检索 | `search.enabled`、`search.indexDays`、`search.pending:<wxid>` |
 | 群问题 | `monitor.scope`、`issue.autoScan.enabled`、`monitor.autoCloseHours`、`monitor.alertSound` |
 | 飞书 | `lark.appId`、`lark.appSecret`、`feishu.notify.enabled/targets/events/dailyLimit`、`lark.digest.*`、`lark.person.*` |

@@ -1,5 +1,5 @@
-import type { SendResult, SendStatusInfo } from '../../../shared/types'
-import { sendToChat, sendFileToChat, injectEnabled } from '../wechat/injector'
+import type { ChatMessage, SendResult, SendStatusInfo } from '../../../shared/types'
+import { sendToChat, sendFileToChat, injectEnabled, type InjectContext } from '../wechat/injector'
 import * as wxService from '../wechat/wxService'
 import {
   insertSendLog,
@@ -10,12 +10,20 @@ import {
 import { getConfigNumber, getConfigBoolean, setConfig } from '../../db/repos/config'
 import {
   pickUniqueTarget,
-  textMatchesSent,
+  retryPolicyFor,
+  shouldReuseChat,
+  pickWatermark,
+  checkTextLanded,
+  checkFileLanded,
   sessionBurstCheck,
   contentDupCheck,
-  type GuardSession
+  type GuardSession,
+  type SendWatermark,
+  type LandedResult,
+  type OpenedChat
 } from './guard'
 import { createLogger } from '../logging'
+import { acquireSendLock } from './lock'
 
 const sendLog = createLogger('send')
 
@@ -54,11 +62,33 @@ const FAIL_THRESHOLD = 2
 /** 队列上限：人工 + AI 工具 + 值班通道都可能入队，堆太多只会雪崩 */
 const MAX_QUEUE = 20
 /**
- * 「注入成功但库里没匹配到文本」时，是否还看会话里有没有新发出的消息：
- * 有 → 判为已发送（未逐字校验）；没有 → 才算真失败并计入熔断。
- * 这样避免「微信截断/换行差异」把正常发送误判成失败、进而误熔断。
+ * 闭环校验（水位）。
+ *
+ * 发送前拍 {最大 sort_seq + 该序号上的身份集合}，发送后轮询，只认**严格越过水位**的
+ * 新我方消息——注入返回时微信往往还没落库，所以必须等；而「两分钟内任意我方消息」这种
+ * 时间窗兜底会把失败记成成功，已删除（见 guard.ts 的 checkTextLanded）。
+ *
+ * 间隔/上限可配置：微信库是 SQLCipher，每次读都要开关库，间隔不要调到 200ms 以下。
  */
-const VERIFY_NEW_MSG_WINDOW_MS = 120_000
+function verifyIntervalMs(): number {
+  return Math.max(200, getConfigNumber('send.verifyIntervalMs', 1000))
+}
+function verifyTimeoutMs(): number {
+  return Math.max(0, getConfigNumber('send.verifyTimeoutMs', 10_000))
+}
+/** 文件比文本落库慢，给更长的上限 */
+function verifyFileTimeoutMs(): number {
+  return Math.max(0, getConfigNumber('send.verifyFileTimeoutMs', 12_000))
+}
+
+type LandedStatus = 'verified' | 'unverified' | 'missing' | 'unverifiable'
+
+interface LandedOutcome {
+  status: LandedStatus
+  reason?: string
+  /** 轮询了几次（写日志，便于判断该不该调间隔） */
+  polls: number
+}
 
 const queue: SendJob[] = []
 let draining = false
@@ -80,6 +110,17 @@ function hydrateOnce(): void {
     /* 数据库尚未就绪：下一次调用再试 */
     hydrated = false
   }
+}
+
+/**
+ * 上一次真正打开的会话（用于"同一会话连发"跳过搜索）。
+ * 只在注入成功时记录、失败时清空：窗口状态未明时不该拿旧标题去赌一次复用。
+ */
+let lastOpenedChat: OpenedChat | null = null
+
+/** 复用窗口秒数（0 = 关闭复用，每次都重新搜索） */
+function reuseTtlMs(): number {
+  return Math.max(0, getConfigNumber('send.reuseChatSec', 60)) * 1000
 }
 
 /** 会话列表短缓存：一轮批量发送不必每个任务都读一次库 */
@@ -120,74 +161,68 @@ function dailyLimit(): number {
 }
 
 /**
- * 闭环校验：发完查微信库确认消息真的落地。
- *
- * 两种"没匹配到"要分开看，否则会误熔断：
- * - 会话里**没有**新发出的消息 → 真失败（计入熔断）；
- * - 有新的我方消息、只是文本没逐字匹配（微信截断/换行/表情差异）→ 判为已发送（未逐字校验），不计熔断。
+ * 发送前拍水位。读不到库返回 null：调用方据此判「无法校验」，既不误报成功也不计入熔断。
+ * skipEnrich=true：只要元信息，别为了校验去开联系人库。
  */
-async function verifySend(
-  wxid: string,
-  sessionId: string,
-  text: string,
-  sinceMs: number
-): Promise<{ verified: boolean; verifiable: boolean; sawOutgoing?: boolean; reason?: string }> {
+function readWatermark(wxid: string, sessionId: string): SendWatermark | null {
   try {
-    const res = await wxService.getMessages(wxid, sessionId, 30)
-    if (!res.ok || !res.messages) {
-      return { verified: false, verifiable: false, reason: res.error || '微信库不可读' }
-    }
-    const mine = res.messages.filter((m) => m.isSend)
-    const hit = mine
-      .slice(-5)
-      .some((m) => textMatchesSent(m.parsedContent || m.rawContent || '', text))
-    if (hit) return { verified: true, verifiable: true }
-    const sawOutgoing = mine.some((m) => m.createTime >= sinceMs - VERIFY_NEW_MSG_WINDOW_MS)
-    return {
-      verified: false,
-      verifiable: true,
-      sawOutgoing,
-      reason: sawOutgoing
-        ? '会话里有新发出的消息，但文本未逐字匹配'
-        : '未在会话最近消息中发现新发出的内容'
-    }
-  } catch (e) {
-    return {
-      verified: false,
-      verifiable: false,
-      reason: e instanceof Error ? e.message : '校验失败'
-    }
+    const res = wxService.getMessages(wxid, sessionId, 20, undefined, true)
+    if (!res.ok || !res.messages) return null
+    return pickWatermark(res.messages)
+  } catch {
+    return null
   }
 }
 
-/** 文件/图片弱校验:最近已发消息中是否出现图片(3)或文件(49)类;仅作提示不作熔断依据 */
-async function verifyFileSend(
+/**
+ * 发送后轮询水位，直到判据满足或超时。
+ *
+ * 判据只看「水位之后有没有出现新我方消息」，不看 create_time 与本地时钟的差值——微信的
+ * create_time 是服务端时间，机器时钟有几秒偏差就会把刚发的消息筛掉。
+ *
+ * 返回四种状态，调用方据此决定「成功 / 未确认 / 失败 / 无法校验」：
+ * - verified    : 内容/类型匹配（唯一算真正成功的一种）
+ * - unverified  : 有新我方消息但内容没对上 → 记为已发送未确认，不计熔断
+ * - missing     : 超时了会话里仍没有新我方消息 → 真失败，计熔断
+ * - unverifiable: 发送前没拍成水位，或发送后库一直读不出来 → 乐观记未确认，不计熔断
+ */
+async function pollLanded(
   wxid: string,
   sessionId: string,
-  kind: 'image' | 'file'
-): Promise<{ verified: boolean; verifiable: boolean; reason?: string }> {
-  try {
-    const res = await wxService.getMessages(wxid, sessionId, 30)
-    if (!res.ok || !res.messages) {
-      return { verified: false, verifiable: false, reason: res.error || '微信库不可读' }
+  wm: SendWatermark | null,
+  timeoutMs: number,
+  judge: (msgs: ChatMessage[]) => LandedResult
+): Promise<LandedOutcome> {
+  if (!wm) return { status: 'unverifiable', reason: '发送前未能拍下会话水位，无法确认', polls: 0 }
+  const interval = verifyIntervalMs()
+  const deadline = Date.now() + timeoutMs
+  let polls = 0
+  let last: LandedResult | null = null
+  let readable = false
+  for (;;) {
+    polls += 1
+    try {
+      const res = wxService.getMessages(wxid, sessionId, 30, undefined, true)
+      if (res.ok && res.messages) {
+        last = judge(res.messages)
+        readable = true
+      }
+    } catch {
+      /* 这一轮读失败：继续等到 deadline，读库失败本身不算发送失败 */
     }
-    const recent = res.messages.filter((m) => m.isSend).slice(-6)
-    const hit = recent.some((m) => {
-      if (m.localType === 3) return kind === 'image'
-      if (m.localType === 49) return true
-      return false
-    })
-    return {
-      verified: hit,
-      verifiable: true,
-      reason: hit ? undefined : '未在最近消息中发现图片/文件类消息'
-    }
-  } catch (e) {
-    return {
-      verified: false,
-      verifiable: false,
-      reason: e instanceof Error ? e.message : '校验失败'
-    }
+    if (last && last.matched) return { status: 'verified', polls }
+    const left = deadline - Date.now()
+    if (left <= 0) break
+    await sleep(Math.min(interval, left))
+  }
+  if (!readable) return { status: 'unverifiable', reason: '发送后微信库不可读，无法确认', polls }
+  if (last && last.newOutgoing) {
+    return { status: 'unverified', reason: '会话里出现了新的我方消息，但内容未精确匹配', polls }
+  }
+  return {
+    status: 'missing',
+    reason: '发送后 ' + Math.round(timeoutMs / 1000) + ' 秒内该会话没有出现新的我方消息',
+    polls
   }
 }
 
@@ -207,16 +242,88 @@ function isRetryableInjectError(error: string | undefined): boolean {
   )
 }
 
-/** 带一次安全重试的注入 */
-async function injectWithRetry<T extends { ok: boolean; error?: string }>(
+/**
+ * 带一次安全重试的注入。
+ *
+ * 能不能重试、等多久，一律查 code 表（guard.ts 的 retryPolicyFor）；只有拿不到 code 的
+ * 情况（老脚本 / 解析失败）才退回字符串判据。这样改一句提示文案不会悄悄改掉重试语义。
+ */
+async function injectWithRetry<T extends { ok: boolean; error?: string; code?: string }>(
   run: () => Promise<T>,
   label: string
 ): Promise<T> {
   const first = await run()
-  if (first.ok || !isRetryableInjectError(first.error)) return first
-  sendLog.warn(`注入失败将重试一次（${label}）: ${first.error}`)
-  await sleep(1500)
+  if (first.ok) return first
+  const policy = retryPolicyFor(first.code)
+  const retryable = policy ? policy.retryable : isRetryableInjectError(first.error)
+  if (!retryable) return first
+  const wait = policy ? policy.retryAfterMs : 1500
+  sendLog.warn(`注入失败将重试一次（${label}，${first.code ?? 'no-code'}）: ${first.error}`)
+  await sleep(wait)
   return run()
+}
+
+/**
+ * 注入失败是否计入熔断，也只看 code 表。
+ *
+ * 用户正在操作 / 锁屏 / 被遮挡是一次性的环境问题，拿它们计数会让通道停在一个无解的状态；
+ * 而"缺 OCR 组件""正文进不了输入框"说明链路根本干不了活，连续两次就该停下来让人看。
+ */
+function noteInjectFailure(code: string | undefined): void {
+  const policy = retryPolicyFor(code)
+  if (!policy?.countsTowardsBreaker) return
+  failStreak += 1
+  if (failStreak >= FAIL_THRESHOLD) {
+    halted = true
+    setConfig('send.halted', '1')
+    sendLog.error(`注入连续失败（${code}），已熔断：确认环境后到「设置 → 发送」复位`)
+  }
+}
+
+/**
+ * 校验结果 → 发送结果。
+ *
+ * 只有 missing（超时且确认会话里没有新我方消息）才算失败并计入熔断；读库失败/没拍成水位
+ * 记「已发送未确认」——那是我们的观测能力问题，不是微信没发出去，不能拿它触发熔断。
+ */
+function settleOutcome(v: LandedOutcome, label: string, target: string): SendResult {
+  const at = Date.now()
+  if (v.status === 'verified') {
+    failStreak = 0
+    return { ok: true, status: 'sent', verified: true, at }
+  }
+  if (v.status === 'unverified' || v.status === 'unverifiable') {
+    failStreak = 0
+    sendLog.info(
+      `发送未确认（${v.status}：${v.reason ?? ''}；polls=${v.polls}）${label} target=${target.slice(0, 24)}`
+    )
+    return {
+      ok: true,
+      status: 'sent',
+      verified: false,
+      code: v.status === 'unverified' ? 'VERIFY_UNMATCHED' : 'VERIFY_UNAVAILABLE',
+      at
+    }
+  }
+  failStreak += 1
+  if (failStreak >= FAIL_THRESHOLD) {
+    halted = true
+    setConfig('send.halted', '1')
+  }
+  return {
+    ok: false,
+    status: 'failed',
+    code: 'VERIFY_MISSING',
+    error: v.reason || '发送未确认',
+    verified: false,
+    at
+  }
+}
+
+/** 审计用失败原因：`CODE · 中文提示`，看板按 code 分组（提示里带窗口标题等诊断信息） */
+function formatErrorReason(result: SendResult): string | undefined {
+  if (result.code && result.error) return result.code + ' · ' + result.error
+  return result.code || result.error
 }
 
 async function drain(): Promise<void> {
@@ -264,9 +371,14 @@ async function drain(): Promise<void> {
     // 比目标更接近别的会话名就中止——这是发错群前的最后一道闸门。
     const sessions = guardSessions(job.wxid)
     const decision = pickUniqueTarget(sessions, job.sessionId, job.targetName)
-    const injectCtx = {
+    const injectCtx: InjectContext = {
       names: sessions.map((s) => s.displayName),
-      isGroup: /@chatroom$/i.test(job.sessionId)
+      isGroup: /@chatroom$/i.test(job.sessionId),
+      // 同一会话连发：先只读一帧会话标题，证明是它就直接粘贴（省掉两次点击 + 三张截图）；
+      // 证明不了就退回完整搜索，一个字都不会打出去。
+      assumeOpen: shouldReuseChat(lastOpenedChat, job.wxid, job.sessionId, at, reuseTtlMs())
+        ? lastOpenedChat!.title
+        : undefined
     }
     if (!decision.ok) {
       sendLog.warn(`发送已拦截（目标不唯一）: ${decision.error ?? ''}`)
@@ -330,78 +442,115 @@ async function drain(): Promise<void> {
     // 拟人化延迟
     await sleep(humanDelay())
 
+    // 跨进程互斥：注入是"抢键盘 + 改剪贴板"的独占动作。requestSingleInstanceLock 只能防
+    // "同一个安装包开两份"，打包版 + 开发版（或两个 Windows 会话）照样会同时驱动同一块桌面，
+    // 两边互相抢焦点、互相覆盖剪贴板。拿不到锁就让路——宁可少发一条，也不两个实例同时打字。
+    const sendLock = acquireSendLock()
+    if (!sendLock) {
+      sendLog.warn('另一个实例正在发送，本条让路')
+      job.resolve({
+        ok: false,
+        status: 'rejected',
+        code: 'LOCKED_BY_PEER',
+        error: '另一个实例正在发送微信消息（发送锁被占用），本条未执行',
+        verified: false,
+        at
+      })
+      continue
+    }
+
     let result: SendResult
     /** 注入脚本 OCR 读回的「实际打开会话」,写进日志便于事后审计 */
     let openedChat = ''
-    if (job.file) {
-      // 图片/文件发送:注入后等待微信落库,再做“种类级”弱校验(文件无正文可比,不参与熔断)
-      const inject = await injectWithRetry(
-        () => sendFileToChat(decision.name, job.file!.path, job.file!.kind, injectCtx),
-        'file'
-      )
-      openedChat = inject.opened ?? ''
-      if (!inject.ok) {
-        result = {
-          ok: false,
-          status: 'failed',
-          error: inject.error || '注入失败',
-          verified: false,
-          at: Date.now()
-        }
-      } else {
-        await sleep(900)
-        const v = await verifyFileSend(job.wxid, job.sessionId, job.file.kind)
-        if (v.verified) {
-          failStreak = 0
-          result = { ok: true, status: 'sent', verified: true, at: Date.now() }
-        } else {
-          // 文件消息在库内字段差异大,未匹配到不视为失败,乐观标记
-          result = { ok: true, status: 'sent', verified: false, at: Date.now() }
-        }
-      }
-    } else {
-      const inject = await injectWithRetry(
-        () => sendToChat(decision.name, job.text, injectCtx),
-        'text'
-      )
-      openedChat = inject.opened ?? ''
-      if (!inject.ok) {
-        result = {
-          ok: false,
-          status: 'failed',
-          error: inject.error || '注入失败',
-          verified: false,
-          at: Date.now()
-        }
-      } else {
-        // 注入成功 → 闭环校验（文本未逐字匹配但会话里确有新发出消息 → 视为已发送，不熔断）
-        const v = await verifySend(job.wxid, job.sessionId, job.text, at)
-        if (v.verified) {
-          failStreak = 0
-          result = { ok: true, status: 'sent', verified: true, at: Date.now() }
-        } else if (v.verifiable && v.sawOutgoing) {
-          failStreak = 0
-          sendLog.info(`发送未逐字校验（${v.reason ?? ''}）target=${decision.name.slice(0, 24)}`)
-          result = { ok: true, status: 'sent', verified: false, at: Date.now() }
-        } else if (v.verifiable) {
-          // 会话里没有新发出的消息 → 真失败，熔断计数
-          failStreak += 1
-          if (failStreak >= FAIL_THRESHOLD) {
-            halted = true
-            setConfig('send.halted', '1')
-          }
+
+    try {
+      // 水位必须在注入之前拍：消息一旦发出，库里的顶部就已经包含新行了
+      const watermark = readWatermark(job.wxid, job.sessionId)
+
+      if (job.file) {
+        const inject = await injectWithRetry(
+          () => sendFileToChat(decision.name, job.file!.path, job.file!.kind, injectCtx),
+          'file'
+        )
+        openedChat = inject.opened ?? ''
+        // 记住这次真正打开的会话：下一条同会话消息据此决定"读一帧标题就发"还是重新搜索。
+        // 注入失败说明窗口状态未明，直接清空——宁可多搜一次，也不拿旧标题去赌。
+        lastOpenedChat = inject.ok
+          ? {
+              wxid: job.wxid,
+              sessionId: job.sessionId,
+              title: openedChat || decision.name,
+              at: Date.now()
+            }
+          : null
+        if (!inject.ok) {
+          noteInjectFailure(inject.code)
           result = {
             ok: false,
             status: 'failed',
-            error: v.reason || '发送未确认',
+            code: inject.code,
+            error: inject.error || '注入失败',
             verified: false,
             at: Date.now()
           }
         } else {
-          // 无法校验（解密层未接入等）→ 乐观标记 sent，不熔断
-          result = { ok: true, status: 'sent', verified: false, at: Date.now() }
+          const v = await pollLanded(
+            job.wxid,
+            job.sessionId,
+            watermark,
+            verifyFileTimeoutMs(),
+            (msgs) => checkFileLanded(msgs, watermark, job.file!.kind, job.file!.name)
+          )
+          result = settleOutcome(v, 'file', decision.name)
+        }
+      } else {
+        const inject = await injectWithRetry(
+          () => sendToChat(decision.name, job.text, injectCtx),
+          'text'
+        )
+        openedChat = inject.opened ?? ''
+        // 记住这次真正打开的会话：下一条同会话消息据此决定"读一帧标题就发"还是重新搜索。
+        // 注入失败说明窗口状态未明，直接清空——宁可多搜一次，也不拿旧标题去赌。
+        lastOpenedChat = inject.ok
+          ? {
+              wxid: job.wxid,
+              sessionId: job.sessionId,
+              title: openedChat || decision.name,
+              at: Date.now()
+            }
+          : null
+        if (!inject.ok) {
+          noteInjectFailure(inject.code)
+          result = {
+            ok: false,
+            status: 'failed',
+            code: inject.code,
+            error: inject.error || '注入失败',
+            verified: false,
+            at: Date.now()
+          }
+        } else {
+          const v = await pollLanded(
+            job.wxid,
+            job.sessionId,
+            watermark,
+            verifyTimeoutMs(),
+            (msgs) => checkTextLanded(msgs, watermark, job.text)
+          )
+          result = settleOutcome(v, 'text', decision.name)
         }
       }
+    } catch (e) {
+      result = {
+        ok: false,
+        status: 'failed',
+        code: 'SCRIPT_ERROR',
+        error: e instanceof Error ? e.message : '发送执行异常',
+        verified: false,
+        at: Date.now()
+      }
+    } finally {
+      sendLock.release()
     }
 
     // 审计落库(auditText 在闸门前就算好了,风控用同一份文案)
@@ -411,7 +560,7 @@ async function drain(): Promise<void> {
       mode: job.mode,
       source: job.source,
       result: result.status,
-      errorReason: result.error,
+      errorReason: formatErrorReason(result),
       verified: result.verified,
       createdAt: at
     })
@@ -419,7 +568,7 @@ async function drain(): Promise<void> {
       `发送完成 ${job.source}/${job.mode} target=${job.targetName.slice(0, 24)} item=${auditText.slice(
         0,
         100
-      )} => status=${result.status} verified=${result.verified ?? 'n/a'}${
+      )} => status=${result.status} verified=${result.verified ?? 'n/a'} elapsed=${Date.now() - at}ms${
         openedChat ? ` opened=${openedChat.slice(0, 40)}` : ''
       }${result.error ? ` err=${result.error.slice(0, 200)}` : ''}`
     )

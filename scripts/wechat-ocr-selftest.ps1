@@ -120,6 +120,13 @@ Check ($inside[0] -eq 1130 -and $inside[1] -eq 552) 'a point inside the window i
 $outside = Resolve-WxClickPoint -Rect $rc -X 5000 -Y 9000 -OwnerPid 0
 Check ($outside[0] -le 1792 -and $outside[1] -le 1192 -and $outside[0] -ge 1008 -and $outside[1] -ge 508) 'a point outside the window is clamped inside it' ($outside -join ',')
 Check ($null -eq (Resolve-WxClickPoint -Rect @(0, 0, 10, 10) -X 5 -Y 5 -OwnerPid 0)) 'a window too small to click safely returns nothing (caller aborts)'
+# A point we do not own is refused outright. It used to be redirected to the middle of the
+# title bar "so the click still lands on WeChat", which turned a covered search box into a
+# title-bar click and reported "the search box did not open" much later.
+Check (Test-WxPointOwned -At 'pid=42 cls=Qt51514QWindowIcon title=[]' -OwnerPid 42) 'a point owned by WeChat is accepted'
+Check (-not (Test-WxPointOwned -At 'pid=7 cls=Chrome_WidgetWin_1 title=[app]' -OwnerPid 42)) 'a point sitting on another application is refused'
+Check (-not (Test-WxPointOwned -At 'none' -OwnerPid 42)) 'no window under the point (bare desktop) is refused'
+Check (Test-WxPointOwned -At 'none' -OwnerPid 0) 'OwnerPid 0 still means "on-screen verification skipped"'
 
 # the chat input read back before Enter
 $body = $fx.headerLinesOk[1].text
@@ -138,6 +145,25 @@ $composerTail = @([pscustomobject]@{ text = 'TAIL-MARKER'; x = 520; y = 640; w =
 Check (Test-WxComposerHasBody -Lines $composerTail -Text $long -WinW 802 -WinH 771) 'a scrolled-to-tail body still counts (fragment containment)'
 $composerOther = @([pscustomobject]@{ text = 'DIFFERENT-DRAFT-TEXT 9999'; x = 520; y = 640; w = 200; h = 12 })
 Check (-not (Test-WxComposerHasBody -Lines $composerOther -Text $long -WinW 802 -WinH 771)) 'unrelated text in the box does NOT count'
+
+# Short bodies: the highest-frequency customer-service reply is two characters, and every
+# fuzzy rule is anchored on three - so these used to be refused before Enter ("body text is
+# not in the chat input") no matter how cleanly they landed. Kept ASCII: the bodies are
+# built from code points because PS 5.1 reads this file as ANSI.
+$hao = [string][char]0x597D + [char]0x7684        # acknowledgement, two characters
+$dao = [string][char]0x6536 + [char]0x5230        # a DIFFERENT acknowledgement
+Check (Test-WxTextLanded -Text $hao -Target $hao) 'a two-character body that landed exactly is accepted'
+Check (-not (Test-WxTextLanded -Text $dao -Target $hao)) 'a different two-character body is not'
+$shortHit = @([pscustomobject]@{ text = $hao; x = 340; y = 640; w = 30; h = 12 })
+Check (Test-WxComposerHasBody -Lines $shortHit -Text $hao -WinW 802 -WinH 771 -PaneLeft 320) 'short body at the composer edge passes the Enter gate'
+$shortIcon = @([pscustomobject]@{ text = ('Q ' + $hao); x = 340; y = 640; w = 40; h = 12 })
+Check (Test-WxComposerHasBody -Lines $shortIcon -Text $hao -WinW 802 -WinH 771 -PaneLeft 320) 'an icon glyph read as a letter does not break the short body'
+$shortRight = @([pscustomobject]@{ text = $hao; x = 700; y = 640; w = 30; h = 12 })
+Check (-not (Test-WxComposerHasBody -Lines $shortRight -Text $hao -WinW 802 -WinH 771 -PaneLeft 320)) 'my own right-aligned bubble can not stand in for an empty composer'
+$shortEcho = @([pscustomobject]@{ text = ($hao + $hao); x = 340; y = 640; w = 60; h = 12 })
+Check (-not (Test-WxComposerHasBody -Lines $shortEcho -Text $hao -WinW 802 -WinH 771 -PaneLeft 320)) 'a longer line that merely contains the short body does not count'
+$shortAbove = @([pscustomobject]@{ text = $hao; x = 340; y = 560; w = 30; h = 12 })
+Check (-not (Test-WxComposerHasBody -Lines $shortAbove -Text $hao -WinW 802 -WinH 771 -PaneLeft 320)) 'a short body above the composer band is still refused'
 
 Write-Host ''
 Write-Host '[7b] 1:1 contact hits sit ABOVE every section header (and OCR misses that header)'
@@ -188,6 +214,103 @@ Check (Test-WxComposerHasBody -Lines $composerDyn -Text $target -WinW 802 -WinH 
 Check (-not (Test-WxComposerHasBody -Lines $composerDyn -Text $target -WinW 802 -WinH 771 -PaneLeft 600)) 'text left of the pane edge is not counted as the composer'
 Check ($null -eq (Find-WxSearchBoxLine -Lines @() -WinW 802 -WinH 771)) 'empty screen => no anchor, caller falls back'
 Check ($null -eq (Find-WxSearchBoxLine -Lines @($top) -WinW 0 -WinH 0)) 'unknown window size => refuse to guess'
+
+Write-Host ''
+Write-Host '[10] coverage probe: every band the send flow touches'
+$covRect = @(100, 50, 800, 700)
+# NOTE: these helpers return ,$list (an ArrayList), so do NOT wrap the call in @() --
+# that would count the list itself as one element instead of its points.
+$covPts = Get-WxCoverProbePoints -Rect $covRect
+Check ($covPts.Count -ge 6) 'samples at least six points across the window' ('n=' + $covPts.Count)
+$allInside = $true
+foreach ($p in $covPts) {
+  if ($p[0] -lt 100 -or $p[0] -gt 900 -or $p[1] -lt 50 -or $p[1] -gt 750) { $allInside = $false }
+}
+Check $allInside 'every probe point stays inside the window rect'
+$covYs = @($covPts | ForEach-Object { [int]$_[1] })
+$covMinY = ($covYs | Measure-Object -Minimum).Minimum
+$covMaxY = ($covYs | Measure-Object -Maximum).Maximum
+Check ($covMinY -lt 80) 'covers the title / search strip' ('minY=' + $covMinY)
+Check ($covMaxY -gt 600) 'covers the composer at the bottom' ('maxY=' + $covMaxY)
+$tinyPts = Get-WxCoverProbePoints -Rect @(0, 0, 10, 10)
+Check ($tinyPts.Count -eq 0) 'a window too small to probe returns nothing'
+$nullPts = Get-WxCoverProbePoints -Rect $null
+Check ($nullPts.Count -eq 0) 'no rect => nothing to probe'
+
+Write-Host ''
+Write-Host '[11] which overlays count as "in the way"'
+Check (Test-WxBenignOverlay 'IME') 'the IME window is not a blocker'
+Check (Test-WxBenignOverlay 'MSCTFIME UI') 'the IME composition window is not a blocker'
+Check (Test-WxBenignOverlay 'Shell_TrayWnd') 'the taskbar is not a blocker'
+Check (Test-WxBenignOverlay 'Progman') 'the desktop is not a blocker'
+Check (-not (Test-WxBenignOverlay 'Chrome_WidgetWin_1')) 'a real application window IS a blocker'
+Check (-not (Test-WxBenignOverlay 'Qt51514QWindowIcon')) 'another Qt window IS a blocker'
+Check (-not (Test-WxBenignOverlay '')) 'an empty class is never treated as benign'
+
+Write-Host ''
+Write-Host '[12] reusing the chat that is already open'
+Check (Test-WxChatReuseMatch -Direct 0.95 -BestScore 0.40 -NameCount 20) 'header clearly matches the target => reuse, skip the search'
+Check (-not (Test-WxChatReuseMatch -Direct 0.62 -BestScore 0.40 -NameCount 20)) 'a weak match is not enough => search again'
+Check (-not (Test-WxChatReuseMatch -Direct 0.95 -BestScore 0.99 -NameCount 20)) 'another known session is closer => do not reuse'
+Check (-not (Test-WxChatReuseMatch -Direct 0.99 -BestScore 0.00 -NameCount 0)) 'no session list => no nearest-neighbour guard => no reuse'
+
+Write-Host ''
+Write-Host '[13] failure codes: one stable code per failure, derived from the message the script already prints'
+# The app decides retry/stop from these codes. The strings below are the REAL ones (including
+# the dynamically built ones), so renaming a message without updating the classifier fails here.
+$codeCases = @(
+  @{ m = 'OCR unavailable (Windows Chinese OCR language feature is missing)'; c = 'OCR_MISSING' },
+  @{ m = 'Workstation is locked'; c = 'WORKSTATION_LOCKED' },
+  @{ m = 'User is actively typing, send postponed'; c = 'USER_ACTIVE' },
+  @{ m = 'WeChat window not found (please login first)'; c = 'WINDOW_NOT_FOUND' },
+  @{ m = 'Multiple WeChat windows found: 2 instances (pid 1 a; pid 2 b)'; c = 'MULTI_INSTANCE' },
+  @{ m = 'WeChat window did not take focus at the WeChat window (nothing is covering it: a modal or full-screen window, a UAC prompt, or a locked desktop)'; c = 'FOCUS_FAILED' },
+  @{ m = 'WeChat window is covered by another window at the search box: electron ("app")'; c = 'WINDOW_COVERED' },
+  @{ m = 'WeChat search box is not clickable (window too small or covered)'; c = 'SEARCH_BOX_UNAVAILABLE' },
+  @{ m = 'Search box did not open in WeChat (clicked at 1,2 [ocr])'; c = 'SEARCH_BOX_UNAVAILABLE' },
+  @{ m = 'Search result row is not clickable (covered by another window, or the window moved)'; c = 'SEARCH_ROW_UNAVAILABLE' },
+  @{ m = 'Target row not found in search results (box=[] lines=3)'; c = 'SEARCH_ROW_MISSING' },
+  @{ m = 'Wrong chat opened: header reads "A" but the target is "B"'; c = 'WRONG_CHAT' },
+  @{ m = 'Focus stolen, send cancelled'; c = 'FOCUS_STOLEN' },
+  @{ m = 'User took the mouse during send, cancelled'; c = 'MOUSE_STOLEN' },
+  @{ m = 'Clipboard busy (text)'; c = 'CLIPBOARD_BUSY' },
+  @{ m = 'Screenshot failed'; c = 'SCREENSHOT_FAILED' },
+  @{ m = 'OCR failed on the search screenshot'; c = 'OCR_FAILED' },
+  @{ m = 'Body text is not in the chat input, Enter not pressed'; c = 'BODY_NOT_IN_INPUT' },
+  @{ m = 'File not found: C:\tmp\a.png'; c = 'FILE_MISSING' },
+  @{ m = 'Attachment draft not detected, Enter not pressed'; c = 'ATTACHMENT_MISSING' }
+)
+foreach ($cc in $codeCases) {
+  $got = Get-WxErrorCode $cc.m
+  Check ($got -eq $cc.c) ('code for [' + $cc.m.Substring(0, [Math]::Min(46, $cc.m.Length)) + ']') ($got)
+}
+Check ((Get-WxErrorCode '') -eq 'UNKNOWN') 'an empty message still gets a code'
+Check ((Get-WxErrorCode 'something nobody has seen before') -eq 'UNKNOWN') 'an unrecognised message is UNKNOWN, never a wrong code'
+
+Write-Host ''
+Write-Host '[14] attachment gate: "did something appear in the composer"'
+# A pasted image has no text and a pasted file only shows a filename card, so this is answered
+# with pixels: capture the composer band before Ctrl+V and look for a change afterwards.
+$band = Get-WxComposerBandRect -Rect @(100, 50, 800, 700)
+Check ($null -ne $band -and $band.Count -eq 4) 'composer band computed for a normal window' (($band) -join ',')
+Check ($null -ne $band -and $band[0] -ge 100 -and $band[1] -ge 50) 'band starts inside the window'
+Check ($null -ne $band -and ($band[0] + $band[2]) -le 900 -and ($band[1] + $band[3]) -le 750) 'band stays inside the window'
+Check ($null -ne $band -and $band[2] -ge 100 -and $band[3] -ge 40) 'band is large enough to see a card or thumbnail'
+Check ($null -eq (Get-WxComposerBandRect -Rect @(0, 0, 150, 150))) 'a window too small to probe returns nothing'
+Check ($null -eq (Get-WxComposerBandRect -Rect $null)) 'no rect => no band'
+
+$sigA = [int[]]@(0x101010, 0x202020, 0x303030, 0x404040)
+$sigSame = [int[]]@(0x101010, 0x202020, 0x303030, 0x404040)
+Check ((Get-WxSignatureDiff -Before $sigA -After $sigSame) -eq 0) 'an unchanged band scores 0'
+$sigOne = [int[]]@(0xF01010, 0x202020, 0x303030, 0x404040)
+Check ((Get-WxSignatureDiff -Before $sigA -After $sigOne) -eq 0.25) 'one changed sample out of four scores 0.25' ('got ' + (Get-WxSignatureDiff -Before $sigA -After $sigOne))
+$sigAll = [int[]]@(0x505050, 0x606060, 0x707070, 0x808080)
+Check ((Get-WxSignatureDiff -Before $sigA -After $sigAll) -eq 1) 'all samples changed scores 1'
+$sigTiny = [int[]]@(0x101014, 0x202020, 0x303030, 0x404040)
+Check ((Get-WxSignatureDiff -Before $sigA -After $sigTiny) -eq 0) 'a 4-level flicker is below tolerance (caret blink is not an attachment)'
+Check ((Get-WxSignatureDiff -Before $sigA -After ([int[]]@(0x101010, 0x202020))) -eq -1) 'incomparable captures report -1 (no evidence)'
+Check ((Get-WxSignatureDiff -Before $null -After $sigA) -eq -1) 'a missing baseline reports -1'
+Check ((Wait-WxDraftChange -Rect $null -Before $sigA -TimeoutMs 50) -eq $null) 'a probe that cannot see reports null, never false'
 
 Write-Host ''
 Write-Host '[7] human pacing: no fixed metronome, but never absurd either'

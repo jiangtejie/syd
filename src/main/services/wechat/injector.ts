@@ -1,9 +1,10 @@
 import { execFile } from 'child_process'
 import { promisify } from 'util'
 import { join } from 'path'
-import { app } from 'electron'
+import { app, BrowserWindow } from 'electron'
 import { existsSync, statSync, writeFileSync, rmSync, mkdirSync, readFileSync } from 'fs'
-import { getConfig } from '../../db/repos/config'
+import { getConfig, getConfigNumber } from '../../db/repos/config'
+import { injectShotDir } from './injectShots'
 
 /**
  * 微信桌面注入引擎（T8，方案 §4.2 发送层）。
@@ -16,10 +17,17 @@ const execFileP = promisify(execFile)
 export interface InjectResult {
   ok: boolean
   error?: string
+  /**
+   * 稳定失败码（脚本侧由 wechat-ocr.ps1 的 Get-WxErrorCode 产出；进程层失败由本文件给出
+   * STATE_UNKNOWN / TIMEOUT / SCRIPT_ERROR）。重试策略只看它，不看提示文案。
+   */
+  code?: string
   /** 是否已确认微信在前台完成注入 */
   sent?: boolean
   /** 实际打开的会话标题(OCR 读回,用于审计与排查) */
   opened?: string
+  /** 本次发送的诊断目录（截图 / OCR 行 / phase 时间线），失败时打日志指路 */
+  shotDir?: string
 }
 
 /**
@@ -33,16 +41,53 @@ export interface InjectContext {
   names?: string[]
   /** 目标是群聊(sessionId 以 @chatroom 结尾):决定在搜索结果的哪个区块里找 */
   isGroup?: boolean
+  /**
+   * 上一次发送打开、且尚未确认失效的会话标题。非空时脚本先只读一帧会话标题：
+   * 证明它就是目标就跳过整段搜索（两次点击 + 三张截图 + 两次清空），否则照旧全流程。
+   * 复用只在"标题严格匹配且没有更近的会话名"时成立，判错的方向永远是"多发一次搜索"。
+   */
+  assumeOpen?: string
 }
 
-/** 注入过程截图(最近一次)落盘位置:排查时可直接看微信当时显示了什么 */
-function shotDir(): string {
-  const dir = join(app.getPath('userData'), 'inject-shots')
+function pad2(n: number): string {
+  return n < 10 ? '0' + n : String(n)
+}
+
+/** 目录名形状必须与 securityPolicy.ts 的 INJECT_JOB_DIR_PATTERN 一致（清理会整目录删） */
+function jobDirName(now: Date = new Date()): string {
+  return (
+    String(now.getFullYear()) +
+    pad2(now.getMonth() + 1) +
+    pad2(now.getDate()) +
+    '-' +
+    pad2(now.getHours()) +
+    pad2(now.getMinutes()) +
+    pad2(now.getSeconds()) +
+    '-' +
+    Math.random().toString(36).slice(2, 6)
+  )
+}
+
+/**
+ * 每次发送一个诊断目录：截图（wx-*.png）、OCR 行（ocr-*.json）、阶段时间线（phase.log）
+ * 全在里面，事后可以整目录回放"当时屏幕是什么、识别成了什么、走到哪一步"。
+ *
+ * 固定文件名互相覆盖是旧形态的根因：连发两条之后，第一条的现场就没了。失败时这个目录
+ * 会被写进日志，排查不用再等复现。
+ */
+function createJobShotDir(): string {
+  const root = injectShotDir()
+  const dir = join(root, jobDirName())
   try {
     mkdirSync(dir, { recursive: true })
     return dir
   } catch {
-    return app.getPath('temp')
+    try {
+      mkdirSync(root, { recursive: true })
+      return root
+    } catch {
+      return app.getPath('temp')
+    }
   }
 }
 
@@ -51,29 +96,56 @@ function shotDir(): string {
  * 进程被杀/超时后靠它区分「一个字都还没输入」与「回车已经按下」——
  * 前者可以安全重试,后者再发一次就是重复消息。
  */
-function readPhase(): string {
+function readPhase(dir: string): string {
   try {
-    return readFileSync(join(shotDir(), 'wx-phase.txt'), 'utf8').trim()
+    return readFileSync(join(dir, 'wx-phase.txt'), 'utf8').trim()
   } catch {
     return ''
   }
 }
 
-function clearPhase(): void {
+function clearPhase(dir: string): void {
   try {
-    rmSync(join(shotDir(), 'wx-phase.txt'), { force: true })
+    rmSync(join(dir, 'wx-phase.txt'), { force: true })
   } catch {
     /* 没有残留也无所谓 */
   }
+}
+
+/** 脚本返回的 code 只接受字符串；其他形态一律当作"没有 code"（走兜底判据） */
+function readCode(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim() ? value.trim() : undefined
 }
 
 /** 状态未知(可能已发出):绝不自动重试,交人工确认 */
 function unknownStateResult(): InjectResult {
   return {
     ok: false,
+    code: 'STATE_UNKNOWN',
     error:
       '发送状态未知:注入过程被中断,但回车已经按下过——请到该会话确认是否已发出(系统不会自动重试)'
   }
+}
+
+/**
+ * 进程层失败：脚本被杀 / 超时 / 输出不是 JSON。
+ * 这一类拿不到脚本的 code，必须自己给一个——而且方向只有一个：**不确定就绝不重试**。
+ */
+function describeRunError(e: unknown, dir: string): InjectResult {
+  // 回车之前被杀才可以安全重来；phase 已经走到 enter/done 就只能交人工确认
+  const phase = readPhase(dir)
+  if (phase === 'enter' || phase === 'done') return unknownStateResult()
+  const raw = e instanceof Error ? e.message : String(e)
+  const meta = e as { killed?: boolean; signal?: string; code?: string | number } | null
+  const timedOut =
+    meta?.killed === true ||
+    meta?.signal === 'SIGTERM' ||
+    meta?.code === 'ETIMEDOUT' ||
+    /timed? ?out|ETIMEDOUT/i.test(raw)
+  if (timedOut) {
+    return { ok: false, code: 'TIMEOUT', error: humanizeInjectError('timed out') ?? raw }
+  }
+  return { ok: false, code: 'SCRIPT_ERROR', error: humanizeInjectError(raw) ?? raw }
 }
 
 /** 会话名清单(一行一个,UTF-8)交给 PS 侧做最近邻校验;用完即删 */
@@ -94,11 +166,71 @@ function scriptPath(): string {
     : join(app.getAppPath(), 'resources/ps/wechat-inject.ps1')
 }
 
+/**
+ * 注入时把自己的窗口让开。
+ *
+ * 生产环境里挡在微信前面的往往就是本应用：运维刚在这里点了「发送」，而 Windows 不允许
+ * 一个后台进程把前台从另一个应用手里抢走（SetForegroundWindow 会被静默拒绝），于是脚本
+ * 的截图会拍到本应用、按键也会落在本应用上。把窗口最小化同时解决两件事——不再遮挡、
+ * 也不再是前台持有者。
+ *
+ * 只在"窗口可见 + 获得焦点"时让开（后台自动发送不该动用户的窗口）；恢复放在 finally 里
+ * 由 Node 执行（不是 PowerShell 子进程），所以子进程被超时杀掉也不会把应用留在最小化。
+ */
+interface YieldedWindow {
+  win: BrowserWindow
+  wasMaximized: boolean
+}
+
+function yieldAppWindow(): YieldedWindow | null {
+  if (getConfig('inject.yieldWindow') === '0') return null
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (win.isDestroyed() || !win.isVisible() || win.isMinimized() || !win.isFocused()) continue
+    const wasMaximized = win.isMaximized()
+    try {
+      win.minimize()
+    } catch {
+      return null
+    }
+    return { win, wasMaximized }
+  }
+  return null
+}
+
+function restoreAppWindow(state: YieldedWindow | null): void {
+  if (!state) return
+  const { win, wasMaximized } = state
+  try {
+    // 只恢复"我们按下去的"：用户中途自己把窗口收起来，不该被我们还回来
+    if (win.isDestroyed() || !win.isMinimized()) return
+    win.restore()
+    if (wasMaximized && !win.isMaximized()) win.maximize()
+  } catch {
+    /* 窗口恢复失败不该影响发送结果 */
+  }
+}
+
+/**
+ * 单次注入的超时。
+ * 30s 对"等用户空闲 + 三轮搜索重试 + 五帧 OCR"来说太紧：最坏路径会越过它，而超时会被
+ * 判成"状态未知"（等于白等一次、还可能让用户重复点发送）。节点侧 45s 仍小于渲染端 60s。
+ */
+const INJECT_TIMEOUT_MS = 45_000
+
 async function runPs(args: string[]): Promise<Record<string, unknown>> {
+  const yielded = yieldAppWindow()
+  try {
+    return await runPsInner(args)
+  } finally {
+    restoreAppWindow(yielded)
+  }
+}
+
+async function runPsInner(args: string[]): Promise<Record<string, unknown>> {
   const { stdout } = await execFileP(
     'powershell.exe',
     ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', scriptPath(), ...args],
-    { timeout: 30_000, windowsHide: true }
+    { timeout: INJECT_TIMEOUT_MS, windowsHide: true }
   )
   const lines = stdout.trim().split(/\r?\n/)
   const last = lines[lines.length - 1] ?? ''
@@ -123,6 +255,11 @@ export function humanizeInjectError(raw: string | undefined): string | undefined
   if (/workstation is locked/i.test(raw)) {
     return '电脑已锁屏:锁屏期间无法操作微信,请解锁后再重试(排队中的发送不会被消耗)'
   }
+  // 焦点失败 ≠ 被遮挡：脚本只有在真的扫到"别人盖在微信上"时才报 covered，
+  // 这里必须单独说清，否则用户会去挪窗口而不是关弹窗。
+  if (/did not take focus/i.test(raw)) {
+    return '微信窗口没能拿到前台焦点(屏幕上可能有模态弹窗/UAC 提示/全屏程序，或电脑已锁屏):关掉弹窗后再重试'
+  }
   // 「窗口闪一下又退回后台」的实际原因:注入时微信没抢到前台/被别的窗口盖住。
   // 脚本现在会点名挡在前面的应用(Get-WxCoveredBy),这里直接把它翻译成可执行的建议。
   if (/window is covered by another window/i.test(raw)) {
@@ -140,6 +277,9 @@ export function humanizeInjectError(raw: string | undefined): string | undefined
   }
   if (/not clickable/i.test(raw)) {
     return '微信窗口不可点击(可能已移出屏幕/被遮挡/太小):请把微信窗口摆好后再重试'
+  }
+  if (/attachment draft not detected/i.test(raw)) {
+    return '图片/文件没能粘进聊天输入框(回车未按下,什么都没发出):请重试;若反复出现请检查微信是否卡住'
   }
   if (/body text is not in the chat input/i.test(raw)) {
     return '正文没能进到聊天输入框(回车未按下,什么都没发出):请重试;若反复出现请检查微信是否卡住'
@@ -189,6 +329,17 @@ export function humanizeInjectError(raw: string | undefined): string | undefined
   return undefined
 }
 
+/**
+ * 发送/文件动作共用的可选参数:
+ * - AssumeOpen  : 复用已打开的会话(省掉整段搜索)
+ * - IdleTimeoutMs: 等操作者停手的时间,超出才放弃(默认 15s;0 表示不等待)
+ */
+function pushInjectOptions(args: string[], ctx: InjectContext): void {
+  if (ctx.assumeOpen) args.push('-AssumeOpen', ctx.assumeOpen)
+  const idle = getConfigNumber('inject.idleTimeoutMs', 15_000)
+  args.push('-IdleTimeoutMs', String(Math.max(0, Math.round(idle))))
+}
+
 /** 搜索会话名 → 打开(OCR 定位+点击+标题校验) → 粘贴正文 → Enter */
 export async function sendToChat(
   targetName: string,
@@ -197,8 +348,9 @@ export async function sendToChat(
 ): Promise<InjectResult> {
   // 会话名过长时截断（搜索框有长度限制）
   const target = targetName.length > 30 ? targetName.slice(0, 30) : targetName
+  const jobDir = createJobShotDir()
   const namesFile = writeNamesFile(ctx.names)
-  clearPhase()
+  clearPhase(jobDir)
   try {
     const args = [
       '-Action',
@@ -210,23 +362,22 @@ export async function sendToChat(
       '-IsGroup',
       ctx.isGroup === false ? '0' : '1',
       '-ShotDir',
-      shotDir()
+      jobDir
     ]
     if (namesFile) args.push('-NamesFile', namesFile)
+    pushInjectOptions(args, ctx)
     const r = await runPs(args)
     const rawErr = r.error as string | undefined
     return {
       ok: !!r.ok,
+      code: readCode(r.code),
       error: humanizeInjectError(rawErr) ?? rawErr,
       sent: r.sent as boolean | undefined,
-      opened: r.opened as string | undefined
+      opened: r.opened as string | undefined,
+      shotDir: jobDir
     }
   } catch (e) {
-    // 超时/被杀:脚本可能已经把回车按下去了,这种状态不能重试
-    const phase = readPhase()
-    if (phase === 'enter' || phase === 'done') return unknownStateResult()
-    const raw = e instanceof Error ? e.message : String(e)
-    return { ok: false, error: humanizeInjectError(raw) ?? raw }
+    return { ...describeRunError(e, jobDir), shotDir: jobDir }
   } finally {
     if (namesFile) {
       try {
@@ -276,8 +427,9 @@ export async function sendFileToChat(
   const err = validateSendFile(path, kind)
   if (err) return { ok: false, error: err }
   const target = targetName.length > 30 ? targetName.slice(0, 30) : targetName
+  const jobDir = createJobShotDir()
   const namesFile = writeNamesFile(ctx.names)
-  clearPhase()
+  clearPhase(jobDir)
   try {
     const args = [
       '-Action',
@@ -291,22 +443,22 @@ export async function sendFileToChat(
       '-IsGroup',
       ctx.isGroup === false ? '0' : '1',
       '-ShotDir',
-      shotDir()
+      jobDir
     ]
     if (namesFile) args.push('-NamesFile', namesFile)
+    pushInjectOptions(args, ctx)
     const r = await runPs(args)
     return {
       ok: !!r.ok,
+      code: readCode(r.code),
       error: humanizeInjectError(r.error as string | undefined) ?? (r.error as string | undefined),
       sent: r.sent as boolean | undefined,
       asImage: r.asImage === true,
-      opened: r.opened as string | undefined
+      opened: r.opened as string | undefined,
+      shotDir: jobDir
     }
   } catch (e) {
-    const phase = readPhase()
-    if (phase === 'enter' || phase === 'done') return unknownStateResult()
-    const raw = e instanceof Error ? e.message : String(e)
-    return { ok: false, error: humanizeInjectError(raw) ?? raw }
+    return { ...describeRunError(e, jobDir), shotDir: jobDir }
   } finally {
     if (namesFile) {
       try {

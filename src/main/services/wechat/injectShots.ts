@@ -1,8 +1,13 @@
-import { existsSync, readdirSync, statSync, unlinkSync } from 'node:fs'
+import { existsSync, readdirSync, rmSync, statSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { app } from 'electron'
 import { getConfigNumber } from '../../db/repos/config'
-import { isInjectShot, shouldPruneInjectShot } from '../securityPolicy'
+import {
+  isInjectJobDir,
+  isInjectShot,
+  shouldPruneInjectJobDir,
+  shouldPruneInjectShot
+} from '../securityPolicy'
 import { createLogger } from '../logging'
 
 const shotLog = createLogger('inject')
@@ -35,6 +40,42 @@ const KEEP_FILES_KEY = 'wechat.injectShotsKeepFiles'
 const DEFAULT_KEEP_DAYS = 3
 const DEFAULT_KEEP_FILES = 20
 
+/** 目录递归大小（诊断目录里就是几张 png + 几个 json，够便宜） */
+function dirSize(dir: string): number {
+  let total = 0
+  try {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      const full = join(dir, e.name)
+      try {
+        total += e.isDirectory() ? dirSize(full) : statSync(full).size
+      } catch {
+        /* 单个文件读不到不影响整目录统计 */
+      }
+    }
+  } catch {
+    /* ignore */
+  }
+  return total
+}
+
+/** 诊断目录（一次发送一个）：新版本的主要形态 */
+function listJobDirs(): Array<{ name: string; full: string; size: number; mtimeMs: number }> {
+  const dir = injectShotDir()
+  if (!existsSync(dir)) return []
+  try {
+    return readdirSync(dir, { withFileTypes: true })
+      .filter((e) => e.isDirectory() && isInjectJobDir(e.name))
+      .map((e) => {
+        const full = join(dir, e.name)
+        const st = statSync(full)
+        return { name: e.name, full, size: dirSize(full), mtimeMs: st.mtimeMs }
+      })
+      .sort((a, b) => b.mtimeMs - a.mtimeMs)
+  } catch {
+    return []
+  }
+}
+
 function listShots(): Array<{ name: string; full: string; size: number; mtimeMs: number }> {
   const dir = injectShotDir()
   if (!existsSync(dir)) return []
@@ -52,12 +93,43 @@ function listShots(): Array<{ name: string; full: string; size: number; mtimeMs:
   }
 }
 
-/** 按保留期/数量清理注入截图（非截图不动） */
+/**
+ * 按保留期/数量清理注入诊断。
+ *
+ * 两种形态并存：
+ * ① 新版本：一次发送一个目录（截图 + OCR 行 + phase 时间线），按目录整删；
+ * ② 老版本：截图直接散在根目录，按文件清（升级后仍可能残留，也仍受同一套保留期约束）。
+ */
 export function pruneInjectShots(): ShotsPruneResult {
   const out: ShotsPruneResult = { removed: 0, freedBytes: 0, kept: 0 }
   const keepDays = getConfigNumber(KEEP_DAYS_KEY, DEFAULT_KEEP_DAYS)
   const keepFiles = getConfigNumber(KEEP_FILES_KEY, DEFAULT_KEEP_FILES)
   const now = Date.now()
+
+  // ① 诊断目录
+  let dirIndex = 0
+  for (const d of listJobDirs()) {
+    const del = shouldPruneInjectJobDir({
+      ageMs: now - d.mtimeMs,
+      keepDays,
+      index: dirIndex,
+      keepCount: keepFiles
+    })
+    dirIndex += 1
+    if (!del) {
+      out.kept += 1
+      continue
+    }
+    try {
+      rmSync(d.full, { recursive: true, force: true })
+      out.removed += 1
+      out.freedBytes += d.size
+    } catch {
+      /* 被占用：下轮再试 */
+    }
+  }
+
+  // ② 根目录里的老截图
   let index = 0
   for (const f of listShots()) {
     const shot = isInjectShot(f.name)
@@ -84,9 +156,17 @@ export function pruneInjectShots(): ShotsPruneResult {
   return out
 }
 
-/** 退出即清（默认开）：截图只是当次排查用的中间产物，没有留到下次启动的理由 */
+/** 退出即清（默认开）：诊断只是当次排查用的中间产物，没有留到下次启动的理由 */
 export function clearInjectShots(): number {
   let removed = 0
+  for (const d of listJobDirs()) {
+    try {
+      rmSync(d.full, { recursive: true, force: true })
+      removed += 1
+    } catch {
+      /* ignore */
+    }
+  }
   for (const f of listShots()) {
     if (!isInjectShot(f.name)) continue
     try {

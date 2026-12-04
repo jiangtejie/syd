@@ -13,8 +13,20 @@ import {
   searchKey,
   textMatchesSent,
   sessionBurstCheck,
-  contentDupCheck
+  contentDupCheck,
+  pickWatermark,
+  isAfterWatermark,
+  checkTextLanded,
+  checkFileLanded,
+  shouldReuseChat,
+  retryPolicyFor
 } from '../src/main/services/send/guard.ts'
+import {
+  decideSendLock,
+  parseSendLock,
+  shouldReleaseSendLock,
+  SEND_LOCK_STALE_MS
+} from '../src/main/services/send/lockLogic.ts'
 
 let failed = 0
 const log = (ok, name, detail) => {
@@ -144,5 +156,203 @@ log(
 log(contentDupCheck(dupRows(50), sameText, 0).ok, '阈值 0 → 不限制')
 log(contentDupCheck([], sameText, 1).ok, '窗口内没有记录 → 放行')
 
+console.log('\n[10] 闭环校验：水位（发送后只认严格越过水位的新我方消息）')
+// 为什么不是时间窗：旧实现「两分钟内该会话有我方任意消息就算发了」会把失败记成成功。
+// 水位 = 发送前最大 sort_seq + 该序号上的身份集合（真实库里 sort_seq 大量并列）。
+const base = [
+  { sortSeq: 100, localId: 7, isSend: true, localType: 1 }, // 同序号的并列行
+  { sortSeq: 100, localId: 8, isSend: false, localType: 1 },
+  { sortSeq: 90, localId: 6, isSend: true, localType: 1 }
+]
+const wm = pickWatermark(base)
+log(wm.maxSeq === 100, '水位取最大 sort_seq', `maxSeq=${wm.maxSeq}`)
+log(wm.ids.length === 2, '同序号的行全部记进身份集合', wm.ids.join(','))
+log(pickWatermark([]) === null, '空列表拍不出水位（调用方据此判「无法校验」）')
+log(isAfterWatermark({ sortSeq: 101, localId: 1 }, wm), '更大的序号 → 在水位之后')
+log(!isAfterWatermark({ sortSeq: 99, localId: 1 }, wm), '更小的序号 → 在水位之前')
+log(!isAfterWatermark({ sortSeq: 100, localId: 7 }, wm), '同序号且身份已记录 → 是旧消息')
+log(
+  isAfterWatermark({ sortSeq: 100, localId: 9 }, wm),
+  '同序号但身份未知 → 是新消息（并列序号的关键）'
+)
+log(!isAfterWatermark({ sortSeq: 100, localId: 9 }, null), '没有水位 → 一律不算新消息')
+
+const text = '您好，孜然粉到货了，我帮您安排'
+log(
+  checkTextLanded(
+    [...base, { sortSeq: 101, localId: 9, isSend: true, localType: 1, parsedContent: text }],
+    wm,
+    text
+  ).matched,
+  '水位之后出现内容一致的我方消息 → 确认发送'
+)
+log(
+  !checkTextLanded(
+    [...base, { sortSeq: 101, localId: 9, isSend: true, localType: 1, parsedContent: text }],
+    wm,
+    '另一条完全不同的话'
+  ).matched,
+  '内容对不上 → 不算确认'
+)
+const stale = checkTextLanded(base, wm, text)
+log(!stale.matched && !stale.newOutgoing, '水位之前就存在的同文消息不能冒充这一次发送')
+const inflight = checkTextLanded(
+  [...base, { sortSeq: 101, localId: 9, isSend: false, localType: 1, parsedContent: text }],
+  wm,
+  text
+)
+log(!inflight.matched && !inflight.newOutgoing, '新消息是对方发的（isSend=false）→ 不算发送成功')
+const otherText = checkTextLanded(
+  [...base, { sortSeq: 101, localId: 9, isSend: true, localType: 1, parsedContent: '在吗' }],
+  wm,
+  text
+)
+log(
+  !otherText.matched && otherText.newOutgoing,
+  '有新的我方消息但内容不同 → 未确认（不计失败，由调用方判）'
+)
+log(
+  !checkTextLanded([...base], null, text).matched,
+  '没拍成水位 → 不确认（退化为「无法校验」，不误报成功）'
+)
+
+console.log('\n[11] 闭环校验：附件（图片只能认类型，文件再比文件名）')
+const imgWm = pickWatermark([{ sortSeq: 50, localId: 1, isSend: true, localType: 1 }])
+log(
+  checkFileLanded(
+    [{ sortSeq: 60, localId: 2, isSend: true, localType: 3 }],
+    imgWm,
+    'image',
+    'a.png'
+  ).matched,
+  '水位之后出现我方图片消息 → 图片确认'
+)
+log(
+  !checkFileLanded(
+    [{ sortSeq: 60, localId: 2, isSend: false, localType: 3 }],
+    imgWm,
+    'image',
+    'a.png'
+  ).matched,
+  '对方发的图片不算我方发送成功'
+)
+log(
+  checkFileLanded(
+    [{ sortSeq: 60, localId: 2, isSend: true, localType: 49, fileName: '报价单.xlsx' }],
+    imgWm,
+    'file',
+    '报价单.xlsx'
+  ).matched,
+  '文件消息文件名一致 → 文件确认'
+)
+log(
+  checkFileLanded(
+    [
+      {
+        sortSeq: 60,
+        localId: 2,
+        isSend: true,
+        localType: 49,
+        parsedContent: '[文件] 报价单(1).xlsx'
+      }
+    ],
+    imgWm,
+    'file',
+    '报价单.xlsx'
+  ).matched,
+  '同名文件被加了 (1) 后缀仍然认得出'
+)
+const wrongFile = checkFileLanded(
+  [{ sortSeq: 60, localId: 2, isSend: true, localType: 49, fileName: '别的文件.pdf' }],
+  imgWm,
+  'file',
+  '报价单.xlsx'
+)
+log(!wrongFile.matched && wrongFile.newOutgoing, '文件类型对但名字不同 → 未确认，不冒充成功')
+log(
+  !checkFileLanded([], imgWm, 'file', '报价单.xlsx').matched,
+  '会话里没有新消息 → 文件未确认（旧实现这里会乐观记 sent）'
+)
+
+console.log('\n[12] 会话复用：同一会话连发时跳过整段搜索')
+// 复用不是省一次搜索那么简单：搜索是整条链路里最脆的一段（两次点击 + 三张截图 + 两次清空）。
+// 真正决定能不能复用发生在脚本里（重读会话标题 + 最近邻比对），这里只钉住缓存的时间/归属条件。
+const cachedChat = {
+  wxid: 'wxid_a',
+  sessionId: 'g1@chatroom',
+  title: '杨老头成都保利星荟店物配对接群',
+  at: 1000
+}
+log(
+  shouldReuseChat(cachedChat, 'wxid_a', 'g1@chatroom', 30000, 60000),
+  '同一账号同一会话、60 秒内 → 复用'
+)
+log(
+  !shouldReuseChat(cachedChat, 'wxid_a', 'g2@chatroom', 30000, 60000),
+  '换了会话 → 不复用（重新搜索）'
+)
+log(!shouldReuseChat(cachedChat, 'wxid_b', 'g1@chatroom', 30000, 60000), '换了账号 → 不复用')
+log(!shouldReuseChat(cachedChat, 'wxid_a', 'g1@chatroom', 120000, 60000), '超过 TTL → 不复用')
+log(!shouldReuseChat(cachedChat, 'wxid_a', 'g1@chatroom', 30000, 0), 'TTL 0 → 关闭复用')
+log(!shouldReuseChat(null, 'wxid_a', 'g1@chatroom', 30000, 60000), '没有缓存 → 不复用')
+log(
+  !shouldReuseChat({ ...cachedChat, title: '   ' }, 'wxid_a', 'g1@chatroom', 30000, 60000),
+  '标题读空 → 不复用'
+)
+log(
+  !shouldReuseChat({ ...cachedChat, at: 50000 }, 'wxid_a', 'g1@chatroom', 30000, 60000),
+  '时钟回退（负年龄）→ 不复用'
+)
+
+console.log('\n[13] 失败码 → 重试策略（不再靠中文正则反推）')
+// 旧实现先翻译成中文、再用中英混合正则反推能不能重试：改一句提示就静默改了语义。
+// 现在脚本给稳定 code，策略只查表；没 code 的才退回字符串判据。
+const p1 = retryPolicyFor('CLIPBOARD_BUSY')
+log(p1 && p1.retryable && p1.retryAfterMs === 800, '剪贴板忙 → 快速重试一次', JSON.stringify(p1))
+log(
+  retryPolicyFor('SEARCH_ROW_MISSING').retryable,
+  '搜索结果 OCR 漏读 → 重试（旧实现不重试，白丢一次）'
+)
+log(!retryPolicyFor('STATE_UNKNOWN').retryable, '状态未知 → 绝不重试（回车可能已按下）')
+log(!retryPolicyFor('TIMEOUT').retryable, '超时 → 绝不重试')
+log(!retryPolicyFor('FOCUS_FAILED').retryable, '抢不到前台 → 重试没用，交人工')
+log(!retryPolicyFor('WINDOW_COVERED').retryable, '被遮挡 → 立刻重试还是被挡')
+log(
+  retryPolicyFor('BODY_NOT_IN_INPUT').countsTowardsBreaker,
+  '正文进不了输入框 → 计入熔断（链路不可信）'
+)
+log(retryPolicyFor('OCR_MISSING').countsTowardsBreaker, '缺 OCR 组件 → 计入熔断（重试无意义）')
+log(!retryPolicyFor('USER_ACTIVE').countsTowardsBreaker, '用户在操作 → 不计熔断（一次性环境问题）')
+log(!retryPolicyFor('WORKSTATION_LOCKED').countsTowardsBreaker, '锁屏 → 不计熔断')
+log(!retryPolicyFor('WINDOW_COVERED').countsTowardsBreaker, '被遮挡 → 不计熔断')
+log(retryPolicyFor('ATTACHMENT_MISSING').retryable, '附件没进输入框 → 重试（这次什么都没发出去）')
+log(!retryPolicyFor('ATTACHMENT_MISSING').countsTowardsBreaker, '附件没进输入框 → 不计熔断')
+log(retryPolicyFor('NO_SUCH_CODE') === null, '未知 code → null（调用方走老兜底，不猜策略）')
+log(retryPolicyFor('') === null && retryPolicyFor(null) === null, '空 code → null')
+
+console.log('\n[14] 跨进程发送锁：两个实例不能同时驱动键盘/剪贴板')
+// requestSingleInstanceLock 只防同一个安装包开两份；打包版 + 开发版照样会互相抢焦点。
+// 判定只看：是不是自己、持有者还活着吗、有没有超时没释放。
+const lockFresh = { pid: 4242, since: 1_000_000, scope: 'C:/app' }
+const T0 = 1_000_000 + 10_000
+log(decideSendLock(null, T0, 111, false) === 'acquire', '没有锁 → 拿')
+log(decideSendLock(lockFresh, T0, 4242, true) === 'acquire', '锁是自己的（上次异常退出残留）→ 拿')
+log(decideSendLock(lockFresh, T0, 111, false) === 'acquire', '持有者进程已死 → 抢')
+log(decideSendLock(lockFresh, T0, 111, true) === 'wait', '持有者活着且新鲜 → 让路')
+log(
+  decideSendLock(lockFresh, T0, 111, true, 5_000) === 'acquire',
+  '持有者活着但超时没释放 → 抢（避免崩溃后永久卡死）'
+)
+log(SEND_LOCK_STALE_MS === 120_000, '默认超时 2 分钟，覆盖一次最坏发送', String(SEND_LOCK_STALE_MS))
+log(
+  decideSendLock({ ...lockFresh, since: T0 + 5_000 }, T0, 111, true) === 'wait',
+  '时钟回退（负年龄）→ 让路，不抢'
+)
+log(parseSendLock('{"pid":7,"since":1,"scope":"x"}').pid === 7, '正常锁文件可解析')
+log(parseSendLock('not json') === null, '坏文件 → null（按没有锁处理，不挡住发送）')
+log(parseSendLock('{"pid":0,"since":1}') === null, '非法 pid → null')
+log(shouldReleaseSendLock(lockFresh, 4242), '释放时只删自己的锁')
+log(!shouldReleaseSendLock(lockFresh, 111), '别人接管过之后，不能把别人的锁删掉')
+log(!shouldReleaseSendLock(null, 111), '没有锁文件 → 不删任何东西')
 console.log(failed === 0 ? '\n全部通过 ✅' : `\n${failed} 项未通过 ❌`)
 process.exit(failed === 0 ? 0 : 1)

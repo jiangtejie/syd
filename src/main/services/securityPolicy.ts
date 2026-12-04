@@ -68,3 +68,32 @@ export function shouldPruneInjectShot(input: ShotPruneInput): boolean {
   if (input.keepFiles > 0 && input.index >= input.keepFiles) return true
   return false
 }
+
+/**
+ * 一次发送的诊断目录名：yyyyMMdd-HHmmss-<4 位随机>（injector.ts 新建时的形状）。
+ *
+ * 收紧到这个形状是有意的：目录清理是**递归整删**，认错一个名字就等于删掉用户的数据。
+ */
+export const INJECT_JOB_DIR_PATTERN = /^\d{8}-\d{6}-[0-9a-z]{4}$/
+
+export function isInjectJobDir(name: string): boolean {
+  return INJECT_JOB_DIR_PATTERN.test((name ?? '').trim())
+}
+
+export interface JobDirPruneInput {
+  /** 距现在多久（调用方用目录 mtime） */
+  ageMs: number
+  /** 保留天数；<=0 表示不按时间清理 */
+  keepDays: number
+  /** 在「按 mtime 倒序」的目录列表里的下标（0 = 最新一次发送） */
+  index: number
+  /** 最多保留几个目录；<=0 表示不按数量清理 */
+  keepCount: number
+}
+
+/** 诊断目录该不该整删：口径与截图一致（时间 + 数量），但作用对象是「一次发送」 */
+export function shouldPruneInjectJobDir(input: JobDirPruneInput): boolean {
+  if (input.keepDays > 0 && input.ageMs > input.keepDays * 86_400_000) return true
+  if (input.keepCount > 0 && input.index >= input.keepCount) return true
+  return false
+}

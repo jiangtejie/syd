@@ -31,7 +31,13 @@ try {
     entryPoints: [join(root, 'src/main/services/securityPolicy.ts')],
     bundle: true, platform: 'node', format: 'cjs', outfile: bundle
   })
-  const { isSecretConfigKey, isInjectShot, shouldPruneInjectShot } = require(bundle)
+  const {
+    isSecretConfigKey,
+    isInjectShot,
+    shouldPruneInjectShot,
+    isInjectJobDir,
+    shouldPruneInjectJobDir
+  } = require(bundle)
 
   console.log('哪些配置键属于敏感值（落库前必须加封）：')
   // growth.providerApiKey / growth.search.apiKey 所属链路已下线，但键名仍留在名单里：
@@ -81,6 +87,21 @@ try {
   ok(shouldPruneInjectShot(shot({ keepDays: 0, keepFiles: 0 })) === false, '两个都关 → 一律不删')
   ok(shouldPruneInjectShot(shot({ name: 'wx-phase.txt', ageMs: 999 * day })) === false, '★ 非截图永不删')
   ok(shouldPruneInjectShot(shot({ name: 'wx-phase.txt', index: 999 })) === false, '★ 非截图连数量上限也不适用')
+
+  console.log('一次发送一个诊断目录：清理规则（整目录删，认错名字就是删数据）：')
+  const day2 = 86_400_000
+  ok(isInjectJobDir('20261204-120345-a1b2') === true, '我们的目录名被认出来')
+  ok(isInjectJobDir('20261204-120345') === false, '少了随机后缀 → 不认（宁可不删）')
+  ok(isInjectJobDir('inject-shots') === false, '普通目录名 → 不认')
+  ok(isInjectJobDir('20261204-120345-a1b2x') === false, '后缀超长 → 不认')
+  ok(isInjectJobDir('') === false, '空名安全')
+  const dir = (over) => Object.assign({ ageMs: 3_600_000, keepDays: 3, index: 0, keepCount: 20 }, over)
+  ok(shouldPruneInjectJobDir(dir({})) === false, '新鲜且在前 20 个里 → 保留')
+  ok(shouldPruneInjectJobDir(dir({ index: 20 })) === true, '第 21 个 → 删最旧的')
+  ok(shouldPruneInjectJobDir(dir({ ageMs: 4 * day2 })) === true, '超过保留天数 → 删')
+  ok(shouldPruneInjectJobDir(dir({ ageMs: 3 * day2 })) === false, '正好等于保留期 → 留')
+  ok(shouldPruneInjectJobDir(dir({ keepDays: 0, keepCount: 0, ageMs: 999 * day2, index: 99 })) === false, '两个都关 → 一律不删')
+  ok(shouldPruneInjectJobDir(dir({ keepCount: 0, index: 99 })) === false, '只按时间清时，序号不参与')
 } finally {
   try { rmSync(work, { recursive: true, force: true }) } catch { /* Windows 偶发占用 */ }
 }

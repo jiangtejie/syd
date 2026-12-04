@@ -233,6 +233,32 @@ function Find-WxPaneLeft {
   return [int]$best.x
 }
 
+# Short-body rule (folded body of 1..3 characters).
+#
+# "OK" / "yes" / the two-character acknowledgements in Chinese are the most frequent
+# replies in customer service, and every fuzzy rule in Test-WxTextLanded is anchored on
+# three characters, so a two-character body used to be rejected before Enter with "body
+# text is not in the chat input" - whatever the OCR actually read. The user-visible
+# effect was that the most frequent reply of all could never be sent automatically.
+#
+# Accepts an OCR line carrying the whole body plus at most ONE extra character: the input
+# box draws a leading icon that OCR sometimes reads as a letter ("Q " + body), and a line
+# longer than that is a different bubble that merely contains the same words. The caller
+# additionally requires the line to be left-aligned at the pane edge (the composer starts
+# there, while my own messages are right-aligned), so an older echo of the same words can
+# not stand in for an empty box.
+function Test-WxShortBodyLanded {
+  param([string]$Text, [string]$Target)
+  $t = ConvertTo-WxName $Text
+  $n = ConvertTo-WxName $Target
+  if ($n.Length -eq 0 -or $n.Length -gt 3) { return $false }
+  if ($t.Length -lt 2) { return $false }                 # one stray glyph is no evidence
+  if ($t.Length -gt ($n.Length + 1)) { return $false }   # longer than that: another bubble
+  if ($t.Contains($n)) { return $true }
+  if ($n.StartsWith($t)) { return $true }                # OCR dropped a char of a 3-char body
+  return $false
+}
+
 # Is the message we are about to send really sitting in the chat input? Scanned over the
 # bottom band of the right pane (the composer sits there; the send button and its toolbar
 # are noise that will not match). This is the last gate before Enter: pressing Enter on an
@@ -243,15 +269,26 @@ function Test-WxComposerHasBody {
     [string]$Text = '',
     [int]$WinW = 0,
     [int]$WinH = 0,
-    [int]$PaneLeft = 0
+    [int]$PaneLeft = 0,
+    [int]$AlignSlack = 60
   )
   if ($WinH -le 0 -or [string]::IsNullOrWhiteSpace($Text)) { return $false }
   # Prefer the pane edge read off the conversation title; fall back to a width share.
   $minX = $PaneLeft
   if ($minX -le 0) { $minX = [Math]::Max(300, [int]($WinW * 0.40)) }
   $minY = $WinH - 160
+  $folded = ConvertTo-WxName $Text
+  $short = ($folded.Length -gt 0 -and $folded.Length -le 3)
   foreach ($l in @($Lines)) {
     if ($l.x -lt $minX -or $l.y -lt $minY) { continue }
+    if ($short) {
+      # Short bodies get their own rule and NOT the fuzzy one below: the 0.5 similarity
+      # floor is a length-three contract, and applied to two characters a single shared
+      # glyph can clear it. The line must also sit at the composer's left edge, which is
+      # what separates the input box from my own right-aligned bubbles.
+      if ($l.x -le ($minX + $AlignSlack) -and (Test-WxShortBodyLanded -Text $l.text -Target $Text)) { return $true }
+      continue
+    }
     if (Test-WxTextLanded -Text $l.text -Target $Text) { return $true }
   }
   return $false
@@ -302,7 +339,13 @@ function Test-WxTextLanded {
   param([string]$Text, [string]$Target)
   $t = ConvertTo-WxName $Text
   $n = ConvertTo-WxName $Target
-  if ($n.Length -eq 0 -or $t.Length -lt 3) { return $false }
+  if ($n.Length -eq 0 -or $t.Length -eq 0) { return $false }
+  # 0) An exact folded match is the strongest evidence there is, and it is length
+  #    agnostic. Every rule below is anchored on three characters, so without this line a
+  #    two-character body ("OK", "hi") could never be proven to have landed, no matter how
+  #    cleanly the OCR read it back.
+  if ($t -eq $n) { return $true }
+  if ($t.Length -lt 3) { return $false }
   # 1) the read line starts with the text we typed (icon/caret glyphs may lead it)
   $maxSkip = [Math]::Min(4, $t.Length - 3)
   for ($i = 0; $i -le $maxSkip; $i++) {
@@ -324,12 +367,30 @@ function Test-WxSearchBoxMatches {
   return (Test-WxTextLanded -Text $Text -Target $Target)
 }
 
+# Does the window under a point belong to the process we intend to click?
+# "At" is the WxUi32.At() reading, i.e. "pid=<n> cls=<class> title=[<text>]" (or "none").
+# OwnerPid 0 keeps the historical meaning "the caller skipped on-screen verification"
+# (used by the self-test, which has no screen).
+function Test-WxPointOwned {
+  param([string]$At, [int]$OwnerPid)
+  if ($OwnerPid -le 0) { return $true }
+  if ([string]::IsNullOrEmpty($At)) { return $false }
+  return ($At -like ('pid=' + $OwnerPid + ' *'))
+}
+
 <#
   A click point that is guaranteed to land on the WeChat window itself: clamped into the
   window rect, then verified with WindowFromPoint. Hardcoded layout offsets (title bar,
   search box) can fall outside a narrow or moved window - and then the click goes to
   whatever application happens to be there, which is exactly the kind of accident this
   tool must never have. Returns @(x, y) or $null (caller aborts instead of clicking blind).
+
+  It used to redirect a point that sat on another window to the middle of the title bar
+  "so the click still lands on WeChat". That turned a covered search box into a title-bar
+  click: the search never opened, and the run failed much later with "the search box did
+  not open" - a message pointing at the wrong cause. Worse, when the keyboard shortcut
+  made the second attempt work, the covering window was never reported at all. A point we
+  cannot own is now refused, so the failure names the real problem.
 #>
 function Resolve-WxClickPoint {
   param([int[]]$Rect, [int]$X, [int]$Y, [int]$OwnerPid, [int]$Margin = 8)
@@ -338,12 +399,8 @@ function Resolve-WxClickPoint {
   if ($w -le (2 * $Margin) -or $h -le (2 * $Margin)) { return $null }
   $cx = [Math]::Min([Math]::Max($X, $left + $Margin), $left + $w - $Margin)
   $cy = [Math]::Min([Math]::Max($Y, $top + $Margin), $top + $h - $Margin)
-  $want = 'pid=' + $OwnerPid + ' *'
-  if ($OwnerPid -le 0 -or ([WxUi32]::At($cx, $cy) -like $want)) { return @($cx, $cy) }
-  # requested point sits on another window: fall back to the middle of the title bar
-  $bx = $left + [int]($w / 2)
-  $by = $top + [Math]::Min(14, [Math]::Max(4, [int]($h / 40)))
-  if ([WxUi32]::At($bx, $by) -like $want) { return @($bx, $by) }
+  if ($OwnerPid -le 0) { return @($cx, $cy) }
+  if (Test-WxPointOwned -At ([WxUi32]::At($cx, $cy)) -OwnerPid $OwnerPid) { return @($cx, $cy) }
   return $null
 }
 
@@ -485,6 +542,227 @@ function Get-WxHeaderMatch {
   return [pscustomobject]@{
     direct = $direct; directText = $directText; bestName = $bestName; bestScore = $bestScore; text = $joined
   }
+}
+
+# ---------------------------------------------------------------- coverage
+
+<#
+  Where to look for "something else is on top of WeChat".
+
+  A screen capture of the window rect shows whatever is in front, so one missed point
+  silently turns every OCR decision after it into a read of the wrong application. The
+  probe covers the four bands this flow actually touches: title bar, search strip, the
+  dropdown / result panel, and the composer. Ratios (not pixels) keep it valid across DPI
+  and window sizes, and every point is clamped with a margin so a narrow window does not
+  produce points on its own border.
+#>
+function Get-WxCoverProbePoints {
+  param([int[]]$Rect, [int]$Margin = 6)
+  $out = New-Object System.Collections.ArrayList
+  if ($null -eq $Rect -or $Rect.Count -lt 4) { return ,$out }
+  $w = [int]$Rect[2]; $h = [int]$Rect[3]
+  if ($w -le (2 * $Margin) -or $h -le (2 * $Margin)) { return ,$out }
+  $left = [int]$Rect[0]; $top = [int]$Rect[1]
+  $specs = @(
+    @(0.50, 0.015),   # title bar
+    @(0.20, 0.055),   # search strip (left pane)
+    @(0.30, 0.350),   # dropdown / result panel
+    @(0.70, 0.450),   # dropdown lower rows / message pane
+    @(0.50, 0.840),   # composer
+    @(0.80, 0.920)    # composer / send-button strip
+  )
+  $seen = @{}
+  foreach ($s in $specs) {
+    $x = $left + [int]([double]$s[0] * $w)
+    $y = $top + [int]([double]$s[1] * $h)
+    if ($x -lt ($left + $Margin)) { $x = $left + $Margin }
+    if ($y -lt ($top + $Margin)) { $y = $top + $Margin }
+    if ($x -gt ($left + $w - $Margin)) { $x = $left + $w - $Margin }
+    if ($y -gt ($top + $h - $Margin)) { $y = $top + $h - $Margin }
+    $key = [string]$x + ',' + [string]$y
+    if ($seen.ContainsKey($key)) { continue }
+    $seen[$key] = $true
+    [void]$out.Add(@($x, $y))
+  }
+  return ,$out
+}
+
+<#
+  Shell surfaces that are always somewhere in the z-order and never mean the operator is
+  covering WeChat: the desktop, the taskbar, and the IME. Reporting those as blockers
+  refused perfectly good sends and hid the real cause of the failure.
+#>
+function Test-WxBenignOverlay {
+  param([string]$Class)
+  if ([string]::IsNullOrWhiteSpace($Class)) { return $false }
+  $c = $Class.Trim()
+  if ($c -eq 'IME' -or $c -eq 'MSCTFIME UI') { return $true }
+  if ($c -eq 'Progman' -or $c -eq 'WorkerW' -or $c -eq 'Shell_TrayWnd') { return $true }
+  if ($c -like 'Windows.UI.Core.*') { return $true }
+  return $false
+}
+
+<#
+  May the chat that is already open be reused instead of searching for it again?
+
+  Reuse skips the whole search step (two clicks, three screenshots, two field clears) and
+  with it the riskiest part of the flow - but only the header proves which chat is open,
+  so the evidence has to be stronger than after a search-then-click: a strict score AND no
+  known session closer to the header. Without a session list there is no nearest-neighbour
+  guard, so no reuse either (fall through to the full open, having typed nothing).
+#>
+function Test-WxChatReuseMatch {
+  param([double]$Direct, [double]$BestScore, [int]$NameCount, [double]$MinScore = 0.8)
+  if ($NameCount -le 0) { return $false }
+  if ($Direct -lt $MinScore) { return $false }
+  return ($Direct -ge ($BestScore - 0.02))
+}
+
+# ---------------------------------------------------------------- composer draft
+
+<#
+  The composer band: the bottom strip of the right pane, where a pasted attachment shows up
+  (file card or image thumbnail). Ratios, not pixels - the same rect must be used for the
+  before/after captures, and it has to stay valid across DPI and window sizes.
+  Returns @(x, y, w, h) in screen coordinates, or $null when the window is too small to probe.
+#>
+function Get-WxComposerBandRect {
+  param([int[]]$Rect)
+  if ($null -eq $Rect -or $Rect.Count -lt 4) { return $null }
+  $w = [int]$Rect[2]; $h = [int]$Rect[3]
+  if ($w -lt 200 -or $h -lt 200) { return $null }
+  $x0 = [int]$Rect[0] + [int]($w * 0.45)
+  $y0 = [int]$Rect[1] + [int]($h * 0.78)
+  $bw = [int]($Rect[0] + $w - 10) - $x0
+  $bh = [int]($Rect[1] + $h - 10) - $y0
+  if ($bw -lt 20 -or $bh -lt 20) { return $null }
+  return @($x0, $y0, $bw, $bh)
+}
+
+<#
+  Signature of a screen band: one sampled RGB value every $Step pixels.
+
+  Why pixels instead of OCR: a pasted image has no text, and a pasted file only shows a
+  filename card - so "did the attachment appear in the composer" cannot be answered by
+  reading text. $null means the probe itself failed and must NEVER be read as "nothing
+  appeared": a probe that cannot see is not proof.
+#>
+function Get-WxDraftSignature {
+  param([int[]]$Rect, [int]$Step = 6)
+  if ($null -eq $Rect -or $Rect.Count -lt 4) { return $null }
+  $w = [int]$Rect[2]; $h = [int]$Rect[3]
+  if ($w -lt 20 -or $h -lt 20) { return $null }
+  try {
+    Add-Type -AssemblyName System.Drawing | Out-Null
+    $bmp = New-Object System.Drawing.Bitmap($w, $h)
+    $g = [System.Drawing.Graphics]::FromImage($bmp)
+    $g.CopyFromScreen([int]$Rect[0], [int]$Rect[1], 0, 0, (New-Object System.Drawing.Size($w, $h)))
+    $g.Dispose()
+    try {
+      $out = New-Object System.Collections.ArrayList
+      for ($y = 0; $y -lt $h; $y += $Step) {
+        for ($x = 0; $x -lt $w; $x += $Step) {
+          $c = $bmp.GetPixel($x, $y)
+          [void]$out.Add([int](($c.R -shl 16) -bor ($c.G -shl 8) -bor $c.B))
+        }
+      }
+      return ,$out.ToArray()
+    } finally {
+      $bmp.Dispose()
+    }
+  } catch {
+    return $null
+  }
+}
+
+<#
+  Fraction of samples that changed by at least $Tolerance on one of the channels.
+  Pure, so the "what counts as a change" decision is pinned in the self-test: a caret blink or
+  an anti-aliased edge must not pass for an attachment, while a full card or thumbnail must.
+  Returns -1 when the two captures are not comparable (caller treats that as "no evidence").
+#>
+function Get-WxSignatureDiff {
+  param([int[]]$Before, [int[]]$After, [int]$Tolerance = 12)
+  if ($null -eq $Before -or $null -eq $After) { return -1.0 }
+  if ($Before.Count -eq 0 -or $Before.Count -ne $After.Count) { return -1.0 }
+  $changed = 0
+  for ($i = 0; $i -lt $Before.Count; $i++) {
+    $a = [int]$Before[$i]; $b = [int]$After[$i]
+    $dr = [Math]::Abs((($a -shr 16) -band 0xFF) - (($b -shr 16) -band 0xFF))
+    $dg = [Math]::Abs((($a -shr 8) -band 0xFF) - (($b -shr 8) -band 0xFF))
+    $db = [Math]::Abs(($a -band 0xFF) - ($b -band 0xFF))
+    if ($dr -ge $Tolerance -or $dg -ge $Tolerance -or $db -ge $Tolerance) { $changed++ }
+  }
+  return [double]$changed / [double]$Before.Count
+}
+
+<#
+  Poll until the band changed by at least $MinRatio, or the timeout expires.
+  $true  = something appeared in the composer
+  $false = nothing changed (the paste did not land)
+  $null  = the probe itself failed -> the caller must let the send continue
+#>
+function Wait-WxDraftChange {
+  param(
+    [int[]]$Rect,
+    [int[]]$Before,
+    [double]$MinRatio = 0.02,
+    [int]$TimeoutMs = 5000,
+    [int]$PollMs = 400,
+    [int]$Step = 6
+  )
+  if ($null -eq $Before -or $null -eq $Rect) { return $null }
+  $first = Get-WxDraftSignature -Rect $Rect -Step $Step
+  if ($null -eq $first) { return $null }
+  if ((Get-WxSignatureDiff -Before $Before -After $first) -ge $MinRatio) { return $true }
+  $sw = [System.Diagnostics.Stopwatch]::StartNew()
+  while ($sw.ElapsedMilliseconds -lt $TimeoutMs) {
+    Start-Sleep -Milliseconds $PollMs
+    $now = Get-WxDraftSignature -Rect $Rect -Step $Step
+    if ($null -eq $now) { continue }
+    if ((Get-WxSignatureDiff -Before $Before -After $now) -ge $MinRatio) { return $true }
+  }
+  return $false
+}
+
+# ---------------------------------------------------------------- failure codes
+
+<#
+  A stable code for every failure the injector reports.
+
+  Why: the app has to decide "retry / wait / stop" from these failures, and it used to do that
+  by pattern-matching the Chinese hint - so any wording change silently changed behaviour (and
+  a few branches never matched at all because the English original had already been translated).
+  Codes also make send_log groupable: "Top failure reasons" is stable instead of one row per
+  window title.
+
+  The messages themselves stay exactly as they are: they carry the diagnostics (which app is in
+  the way, which header was actually read) and the app still shows them.
+#>
+function Get-WxErrorCode {
+  param([string]$Message)
+  if ([string]::IsNullOrWhiteSpace($Message)) { return 'UNKNOWN' }
+  if ($Message -like 'OCR unavailable*') { return 'OCR_MISSING' }
+  if ($Message -like 'Workstation is locked*') { return 'WORKSTATION_LOCKED' }
+  if ($Message -like 'User is actively typing*') { return 'USER_ACTIVE' }
+  if ($Message -like 'Multiple WeChat windows*') { return 'MULTI_INSTANCE' }
+  if ($Message -like 'WeChat window not found*') { return 'WINDOW_NOT_FOUND' }
+  if ($Message -like 'WeChat window did not take focus*') { return 'FOCUS_FAILED' }
+  if ($Message -like 'WeChat window is covered*') { return 'WINDOW_COVERED' }
+  if ($Message -like 'WeChat search box is not clickable*') { return 'SEARCH_BOX_UNAVAILABLE' }
+  if ($Message -like 'Search box did not open*') { return 'SEARCH_BOX_UNAVAILABLE' }
+  if ($Message -like 'Search result row is not clickable*') { return 'SEARCH_ROW_UNAVAILABLE' }
+  if ($Message -like 'Target row not found*') { return 'SEARCH_ROW_MISSING' }
+  if ($Message -like 'Wrong chat opened*') { return 'WRONG_CHAT' }
+  if ($Message -like 'Focus stolen*') { return 'FOCUS_STOLEN' }
+  if ($Message -like 'User took the mouse*') { return 'MOUSE_STOLEN' }
+  if ($Message -like 'Clipboard busy*') { return 'CLIPBOARD_BUSY' }
+  if ($Message -like 'Screenshot failed*') { return 'SCREENSHOT_FAILED' }
+  if ($Message -like 'OCR failed*') { return 'OCR_FAILED' }
+  if ($Message -like 'Body text is not in the chat input*') { return 'BODY_NOT_IN_INPUT' }
+  if ($Message -like 'File not found*') { return 'FILE_MISSING' }
+  if ($Message -like 'Attachment draft not detected*') { return 'ATTACHMENT_MISSING' }
+  return 'UNKNOWN'
 }
 
 # ---------------------------------------------------------------- screen + OCR

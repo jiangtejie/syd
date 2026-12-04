@@ -194,3 +194,232 @@ export function textMatchesSent(outgoing: string, sent: string): boolean {
   if (!a || !b) return false
   return a.includes(b) || b.includes(a)
 }
+
+/* ── 发送后校验：水位（watermark） ──
+ *
+ * 为什么不是"发完立刻查最近 30 条里有没有相似文本"：微信落库是异步的，注入返回时新行
+ * 往往还没进库，于是"刚发完"被记成失败、连发两条就触发熔断。也不能用"两分钟内这个会话
+ * 有我方任意一条消息"兜底——那是把失败记成成功，比误报更危险。
+ *
+ * 正确做法是发送前拍一个水位，发送后只认**严格越过水位**的新行。水位必须同时记"最大
+ * sort_seq"和"该序号上的身份集合"：真实库里 sort_seq 大量并列（同一会话实测最多 8 行
+ * 同值），只比 ">" 会把刚发出、恰好落在同一序号上的新行判成旧消息。
+ */
+
+export interface WatermarkMessage {
+  sortSeq: number
+  localId: number
+  isSend: boolean
+  localType: number
+  parsedContent?: string
+  rawContent?: string
+  fileName?: string
+}
+
+export interface SendWatermark {
+  /** 基线里的最大 sort_seq */
+  maxSeq: number
+  /** 基线里 maxSeq 上的 "sortSeq:localId"，用于排除并列序号 */
+  ids: string[]
+}
+
+export interface LandedResult {
+  /** 水位之后出现了内容/类型匹配的我方消息 */
+  matched: boolean
+  /** 水位之后出现了任意我方消息（内容未必匹配） */
+  newOutgoing: boolean
+  /** 水位之后的我方消息条数（写日志用） */
+  count: number
+}
+
+export function messageKey(m: { sortSeq: number; localId: number }): string {
+  return m.sortSeq + ':' + m.localId
+}
+
+/** 拍水位：最近一批消息的最大序号 + 该序号上的身份集合；空列表返回 null */
+export function pickWatermark(msgs: WatermarkMessage[]): SendWatermark | null {
+  const list = (msgs || []).filter((m) => m && Number.isFinite(m.sortSeq))
+  if (list.length === 0) return null
+  let maxSeq = Number.NEGATIVE_INFINITY
+  for (const m of list) if (m.sortSeq > maxSeq) maxSeq = m.sortSeq
+  const ids: string[] = []
+  for (const m of list) {
+    if (m.sortSeq === maxSeq) {
+      const key = messageKey(m)
+      if (!ids.includes(key)) ids.push(key)
+    }
+  }
+  return { maxSeq, ids }
+}
+
+/** 这条消息是否严格晚于水位（同序号时靠身份集合区分"本来就有"与"新来的"） */
+export function isAfterWatermark(
+  m: { sortSeq: number; localId: number },
+  wm: SendWatermark | null
+): boolean {
+  if (!wm || !m || !Number.isFinite(m.sortSeq)) return false
+  if (m.sortSeq > wm.maxSeq) return true
+  if (m.sortSeq < wm.maxSeq) return false
+  return !wm.ids.includes(messageKey(m))
+}
+
+/** 水位之后的我方消息 */
+export function newOutgoingSince(
+  msgs: WatermarkMessage[],
+  wm: SendWatermark | null
+): WatermarkMessage[] {
+  return (msgs || []).filter((m) => m && m.isSend === true && isAfterWatermark(m, wm))
+}
+
+/** 文本是否落地：水位之后有我方消息，且正文归一化后能对上 */
+export function checkTextLanded(
+  msgs: WatermarkMessage[],
+  wm: SendWatermark | null,
+  text: string
+): LandedResult {
+  const fresh = newOutgoingSince(msgs, wm)
+  const matched = fresh.some((m) => textMatchesSent(m.parsedContent || m.rawContent || '', text))
+  return { matched, newOutgoing: fresh.length > 0, count: fresh.length }
+}
+
+/**
+ * 文件名比较用的键：去空白/零宽、小写、去掉 "[文件]" 前缀、去掉扩展名、去掉微信给同名文件
+ * 加的 "(1)" 后缀。
+ *
+ * 只所以不直接比全名：同名文件会被微信改名成 "报价单(1).xlsx"，全名比不中就把成功记成失败。
+ */
+function fileKey(s?: string): string {
+  let v = (s || '')
+    .replace(/[\u200b-\u200d\ufeff]/g, '')
+    .replace(/\s+/g, '')
+    .toLowerCase()
+    .slice(0, 120)
+  if (!v) return ''
+  if (v.startsWith('[文件]')) v = v.slice(4)
+  const dot = v.lastIndexOf('.')
+  if (dot > 0) v = v.slice(0, dot)
+  v = v.replace(/\((\d+)\)$/, '')
+  return v
+}
+
+function fileMessageMatches(m: WatermarkMessage, fileName: string): boolean {
+  const want = fileKey(fileName)
+  if (want.length < 2) return false
+  // 只比结构化字段：rawContent 是 XML，拿它比会把整段报文当成名字，误判成"匹配上了"。
+  for (const c of [m.fileName, m.parsedContent]) {
+    const got = fileKey(c)
+    if (got.length < 2) continue
+    if (got === want) return true
+    if (got.includes(want)) return true
+    if (want.includes(got)) return true
+  }
+  return false
+}
+
+/**
+ * 附件是否落地。
+ * - 图片：库里只有类型与序号，没有文件名 → 只能认"水位之后有我方图片消息"；
+ * - 文件：再比对文件名（content / fileName 都可能带着它）；文件名对不上但类型对了，
+ *   返回 newOutgoing=true / matched=false，由调用方记"未确认"，不记失败。
+ */
+export function checkFileLanded(
+  msgs: WatermarkMessage[],
+  wm: SendWatermark | null,
+  kind: 'image' | 'file',
+  fileName: string
+): LandedResult {
+  const fresh = newOutgoingSince(msgs, wm)
+  const typed = fresh.filter((m) => (kind === 'image' ? m.localType === 3 : m.localType === 49))
+  const matched =
+    kind === 'image' ? typed.length > 0 : typed.some((m) => fileMessageMatches(m, fileName))
+  return { matched, newOutgoing: fresh.length > 0, count: fresh.length }
+}
+
+/* ── 会话复用：上一次打开过、且还没失效的会话 ── */
+
+export interface OpenedChat {
+  wxid: string
+  sessionId: string
+  /** 打开时 OCR 读回的会话标题 */
+  title: string
+  at: number
+}
+
+/**
+ * 能不能跳过搜索，直接在"当前已打开的会话"里发。
+ *
+ * 只放行三条同时成立的情况：同一账号同一会话、有可读标题、还在 TTL 内。TTL 不是安全边界
+ * ——脚本命中后仍会重读会话标题并做最近邻比对——它只是"别在明显过期的缓存上白赌一帧"。
+ */
+export function shouldReuseChat(
+  cache: OpenedChat | null | undefined,
+  wxid: string,
+  sessionId: string,
+  now: number,
+  ttlMs: number
+): boolean {
+  if (!cache || ttlMs <= 0) return false
+  if (cache.wxid !== wxid || cache.sessionId !== sessionId) return false
+  if (!cache.title || !cache.title.trim()) return false
+  const age = now - cache.at
+  return Number.isFinite(age) && age >= 0 && age <= ttlMs
+}
+
+/* ── 失败码 → 重试策略 ──
+ *
+ * 为什么不再靠字符串正则：旧实现先由 injector 把英文错误翻成中文提示，再由 sendService
+ * 用「中英混合正则」反推能不能重试——改一句提示就静默改了重试语义，而且英文分支一条都
+ * 命中不了（因为那时已经被翻译过了）。现在脚本给出稳定 code，策略只按 code 查表。
+ *
+ * retryable 的口径：**只有在"还没按回车"的前提下**才允许重试。脚本的所有失败点都在回车
+ * 之前；一旦状态未知（STATE_UNKNOWN/TIMEOUT），重试就等于可能重复发消息。
+ *
+ * countsTowardsBreaker 的口径：只有"这条链路根本干不了活"的失败才计数。
+ * 用户正在操作、锁屏、被遮挡都是一次性的环境问题，计数会让通道停在一个无解的状态。
+ */
+
+export interface RetryPolicy {
+  /** 这次失败是否可以安全重试 */
+  retryable: boolean
+  /** 重试前等多久（毫秒） */
+  retryAfterMs: number
+  /** 是否计入熔断 */
+  countsTowardsBreaker: boolean
+}
+
+const RETRY_POLICY: Record<string, RetryPolicy> = {
+  CLIPBOARD_BUSY: { retryable: true, retryAfterMs: 800, countsTowardsBreaker: false },
+  SCREENSHOT_FAILED: { retryable: true, retryAfterMs: 1500, countsTowardsBreaker: false },
+  OCR_FAILED: { retryable: true, retryAfterMs: 1500, countsTowardsBreaker: false },
+  SEARCH_BOX_UNAVAILABLE: { retryable: true, retryAfterMs: 1500, countsTowardsBreaker: false },
+  SEARCH_ROW_UNAVAILABLE: { retryable: true, retryAfterMs: 1500, countsTowardsBreaker: false },
+  // 搜索结果是 OCR 读出来的，漏读一行是最常见的瞬时失败：重试一次往往就好了
+  SEARCH_ROW_MISSING: { retryable: true, retryAfterMs: 1200, countsTowardsBreaker: false },
+  WRONG_CHAT: { retryable: true, retryAfterMs: 1200, countsTowardsBreaker: false },
+  FOCUS_STOLEN: { retryable: true, retryAfterMs: 3000, countsTowardsBreaker: false },
+  MOUSE_STOLEN: { retryable: true, retryAfterMs: 3000, countsTowardsBreaker: false },
+  // 正文没进输入框 = 剪贴板/焦点链路坏了，重试一次之外还要计数：连续两次说明整条链路不可信
+  BODY_NOT_IN_INPUT: { retryable: true, retryAfterMs: 1500, countsTowardsBreaker: true },
+  // 系统缺中文 OCR 组件：重试无意义，而且每条都等满超时，直接计死
+  OCR_MISSING: { retryable: false, retryAfterMs: 0, countsTowardsBreaker: true },
+  FOCUS_FAILED: { retryable: false, retryAfterMs: 0, countsTowardsBreaker: false },
+  WINDOW_COVERED: { retryable: false, retryAfterMs: 0, countsTowardsBreaker: false },
+  USER_ACTIVE: { retryable: false, retryAfterMs: 0, countsTowardsBreaker: false },
+  WORKSTATION_LOCKED: { retryable: false, retryAfterMs: 0, countsTowardsBreaker: false },
+  MULTI_INSTANCE: { retryable: false, retryAfterMs: 0, countsTowardsBreaker: false },
+  WINDOW_NOT_FOUND: { retryable: false, retryAfterMs: 0, countsTowardsBreaker: false },
+  FILE_MISSING: { retryable: false, retryAfterMs: 0, countsTowardsBreaker: false },
+  // 附件没进输入框（回车未按下）：重试一次往往就能粘上，且这一次什么都没发出去
+  ATTACHMENT_MISSING: { retryable: true, retryAfterMs: 1500, countsTowardsBreaker: false },
+  // 进程层：回车可能已经按下过，重试 = 可能重复发送
+  STATE_UNKNOWN: { retryable: false, retryAfterMs: 0, countsTowardsBreaker: false },
+  TIMEOUT: { retryable: false, retryAfterMs: 0, countsTowardsBreaker: false },
+  SCRIPT_ERROR: { retryable: false, retryAfterMs: 0, countsTowardsBreaker: false }
+}
+
+/** 未知 code 返回 null：调用方据此走"没有 code"的老兜底，而不是猜一个策略 */
+export function retryPolicyFor(code?: string | null): RetryPolicy | null {
+  if (!code) return null
+  const key = code.trim()
+  return Object.prototype.hasOwnProperty.call(RETRY_POLICY, key) ? RETRY_POLICY[key] : null
+}

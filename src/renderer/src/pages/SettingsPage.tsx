@@ -970,7 +970,7 @@ function SettingsPage(): React.JSX.Element {
                     type="button"
                     className="ui-btn is-danger is-solid"
                     disabled={!sendStatus?.halted}
-                    title="连续 2 次发送校验失败会自动熔断，复位前请先排查原因"
+                    title="连续 2 次「发了但没确认」或链路级失败（正文进不了输入框 / 缺 OCR 组件）会自动熔断；复位前先排查原因"
                     onClick={() => void resetCircuit()}
                   >
                     复位熔断

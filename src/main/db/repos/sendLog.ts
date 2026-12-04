@@ -124,11 +124,19 @@ export function sendOverview(days = 7): { ok: true; data: SendOverview } {
   const verifiedRate = sentRow.n > 0 ? sentRow.v / sentRow.n : null
 
   // 失败原因 Top5（去空串）
+  //
+  // error_reason 现在是 "CODE · 中文提示"（提示里带窗口标题、被读回的会话名等诊断信息），
+  // 按整串分组会让同一个失败因为窗口标题不同而散成很多行。所以按 code 分组——老记录没有
+  // code，CASE 会退回整串，两种口径共存不冲突。
   const failRows = db
     .prepare(
-      `SELECT error_reason AS reason, COUNT(*) AS n FROM send_log
+      `SELECT CASE WHEN instr(error_reason, ' · ') > 0
+                    THEN substr(error_reason, 1, instr(error_reason, ' · ') - 1)
+                    ELSE error_reason END AS reason,
+              COUNT(*) AS n
+       FROM send_log
        WHERE created_at >= ? AND result = 'failed' AND error_reason IS NOT NULL AND error_reason <> ''
-       GROUP BY error_reason ORDER BY n DESC LIMIT 5`
+       GROUP BY reason ORDER BY n DESC LIMIT 5`
     )
     .all(since) as Array<{ reason: string; n: number }>
   const failReasons = failRows.map((r) => ({ reason: r.reason, count: r.n }))

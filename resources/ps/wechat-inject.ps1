@@ -7,7 +7,12 @@ param(
   [string]$FileKind = 'file',
   [string]$NamesFile = '',
   [int]$IsGroup = 1,
-  [string]$ShotDir = ''
+  [string]$ShotDir = '',
+  # The app already knows which chat it opened last; when that is still the target, skip
+  # the search entirely (see Open-WxSession). Empty = always search.
+  [string]$AssumeOpen = '',
+  # How long to wait for the operator to stop typing before taking the keyboard away.
+  [int]$IdleTimeoutMs = 15000
 )
 $ErrorActionPreference = 'Stop'
 
@@ -277,7 +282,30 @@ function Test-WxCursorMoved {
 function Set-WxPhase {
   param([string]$ShotDir, [string]$Phase)
   if ([string]::IsNullOrWhiteSpace($ShotDir)) { return }
-  try { [System.IO.File]::WriteAllText((Join-Path $ShotDir 'wx-phase.txt'), $Phase) } catch { }
+  try {
+    [System.IO.File]::WriteAllText((Join-Path $ShotDir 'wx-phase.txt'), $Phase)
+    # Same run, same directory: a timeline answers "which step, how long", which a single
+    # current-value file cannot. It is what makes a failed send replayable afterwards.
+    $stamp = (Get-Date).ToString('HH:mm:ss.fff')
+    [System.IO.File]::AppendAllText((Join-Path $ShotDir 'phase.log'), ($stamp + ' ' + $Phase + "`r`n"))
+  } catch { }
+}
+
+# Dump one OCR frame next to its screenshot: the picture shows what was on screen, the lines
+# show what the engine actually read. A wrong-chat or a missed row is almost always explained
+# by the pair ("the header came back as X"), and neither alone is enough to do that.
+function Save-WxOcrLines {
+  param([AllowEmptyCollection()][object[]]$Lines = @(), [string]$ShotDir, [string]$Name)
+  if ([string]::IsNullOrWhiteSpace($ShotDir) -or [string]::IsNullOrWhiteSpace($Name)) { return }
+  try {
+    $rows = New-Object System.Collections.ArrayList
+    foreach ($l in @($Lines)) {
+      [void]$rows.Add([pscustomobject]@{ text = [string]$l.text; x = [int]$l.x; y = [int]$l.y; w = [int]$l.w; h = [int]$l.h })
+    }
+    $json = ConvertTo-Json -InputObject @($rows.ToArray()) -Compress -Depth 4
+    $path = Join-Path $ShotDir ('ocr-' + $Name + '.json')
+    [System.IO.File]::WriteAllText($path, $json, (New-Object System.Text.UTF8Encoding($false)))
+  } catch { }
 }
 
 # Keep the operator's clipboard: the injection needs it for the session name and the
@@ -359,6 +387,21 @@ function Get-WeChatWindowRecords {
   return ,$recs
 }
 
+# One screenshot + OCR, then the conversation header strip. Used by the reuse path: to
+# answer "which chat is open right now" costs one frame, while the full open path costs
+# two clicks, three screenshots and two field clears.
+function Get-WxOpenedChatHeader {
+  param($Win, [string]$ShotDir)
+  $path = Join-Path $ShotDir 'wx-reuse.png'
+  $shot = Get-WxWindowShot -Hwnd ([int64]$Win.hwnd) -OutPath $path
+  if ($null -eq $shot) { return $null }
+  $lines = Get-WxOcrLines -Path $shot.path -Scale $shot.scale
+  if ($null -eq $lines) { return $null }
+  Save-WxOcrLines -Lines @($lines) -ShotDir $ShotDir -Name 'reuse'
+  $m = Get-WxHeaderMatch -Lines @($lines) -Target '' -Names @()
+  return @{ lines = $lines; text = $m.text }
+}
+
 # WeChat instances (one per WeChat PID). Always wrap in @() at the call site.
 function Get-WeChatInstances {
   $records = Get-WeChatWindowRecords
@@ -438,24 +481,27 @@ function ConvertFrom-WxAt([string]$At) {
   Is something else sitting on top of the WeChat window - right where we are about to
   work? Get-WxWindowShot is a SCREEN capture of the window rect, so a covered window
   silently yields a picture of whatever is in front, and every OCR decision after that is
-  made on the wrong app. Probing the title bar and the search-box strip (the two places
-  this flow touches) turns that into a named, actionable failure.
-  Returns @{ proc; title; x; y } for the covering app, or $null when WeChat is clear.
+  made on the wrong app.
+
+  The probe used to look at two points (title bar, search strip). That missed everything
+  below the search box: an always-on-top overlay across the dropdown or the composer was
+  read as "WeChat's own picture", and the run failed much later with "target row not
+  found" or "body not in the input" - neither of which points at the real cause. It now
+  samples every band this flow touches (see Get-WxCoverProbePoints) and ignores the
+  desktop/taskbar/IME, which are permanently somewhere on screen.
+  Returns @{ proc; title; cls; x; y } for the covering app, or $null when WeChat is clear.
 #>
 function Get-WxCoveredBy {
   param([int]$OwnerPid, [int[]]$Rect)
   if ($null -eq $Rect -or $Rect.Count -lt 4) { return $null }
   if ($Rect[2] -le 0 -or $Rect[3] -le 0) { return $null }
-  $pts = @(
-    @(($Rect[0] + [int]($Rect[2] / 2)), ($Rect[1] + 12)),
-    @(($Rect[0] + 130), ($Rect[1] + 52))
-  )
-  foreach ($p in $pts) {
+  foreach ($p in (Get-WxCoverProbePoints -Rect $Rect)) {
     $at = ConvertFrom-WxAt ([WxUi32]::At([int]$p[0], [int]$p[1]))
     if ($at.pid -le 0 -or $at.pid -eq $OwnerPid) { continue }
+    if (Test-WxBenignOverlay ([string]$at.cls)) { continue }
     # Braces would break the single-line JSON this script prints on stdout.
     $title = ([string]$at.title) -replace '[{}]', ''
-    return @{ proc = (Get-WxProcessName $at.pid); title = $title; x = $p[0]; y = $p[1] }
+    return @{ proc = (Get-WxProcessName $at.pid); title = $title; cls = [string]$at.cls; x = $p[0]; y = $p[1] }
   }
   return $null
 }
@@ -466,6 +512,12 @@ function Get-WxCoveredBy {
 #>
 function New-WxCoveredError {
   param([string]$Stage, $Cover)
+  if ($null -eq $Cover) {
+    # Nothing foreign is on top, so "covered" would be a lie: the window simply never took
+    # the foreground. Saying so points at the real remedies (a modal/UAC prompt, a
+    # full-screen app, or a locked desktop) instead of asking the operator to move windows.
+    return ('WeChat window did not take focus at ' + $Stage + ' (nothing is covering it: a modal or full-screen window, a UAC prompt, or a locked desktop)')
+  }
   $who = 'another window'
   if ($null -ne $Cover) {
     $who = [string]$Cover.proc
@@ -490,7 +542,9 @@ function Open-WxSession {
     [string]$Target,
     [bool]$IsGroup = $true,
     [AllowEmptyCollection()][string[]]$Names = @(),
-    [string]$ShotDir = ''
+    [string]$ShotDir = '',
+    # Non-empty: the app believes this chat is already open, so try the reuse path first.
+    [string]$AssumeOpen = ''
   )
   $hwnd = [IntPtr]([int64]$Win.hwnd)
 
@@ -506,7 +560,7 @@ function Open-WxSession {
   # Stand back while the operator is working: taking the keyboard away from someone who
   # is typing is how their characters end up in our search box (and how "focus stolen"
   # happens). Wait for a pause, and give up rather than fight them.
-  if (-not (Wait-WxUserIdle -MinIdleMs 1200 -TimeoutMs 6000)) {
+  if (-not (Wait-WxUserIdle -MinIdleMs 1200 -TimeoutMs $IdleTimeoutMs)) {
     return @{ ok = $false; error = 'User is actively typing, send postponed' }
   }
 
@@ -530,6 +584,32 @@ function Open-WxSession {
     return @{ ok = $false; error = (New-WxCoveredError -Stage 'the WeChat window' -Cover (Get-WxCoveredBy -OwnerPid $Win.pid -Rect ([WxUi32]::Rect($hwnd)))) }
   }
   Start-WxPause -Base 320 -Spread 120 -Hesitate $false
+  # Reuse the chat that is already open. The queue usually sends several messages to the
+  # same customer, and re-running the search (two clicks, three screenshots, two field
+  # clears) is both the slowest and the most fragile part of the flow. Identity is still
+  # proven by reading the header, and only when the session list is available - that list
+  # is the nearest-neighbour guard. Anything short of proof falls through to the full open
+  # below, having typed nothing (so a mismatch costs one frame, never a wrong send).
+  if (-not [string]::IsNullOrWhiteSpace($AssumeOpen)) {
+    # Reuse is an optimisation, never a new failure mode: anything that goes wrong here
+    # (OCR frame missing, header unreadable, a helper throwing) falls through to the full
+    # search below - the send itself must not fail because the shortcut did.
+    try {
+      $reuse = Get-WxOpenedChatHeader -Win $Win -ShotDir $ShotDir
+      if ($null -ne $reuse) {
+        $rm = Get-WxHeaderMatch -Lines @($reuse.lines) -Target $Target -Names $Names
+        if (Test-WxChatReuseMatch -Direct $rm.direct -BestScore $rm.bestScore -NameCount @($Names).Count) {
+          Set-WxPhase -ShotDir $ShotDir -Phase 'opened'
+          return @{
+            ok = $true; opened = (ConvertTo-WxMsgText $reuse.text); score = $rm.direct
+            cursor = [WxUi32]::Cursor(); box = 'reuse'; reused = $true
+          }
+        }
+      }
+    } catch {
+      # fall through to the full open; nothing has been typed yet
+    }
+  }
   $rect = [WxUi32]::Rect($hwnd)
   # Foreground but still covered (a topmost overlay does exactly this): the screenshot
   # below would be a picture of that overlay, so stop before it and name the blocker.
@@ -540,7 +620,8 @@ function Open-WxSession {
   # Find the search box by looking at the window, not by assuming a fixed offset: the
   # layout moves between versions, window sizes and pane widths, and a stale offset means
   # clicking somewhere that is not the field at all. The fallback offset is kept as a
-  # second opinion for the retry below.
+  # second opinion for the retry below; it is $null when that offset is covered by another
+  # window, and then the abort below names the cover instead of clicking through it.
   $fallback = Resolve-WxClickPoint -Rect $rect -X ($rect[0] + 130) -Y ($rect[1] + 52) -OwnerPid $Win.pid
   $boxPt = $null
   $boxSource = 'fallback'
@@ -549,6 +630,7 @@ function Open-WxSession {
   if ($null -ne $probeShot) {
     $probeLines = Get-WxOcrLines -Path $probeShot.path -Scale $probeShot.scale
     if ($null -ne $probeLines) {
+      Save-WxOcrLines -Lines @($probeLines) -ShotDir $ShotDir -Name 'search-probe'
       $boxLine = Find-WxSearchBoxLine -Lines @($probeLines) -WinW $rect[2] -WinH $rect[3]
       if ($null -ne $boxLine) {
         $boxPt = Resolve-WxClickPoint -Rect $rect -X ($rect[0] + $boxLine.x + 24) -Y ($rect[1] + $boxLine.y + [int]($boxLine.h / 2)) -OwnerPid $Win.pid
@@ -583,7 +665,10 @@ function Open-WxSession {
   $shot0 = Get-WxWindowShot -Hwnd ([int64]$Win.hwnd) -OutPath $afterClickPath
   if ($null -ne $shot0) {
     $lines0 = Get-WxOcrLines -Path $shot0.path -Scale $shot0.scale
-    if ($null -ne $lines0) { $openAfterClick = Test-WxSearchDropdown -Lines @($lines0) }
+    if ($null -ne $lines0) {
+      Save-WxOcrLines -Lines @($lines0) -ShotDir $ShotDir -Name 'after-click'
+      $openAfterClick = Test-WxSearchDropdown -Lines @($lines0)
+    }
   }
 
   $shot = $null
@@ -624,6 +709,7 @@ function Open-WxSession {
     if ($null -eq $shot) { return @{ ok = $false; error = 'Screenshot failed' } }
     $lines = Get-WxOcrLines -Path $shot.path -Scale $shot.scale
     if ($null -eq $lines) { return @{ ok = $false; error = 'OCR failed on the search screenshot' } }
+    Save-WxOcrLines -Lines @($lines) -ShotDir $ShotDir -Name 'search-results'
 
     # Did the query land? Do NOT ask the input field: OCR of that one line is not reliable
     # (it regularly reads as the magnifier glyph only, while the text it contains shows up
@@ -673,7 +759,7 @@ function Open-WxSession {
   }
 
   $rowPoint = Resolve-WxClickPoint -Rect $shot.rect -X ($shot.rect[0] + $row.x + 40) -Y ($shot.rect[1] + $row.y + [int]($row.h / 2)) -OwnerPid $Win.pid
-  if ($null -eq $rowPoint) { return @{ ok = $false; error = 'Search result row is not clickable (window moved?)' } }
+  if ($null -eq $rowPoint) { return @{ ok = $false; error = 'Search result row is not clickable (covered by another window, or the window moved)' } }
   if (-not (Invoke-WxClick -X $rowPoint[0] -Y $rowPoint[1] -OwnerPid $Win.pid)) {
     return @{ ok = $false; error = (New-WxCoveredError -Stage 'the search result row' -Cover (Get-WxCoveredBy -OwnerPid $Win.pid -Rect $shot.rect)) }
   }
@@ -690,6 +776,7 @@ function Open-WxSession {
   if ($null -eq $shot2) { return @{ ok = $false; error = 'Screenshot failed' } }
   $lines2 = Get-WxOcrLines -Path $shot2.path -Scale $shot2.scale
   if ($null -eq $lines2) { return @{ ok = $false; error = 'OCR failed on the header screenshot' } }
+  Save-WxOcrLines -Lines @($lines2) -ShotDir $ShotDir -Name 'header'
 
   $m = Get-WxHeaderMatch -Lines @($lines2) -Target $Target -Names $Names
   $direct = [Math]::Round($m.direct, 2)
@@ -715,7 +802,7 @@ function Invoke-SendText {
   Set-WxPhase -ShotDir $shotDir -Phase 'start'
   $savedClip = Save-WxClipboard
   try {
-    $opened = Open-WxSession -Win $Win -Target $Target -IsGroup $Open.isGroup -Names $Open.names -ShotDir $shotDir
+    $opened = Open-WxSession -Win $Win -Target $Target -IsGroup $Open.isGroup -Names $Open.names -ShotDir $shotDir -AssumeOpen $Open.assumeOpen
     if (-not $opened.ok) { return $opened }
 
     $hwnd = [IntPtr]([int64]$Win.hwnd)
@@ -753,6 +840,7 @@ function Invoke-SendText {
     if ($null -eq $shotB) { return @{ ok = $false; error = 'Screenshot failed' } }
     $linesB = Get-WxOcrLines -Path $shotB.path -Scale $shotB.scale
     if ($null -eq $linesB) { return @{ ok = $false; error = 'OCR failed on the input screenshot' } }
+    Save-WxOcrLines -Lines @($linesB) -ShotDir $shotDir -Name 'composer'
     $paneLeft = Find-WxPaneLeft -Lines @($linesB) -WinW $rect[2] -WinH $rect[3]
     if (-not (Test-WxComposerHasBody -Lines @($linesB) -Text $Text -WinW $rect[2] -WinH $rect[3] -PaneLeft $paneLeft)) {
       Send-KeySeq 'esc'
@@ -781,7 +869,7 @@ function Invoke-SendFile {
   Set-WxPhase -ShotDir $shotDir -Phase 'start'
   $savedClip = Save-WxClipboard
   try {
-    $opened = Open-WxSession -Win $Win -Target $Target -IsGroup $Open.isGroup -Names $Open.names -ShotDir $shotDir
+    $opened = Open-WxSession -Win $Win -Target $Target -IsGroup $Open.isGroup -Names $Open.names -ShotDir $shotDir -AssumeOpen $Open.assumeOpen
     if (-not $opened.ok) { return $opened }
 
     $hwnd = [IntPtr]([int64]$Win.hwnd)
@@ -808,8 +896,27 @@ function Invoke-SendFile {
       }
     }
     Set-WxPhase -ShotDir $shotDir -Phase 'typing'
+    # Baseline BEFORE pasting: only "what appeared after Ctrl+V" matters, and the composer is
+    # already empty at this point (Clear-WxField above).
+    $bandRect = Get-WxComposerBandRect -Rect ([WxUi32]::Rect($hwnd))
+    $draftBefore = $null
+    if ($null -ne $bandRect) { $draftBefore = Get-WxDraftSignature -Rect $bandRect }
     Send-KeySeq 'ctrl+v'
     Start-WxPause -Base ($(if ($pasteAsImage) { 1200 } else { 900 })) -Spread 250
+    # Enter before the attachment is in the box = pressing Enter on an empty composer: the
+    # message silently never goes out, and (before the watermark check) the audit recorded it
+    # as "sent". Text sends already had this gate; files and images did not.
+    #
+    # $null means the probe could not see (capture failed). That is NOT evidence of a failed
+    # paste, so it must not block the send: only a probe that worked and saw no change does.
+    if ($null -ne $draftBefore) {
+      $shown = Wait-WxDraftChange -Rect $bandRect -Before $draftBefore -TimeoutMs 5000
+      if ($shown -eq $false) {
+        Send-KeySeq 'esc'
+        return @{ ok = $false; error = 'Attachment draft not detected, Enter not pressed' }
+      }
+      Set-WxPhase -ShotDir $shotDir -Phase 'draft'
+    }
     Set-WxPhase -ShotDir $shotDir -Phase 'enter'
     Send-KeySeq 'enter'
     Set-WxPhase -ShotDir $shotDir -Phase 'done'
@@ -877,9 +984,10 @@ try {
       if ([string]::IsNullOrWhiteSpace($shotDir)) { $shotDir = [System.IO.Path]::GetTempPath() }
       if (-not (Test-Path -LiteralPath $shotDir)) { [void](New-Item -ItemType Directory -Path $shotDir -Force) }
       $open = @{
-        isGroup = ($IsGroup -ne 0)
-        names   = @(Get-WxTargetNames $NamesFile)
-        shotDir = $shotDir
+        isGroup    = ($IsGroup -ne 0)
+        names      = @(Get-WxTargetNames $NamesFile)
+        shotDir    = $shotDir
+        assumeOpen = $AssumeOpen
       }
       if ($Action -eq 'open') {
         # diagnostics use the clipboard too - do not eat whatever the operator had copied
@@ -901,6 +1009,12 @@ try {
   }
 } catch {
   $out = @{ ok = $false; error = $_.Exception.Message }
+}
+
+# Every failure gets a stable code here, in one place: the app's retry/stop decisions are made
+# from that code, never from the wording of a Chinese hint.
+if ($out -is [hashtable] -and $out.ContainsKey('ok') -and (-not [bool]$out['ok']) -and (-not $out.ContainsKey('code'))) {
+  $out['code'] = Get-WxErrorCode ([string]$out['error'])
 }
 
 [Console]::Out.WriteLine(($out | ConvertTo-Json -Compress -Depth 6))
