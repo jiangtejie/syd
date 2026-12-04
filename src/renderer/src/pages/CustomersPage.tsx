@@ -7,6 +7,7 @@ import { deriveCustomers, secondaryLabel, TAG_ORDER, type CustomerProfile } from
 import { toast } from '../stores/toast'
 import ConnectGuide from '../components/ConnectGuide'
 import type { CustomerStored } from '../../../shared/customerProfile'
+import type { SnsMoment } from '../../../shared/sns'
 import './customers.css'
 import { useAsyncEffect } from '../lib/useAsyncEffect'
 
@@ -80,6 +81,10 @@ function ProfileDrawer({
   const [note, setNote] = useState(customer.note)
   const [newTag, setNewTag] = useState('')
   const [busy, setBusy] = useState(false)
+  const [pane, setPane] = useState<'profile' | 'moments'>('profile')
+  const [moments, setMoments] = useState<SnsMoment[] | null>(null)
+  const [momentsLoading, setMomentsLoading] = useState(false)
+  const [momentsError, setMomentsError] = useState('')
 
   const api = window.api?.cs?.customers
 
@@ -134,6 +139,37 @@ function ProfileDrawer({
     }
   }
 
+  const loadMoments = useCallback(async (): Promise<void> => {
+    if (customer.isGroup) return
+    const sns = window.api?.cs?.sns
+    if (!sns?.timeline) {
+      setMoments([])
+      setMomentsError('当前版本没有朋友圈读取接口')
+      return
+    }
+    setMomentsLoading(true)
+    setMomentsError('')
+    try {
+      const res = await sns.timeline(wxid, { username: customer.wxid, limit: 20 })
+      if (res.ok) {
+        setMoments(res.moments ?? [])
+      } else {
+        setMoments([])
+        setMomentsError(res.error || '朋友圈读取失败')
+      }
+    } catch (e) {
+      setMoments([])
+      setMomentsError(e instanceof Error ? e.message : '朋友圈读取失败')
+    } finally {
+      setMomentsLoading(false)
+    }
+  }, [customer.isGroup, customer.wxid, wxid])
+
+  useAsyncEffect(async () => {
+    if (pane !== 'moments' || moments !== null) return
+    await loadMoments()
+  }, [pane, moments, loadMoments])
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       if (e.key === 'Escape') onClose()
@@ -169,127 +205,233 @@ function ProfileDrawer({
           </button>
         </header>
 
-        <div className="cu-drawer-body">
-          <section className="cu-section">
-            <div className="ui-label cu-section-title">状态标签</div>
-            <div className="cu-tags">
-              {customer.statusTags.map((t) => (
-                <span key={t} className={`ui-chip is-sm ${statusTone(t)}`}>
-                  {t}
-                </span>
-              ))}
-            </div>
-          </section>
-
-          <section className="cu-section">
-            <div className="ui-label cu-section-title">资料</div>
-            <div className="cu-kv">
-              <span>备注</span>
-              <span>{customer.remark || '—'}</span>
-            </div>
-            <div className="cu-kv">
-              <span>微信昵称</span>
-              <span>{customer.nickname || '—'}</span>
-            </div>
-          </section>
-
-          <section className="cu-section">
-            <div className="ui-label cu-section-title">活跃情况</div>
-            <div className="cu-kv">
-              <span>最近活跃</span>
-              <span className="ui-num">{formatSessionTime(customer.lastActive)}</span>
-            </div>
-            <div className="cu-kv">
-              <span>未读消息</span>
-              <span className="ui-num">{customer.unreadCount}</span>
-            </div>
-            <div className="cu-kv cu-kv-block">
-              <span>最近消息</span>
-              <span className="cu-summary-cell">{customer.summary || '—'}</span>
-            </div>
-          </section>
-
-          <section className="cu-section">
-            <div className="ui-label cu-section-title">客户档案</div>
-            <div className="cu-kv">
-              <span>建档时间</span>
-              <span className="ui-num">
-                {customer.firstSeenAt ? formatSessionTime(customer.firstSeenAt) : '未建档'}
-              </span>
-            </div>
-            <label className="cu-field">
-              <span>来源</span>
-              <input
-                className="ui-input"
-                value={source}
-                disabled={busy}
-                placeholder={'如：抖音探店视频 / 门店扫码 / 老客介绍'}
-                onChange={(e) => setSource(e.target.value)}
-              />
-            </label>
-            <label className="cu-field">
-              <span>内部备注</span>
-              <textarea
-                className="ui-textarea"
-                rows={2}
-                value={note}
-                disabled={busy}
-                placeholder={'大客户 / 账期客户 / 慎报价…（微信备注里放不下这些）'}
-                onChange={(e) => setNote(e.target.value)}
-              />
-            </label>
+        <div className="cu-drawer-tabs" role="tablist" aria-label="客户画像">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={pane === 'profile'}
+            className={`cu-drawer-tab${pane === 'profile' ? ' is-on' : ''}`}
+            onClick={() => setPane('profile')}
+          >
+            资料
+          </button>
+          {!customer.isGroup && (
             <button
               type="button"
-              className="ui-btn is-primary cu-save"
-              disabled={busy || (source === customer.source && note === customer.note)}
-              onClick={() => void saveFields()}
+              role="tab"
+              aria-selected={pane === 'moments'}
+              className={`cu-drawer-tab${pane === 'moments' ? ' is-on' : ''}`}
+              onClick={() => setPane('moments')}
             >
-              {busy ? '保存中…' : '保存来源与备注'}
+              朋友圈
             </button>
+          )}
+        </div>
 
-            <div className="ui-label cu-section-title cu-sub-title">
-              人工标签 <span className="ui-num">{customer.manualTags.length}</span>
-            </div>
-            <div className="cu-tags">
-              {customer.manualTags.length === 0 && (
-                <span className="cu-hint-inline">还没有人工标签</span>
-              )}
-              {customer.manualTags.map((t) => (
-                <span key={t} className="ui-chip is-sm is-warn cu-manual-tag">
-                  {t}
+        <div className="cu-drawer-body">
+          {pane === 'profile' && (
+            <>
+              <section className="cu-section">
+                <div className="ui-label cu-section-title">状态标签</div>
+                <div className="cu-tags">
+                  {customer.statusTags.map((t) => (
+                    <span key={t} className={`ui-chip is-sm ${statusTone(t)}`}>
+                      {t}
+                    </span>
+                  ))}
+                </div>
+              </section>
+
+              <section className="cu-section">
+                <div className="ui-label cu-section-title">资料</div>
+                <div className="cu-kv">
+                  <span>备注</span>
+                  <span>{customer.remark || '—'}</span>
+                </div>
+                <div className="cu-kv">
+                  <span>微信昵称</span>
+                  <span>{customer.nickname || '—'}</span>
+                </div>
+              </section>
+
+              <section className="cu-section">
+                <div className="ui-label cu-section-title">活跃情况</div>
+                <div className="cu-kv">
+                  <span>最近活跃</span>
+                  <span className="ui-num">{formatSessionTime(customer.lastActive)}</span>
+                </div>
+                <div className="cu-kv">
+                  <span>未读消息</span>
+                  <span className="ui-num">{customer.unreadCount}</span>
+                </div>
+                <div className="cu-kv cu-kv-block">
+                  <span>最近消息</span>
+                  <span className="cu-summary-cell">{customer.summary || '—'}</span>
+                </div>
+              </section>
+
+              <section className="cu-section">
+                <div className="ui-label cu-section-title">客户档案</div>
+                <div className="cu-kv">
+                  <span>建档时间</span>
+                  <span className="ui-num">
+                    {customer.firstSeenAt ? formatSessionTime(customer.firstSeenAt) : '未建档'}
+                  </span>
+                </div>
+                <label className="cu-field">
+                  <span>来源</span>
+                  <input
+                    className="ui-input"
+                    value={source}
+                    disabled={busy}
+                    placeholder={'如：抖音探店视频 / 门店扫码 / 老客介绍'}
+                    onChange={(e) => setSource(e.target.value)}
+                  />
+                </label>
+                <label className="cu-field">
+                  <span>内部备注</span>
+                  <textarea
+                    className="ui-textarea"
+                    rows={2}
+                    value={note}
+                    disabled={busy}
+                    placeholder={'大客户 / 账期客户 / 慎报价…（微信备注里放不下这些）'}
+                    onChange={(e) => setNote(e.target.value)}
+                  />
+                </label>
+                <button
+                  type="button"
+                  className="ui-btn is-primary cu-save"
+                  disabled={busy || (source === customer.source && note === customer.note)}
+                  onClick={() => void saveFields()}
+                >
+                  {busy ? '保存中…' : '保存来源与备注'}
+                </button>
+
+                <div className="ui-label cu-section-title cu-sub-title">
+                  人工标签 <span className="ui-num">{customer.manualTags.length}</span>
+                </div>
+                <div className="cu-tags">
+                  {customer.manualTags.length === 0 && (
+                    <span className="cu-hint-inline">还没有人工标签</span>
+                  )}
+                  {customer.manualTags.map((t) => (
+                    <span key={t} className="ui-chip is-sm is-warn cu-manual-tag">
+                      {t}
+                      <button
+                        type="button"
+                        title={'删除标签'}
+                        className="cu-tag-x"
+                        onClick={() => void removeTag(t)}
+                      >
+                        ✕
+                      </button>
+                    </span>
+                  ))}
+                </div>
+                <div className="cu-tag-add">
+                  <input
+                    className="ui-input"
+                    value={newTag}
+                    disabled={busy}
+                    placeholder={'打一个标签（回车添加）'}
+                    onChange={(e) => setNewTag(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') void addTag()
+                    }}
+                  />
                   <button
                     type="button"
-                    title={'删除标签'}
-                    className="cu-tag-x"
-                    onClick={() => void removeTag(t)}
+                    className="ui-btn"
+                    disabled={busy || newTag.trim() === ''}
+                    onClick={() => void addTag()}
                   >
-                    ✕
+                    添加
                   </button>
-                </span>
-              ))}
-            </div>
-            <div className="cu-tag-add">
-              <input
-                className="ui-input"
-                value={newTag}
-                disabled={busy}
-                placeholder={'打一个标签（回车添加）'}
-                onChange={(e) => setNewTag(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') void addTag()
-                }}
-              />
-              <button
-                type="button"
-                className="ui-btn"
-                disabled={busy || newTag.trim() === ''}
-                onClick={() => void addTag()}
-              >
-                添加
-              </button>
-            </div>
-            <div className="cu-drawer-hint">来源与标签用于触达筛选和归因。</div>
-          </section>
+                </div>
+                <div className="cu-drawer-hint">来源与标签用于触达筛选和归因。</div>
+              </section>
+            </>
+          )}
+
+          {pane === 'moments' && (
+            <section className="cu-section cu-moments">
+              <div className="cu-moments-head">
+                <span className="cu-hint-inline">本机缓存</span>
+                <button
+                  type="button"
+                  className="ui-link"
+                  disabled={momentsLoading}
+                  onClick={() => void loadMoments()}
+                >
+                  {momentsLoading ? '读取中…' : '刷新'}
+                </button>
+              </div>
+              {momentsLoading && (
+                <div className="cu-moments-empty">
+                  <span className="ui-spin" />
+                  正在读取本机朋友圈…
+                </div>
+              )}
+              {!momentsLoading && momentsError && (
+                <div className="cu-moments-empty is-error">{momentsError}</div>
+              )}
+              {!momentsLoading && !momentsError && moments?.length === 0 && (
+                <div className="cu-moments-empty">
+                  <b>本机没有缓存到 TA 的朋友圈</b>
+                  <span>只显示 PC 微信已同步的动态，不代表全量。</span>
+                </div>
+              )}
+              {!momentsLoading && !momentsError && (moments?.length ?? 0) > 0 && (
+                <div className="cu-moment-list">
+                  {moments!.map((m) => {
+                    const videos = m.media.filter((x) => x.kind === 'video').length
+                    const images = m.media.length - videos
+                    const d = new Date(m.createTime * 1000)
+                    const time = Number.isNaN(d.getTime())
+                      ? ''
+                      : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+                    return (
+                      <article key={m.id} className="cu-moment">
+                        <div className="cu-moment-meta">
+                          <span className="ui-num">{time}</span>
+                          {m.media.length > 0 && (
+                            <span className="ui-num">
+                              {images > 0 ? `${images} 图` : ''}
+                              {images > 0 && videos > 0 ? ' · ' : ''}
+                              {videos > 0 ? `${videos} 视频` : ''}
+                            </span>
+                          )}
+                        </div>
+                        {m.content && <p className="cu-moment-text">{m.content}</p>}
+                        {!m.content && m.share && (
+                          <p className="cu-moment-text">[分享] {m.share.title}</p>
+                        )}
+                        {!m.content && !m.share && m.media.length > 0 && (
+                          <p className="cu-moment-text">[图片/视频]</p>
+                        )}
+                        {(m.likes.length > 0 || m.comments.length > 0) && (
+                          <div className="cu-moment-social">
+                            {m.likes.length > 0 && (
+                              <span>
+                                赞 {m.likes.slice(0, 8).join('、')}
+                                {m.likes.length > 8 ? '…' : ''}
+                              </span>
+                            )}
+                            {m.comments.slice(0, 3).map((c, i) => (
+                              <span key={`${m.id}-c${i}`}>
+                                {c.nickname}：{c.content}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </article>
+                    )
+                  })}
+                </div>
+              )}
+            </section>
+          )}
         </div>
 
         <footer className="cu-drawer-foot">

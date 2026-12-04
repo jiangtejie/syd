@@ -633,3 +633,121 @@
     max-width: 320px;
   }
 }
+
+/* ── 客户抽屉：资料 / 朋友圈 两个 pane ── */
+.cu-drawer-tabs {
+  display: flex;
+  gap: 3px;
+  flex: none;
+  padding: 5px 16px 0;
+  border-bottom: 1px solid var(--border-light);
+}
+
+.cu-drawer-tab {
+  padding: 7px 14px;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: 8px 8px 0 0;
+  background: transparent;
+  color: var(--text-3);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+
+.cu-drawer-tab:hover {
+  color: var(--text-1);
+  background: var(--bg-hover);
+}
+
+.cu-drawer-tab.is-on {
+  margin-bottom: -1px;
+  border-color: var(--border-light);
+  background: var(--bg-panel);
+  color: var(--brand);
+  font-weight: 500;
+}
+
+.cu-moments-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+
+.cu-moments-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 28px 12px;
+  color: var(--text-3);
+  font-size: var(--fs-sm);
+  text-align: center;
+}
+
+.cu-moments-empty b {
+  color: var(--text-2);
+  font-weight: 500;
+}
+
+.cu-moments-empty span {
+  font-size: var(--fs-xs);
+  color: var(--text-4);
+}
+
+.cu-moments-empty.is-error {
+  color: var(--danger-text);
+  font-size: var(--fs-xs);
+  line-height: 1.6;
+  text-align: left;
+}
+
+.cu-moment-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.cu-moment {
+  padding: 12px 0;
+  border-top: 1px solid var(--border-light);
+}
+
+.cu-moment:first-child {
+  border-top: 0;
+}
+
+.cu-moment-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-bottom: 5px;
+  color: var(--text-4);
+  font-size: var(--fs-xs);
+}
+
+.cu-moment-text {
+  margin: 0;
+  color: var(--text-1);
+  font-size: var(--fs-md);
+  line-height: 1.65;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.cu-moment-social {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 8px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  background: var(--bg-sunken);
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+  line-height: 1.6;
+}
+
+.cu-moment-social span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
