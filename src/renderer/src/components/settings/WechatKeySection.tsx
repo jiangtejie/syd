@@ -640,165 +640,175 @@ function WechatKeySection(): React.JSX.Element {
           )
         }
       >
-        <div className="st-subtitle">语音转写（腾讯云 ASR）</div>
-        <label className="st-row">
-          <span className="st-label">SecretId</span>
-          <input
-            className="st-input"
-            value={tcSecretId}
-            onChange={(e) => setTcSecretId(e.target.value)}
-            placeholder="腾讯云 → 访问管理 → API 密钥"
-          />
-        </label>
-        <label className="st-row">
-          <span className="st-label">SecretKey</span>
-          <input
-            className="st-input"
-            type="password"
-            value={tcSecretKey}
-            onChange={(e) => setTcSecretKey(e.target.value)}
-            placeholder={
-              asrStage?.hasSecretKey ? '已保存（留空=不修改）' : '仅提交一次，主进程加密保存'
-            }
-          />
-        </label>
-        <label className="st-row">
-          <span className="st-label">地域</span>
-          <input
-            className="st-input"
-            value={tcRegion}
-            onChange={(e) => setTcRegion(e.target.value)}
-            placeholder="ap-guangzhou"
-          />
-        </label>
-        <label className="st-row">
-          <span className="st-label">引擎模型</span>
-          <input
-            className="st-input"
-            value={tcEngine}
-            onChange={(e) => setTcEngine(e.target.value)}
-            placeholder="16k_zh（中文通用）/ 16k_zh_dialect（23 种方言）"
-          />
-        </label>
-        <div className="st-actions">
-          <button
-            type="button"
-            className="ui-btn"
-            disabled={busy !== null}
-            onClick={() => void saveAsrConfig()}
-          >
-            {busy === 'asr' ? '检测中…' : '保存并检测'}
-          </button>
-          <span className="st-hint">
-            {asrStage
-              ? asrStage.available
-                ? '已就绪：语音气泡点「转写」即可（微信 SILK 直传，不走本地模型）'
-                : asrStage.reason || '不可用'
-              : '未配置也不影响语音播放；配置后转写文本会进入界面与议题分析'}
-          </span>
-        </div>
+        <div className="wx-media-grid">
+          <section className="wx-media-section">
+            <div className="st-subtitle">语音转写（腾讯云 ASR）</div>
+            <label className="st-row">
+              <span className="st-label">SecretId</span>
+              <input
+                className="st-input"
+                value={tcSecretId}
+                onChange={(e) => setTcSecretId(e.target.value)}
+                placeholder="腾讯云 → 访问管理 → API 密钥"
+              />
+            </label>
+            <label className="st-row">
+              <span className="st-label">SecretKey</span>
+              <input
+                className="st-input"
+                type="password"
+                value={tcSecretKey}
+                onChange={(e) => setTcSecretKey(e.target.value)}
+                placeholder={
+                  asrStage?.hasSecretKey ? '已保存（留空=不修改）' : '仅提交一次，主进程加密保存'
+                }
+              />
+            </label>
+            <label className="st-row">
+              <span className="st-label">地域</span>
+              <input
+                className="st-input"
+                value={tcRegion}
+                onChange={(e) => setTcRegion(e.target.value)}
+                placeholder="ap-guangzhou"
+              />
+            </label>
+            <label className="st-row">
+              <span className="st-label">引擎模型</span>
+              <input
+                className="st-input"
+                value={tcEngine}
+                onChange={(e) => setTcEngine(e.target.value)}
+                placeholder="16k_zh（中文通用）/ 16k_zh_dialect（23 种方言）"
+              />
+            </label>
+            <div className="st-actions">
+              <button
+                type="button"
+                className="ui-btn"
+                disabled={busy !== null}
+                onClick={() => void saveAsrConfig()}
+              >
+                {busy === 'asr' ? '检测中…' : '保存并检测'}
+              </button>
+              <span className="st-hint">
+                {asrStage
+                  ? asrStage.available
+                    ? '已就绪：语音气泡点「转写」即可（微信 SILK 直传，不走本地模型）'
+                    : asrStage.reason || '不可用'
+                  : '未配置也不影响语音播放；配置后转写文本会进入界面与议题分析'}
+              </span>
+            </div>
+          </section>
 
-        {/* 图片 .dat 解密密钥（M3：msg/attach 内 <md5>.dat 原图与缩略图） */}
-        <div className="st-subtitle">图片解密（msg/attach 内 .dat 附件）</div>
-        <label className="st-row">
-          <span className="st-label">XOR 密钥（1 字节）</span>
-          <input
-            className="st-input"
-            type={showXor ? 'text' : 'password'}
-            value={xorKey}
-            onChange={(e) => setXorKey(e.target.value)}
-            placeholder="如 0x3b / 3b / 59"
-          />
-          <button type="button" className="ui-btn" onClick={() => setShowXor((v) => !v)}>
-            {showXor ? '隐藏' : '显示'}
-          </button>
-        </label>
-        <label className="st-row">
-          <span className="st-label">AES 密钥（16 字节文本）</span>
-          <input
-            className="st-input"
-            type={showAes ? 'text' : 'password'}
-            value={aesKey}
-            onChange={(e) => setAesKey(e.target.value)}
-            placeholder="16 字符文本（取前 16 字符）或 32 位十六进制"
-          />
-          <button type="button" className="ui-btn" onClick={() => setShowAes((v) => !v)}>
-            {showAes ? '隐藏' : '显示'}
-          </button>
-        </label>
-        {/* ffmpeg：随包二进制已经在包里（见 resources/bin/NOTICE.md），正常用户**不需要填任何东西**。
+          <section className="wx-media-section">
+            {/* 图片 .dat 解密密钥（M3：msg/attach 内 <md5>.dat 原图与缩略图） */}
+            <div className="st-subtitle">图片解密（msg/attach 内 .dat 附件）</div>
+            <label className="st-row">
+              <span className="st-label">XOR 密钥（1 字节）</span>
+              <input
+                className="st-input"
+                type={showXor ? 'text' : 'password'}
+                value={xorKey}
+                onChange={(e) => setXorKey(e.target.value)}
+                placeholder="如 0x3b / 3b / 59"
+              />
+              <button type="button" className="ui-btn" onClick={() => setShowXor((v) => !v)}>
+                {showXor ? '隐藏' : '显示'}
+              </button>
+            </label>
+            <label className="st-row">
+              <span className="st-label">AES 密钥（16 字节文本）</span>
+              <input
+                className="st-input"
+                type={showAes ? 'text' : 'password'}
+                value={aesKey}
+                onChange={(e) => setAesKey(e.target.value)}
+                placeholder="16 字符文本（取前 16 字符）或 32 位十六进制"
+              />
+              <button type="button" className="ui-btn" onClick={() => setShowAes((v) => !v)}>
+                {showAes ? '隐藏' : '显示'}
+              </button>
+            </label>
+            {/* ffmpeg：随包二进制已经在包里（见 resources/bin/NOTICE.md），正常用户**不需要填任何东西**。
             这里先把「当前用哪一份、要不要你管」说清楚，输入框收进「高级」——
             此前摆一个空输入框，用户不知道不填会怎样，反而容易随手填个路径把好的随包二进制盖掉。 */}
-        <div className="st-row is-status">
-          <span className="st-label">ffmpeg（HEVC 原图转码）</span>
-          <span className={'st-status' + (ffmpegInfo.tone === 'warn' ? ' is-warn' : '')}>
-            {ffmpegInfo.text}
-          </span>
-        </div>
-        <details className="sf-adv" open={ffmpegOpen}>
-          <summary
-            onClick={(e) => {
-              // 受控 <details>：浏览器默认的开合会与 React 的 open 打架，这里自己接管
-              e.preventDefault()
-              setFfmpegOpen((v) => !v)
-            }}
-          >
-            高级：覆盖 ffmpeg 路径
-          </summary>
-          <div className="sf-adv-body">
-            <input
-              className="st-input"
-              value={ffmpegPath}
-              onChange={(e) => setFfmpegPath(e.target.value)}
-              placeholder="留空 = 用随包；也可填自己那份 ffmpeg 的全路径"
-            />
-            <div className="sf-actions-split">
-              <button type="button" className="ui-btn is-sm" onClick={() => void saveFfmpegPath()}>
-                保存覆盖路径
-              </button>
-              {ffmpegPath.trim() !== '' && (
-                <button
-                  type="button"
-                  className="ui-btn is-sm is-end"
-                  onClick={() => void saveFfmpegPath('')}
-                >
-                  清除覆盖
-                </button>
-              )}
+            <div className="st-row is-status">
+              <span className="st-label">ffmpeg（HEVC 原图转码）</span>
+              <span className={'st-status' + (ffmpegInfo.tone === 'warn' ? ' is-warn' : '')}>
+                {ffmpegInfo.text}
+              </span>
             </div>
-          </div>
-        </details>
+            <details className="sf-adv" open={ffmpegOpen}>
+              <summary
+                onClick={(e) => {
+                  // 受控 <details>：浏览器默认的开合会与 React 的 open 打架，这里自己接管
+                  e.preventDefault()
+                  setFfmpegOpen((v) => !v)
+                }}
+              >
+                高级：覆盖 ffmpeg 路径
+              </summary>
+              <div className="sf-adv-body">
+                <input
+                  className="st-input"
+                  value={ffmpegPath}
+                  onChange={(e) => setFfmpegPath(e.target.value)}
+                  placeholder="留空 = 用随包；也可填自己那份 ffmpeg 的全路径"
+                />
+                <div className="sf-actions-split">
+                  <button
+                    type="button"
+                    className="ui-btn is-sm"
+                    onClick={() => void saveFfmpegPath()}
+                  >
+                    保存覆盖路径
+                  </button>
+                  {ffmpegPath.trim() !== '' && (
+                    <button
+                      type="button"
+                      className="ui-btn is-sm is-end"
+                      onClick={() => void saveFfmpegPath('')}
+                    >
+                      清除覆盖
+                    </button>
+                  )}
+                </div>
+              </div>
+            </details>
 
-        <div className="st-actions">
-          <button
-            type="button"
-            className="ui-btn"
-            disabled={busy !== null || !keyReady}
-            onClick={() => void deriveImgKeys()}
-            title="读账号目录下的 *_t.dat 模板：本地推导 XOR 密钥，并用模板探测段校验 AES（不读内存、不需要额外组件）"
-          >
-            {busy === 'img' ? '处理中…' : '自动推导图片密钥'}
-          </button>
-          <button
-            type="button"
-            className="ui-btn"
-            disabled={busy !== null}
-            onClick={() => void saveImgKeys()}
-          >
-            {busy === 'img' ? '保存中…' : '保存图片密钥'}
-          </button>
-          <span className="st-hint">不同微信版本可能只需要其中一种，留空表示未配置</span>
-        </div>
-        <div className="st-actions">
-          <button
-            type="button"
-            className="ui-btn"
-            disabled={busy !== null}
-            onClick={() => void testImageKey()}
-          >
-            {busy === 'img' ? '测试中…' : '测试解密一张图片'}
-          </button>
-          <span className="st-hint">保存后从当前账号的 msg/attach 中取一张图验证密钥</span>
+            <div className="st-actions">
+              <button
+                type="button"
+                className="ui-btn"
+                disabled={busy !== null || !keyReady}
+                onClick={() => void deriveImgKeys()}
+                title="读账号目录下的 *_t.dat 模板：本地推导 XOR 密钥，并用模板探测段校验 AES（不读内存、不需要额外组件）"
+              >
+                {busy === 'img' ? '处理中…' : '自动推导图片密钥'}
+              </button>
+              <button
+                type="button"
+                className="ui-btn"
+                disabled={busy !== null}
+                onClick={() => void saveImgKeys()}
+              >
+                {busy === 'img' ? '保存中…' : '保存图片密钥'}
+              </button>
+              <span className="st-hint">不同微信版本可能只需要其中一种，留空表示未配置</span>
+            </div>
+            <div className="st-actions">
+              <button
+                type="button"
+                className="ui-btn"
+                disabled={busy !== null}
+                onClick={() => void testImageKey()}
+              >
+                {busy === 'img' ? '测试中…' : '测试解密一张图片'}
+              </button>
+              <span className="st-hint">保存后从当前账号的 msg/attach 中取一张图验证密钥</span>
+            </div>
+          </section>
         </div>
       </SettingsCard>
     </>
