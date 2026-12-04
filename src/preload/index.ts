@@ -9,7 +9,7 @@ import type {
 } from '../shared/api'
 import type { ImageDegradedReason, ImageKind, ImageTier } from '../shared/imageTier'
 import type { FfmpegStatus } from '../shared/ffmpeg'
-import type { SnsStatus, SnsTimelineQuery, SnsTimelineResult } from '../shared/sns'
+import type { SnsMediaResult, SnsStatus, SnsTimelineQuery, SnsTimelineResult } from '../shared/sns'
 import type { AiRunSummaryView } from '../shared/api'
 import type { CustomerStored } from '../shared/customerProfile'
 import type {
@@ -130,7 +130,9 @@ const api: PreloadApi = {
     sns: {
       timeline: (wxid: string, query?: SnsTimelineQuery): Promise<SnsTimelineResult> =>
         ipcRenderer.invoke('cs:sns:timeline', wxid, query),
-      status: (wxid: string): Promise<SnsStatus> => ipcRenderer.invoke('cs:sns:status', wxid)
+      status: (wxid: string): Promise<SnsStatus> => ipcRenderer.invoke('cs:sns:status', wxid),
+      media: (wxid: string, url: string, key?: string): Promise<SnsMediaResult> =>
+        ipcRenderer.invoke('cs:sns:media', wxid, url, key)
     },
     reply: {
       sendText: (args: {

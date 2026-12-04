@@ -95,6 +95,7 @@ function parseMediaList(scope: string): SnsMedia[] {
       kind: video ? 'video' : 'image',
       token: attr(urlTag, 'token') || attr(thumbTag, 'token'),
       key: attr(urlTag, 'key') || attr(thumbTag, 'key') || attr(encTag, 'key'),
+      thumbKey: attr(thumbTag, 'key'),
       md5: attr(urlTag, 'md5'),
       width: numAttr(sizeTag, 'width'),
       height: numAttr(sizeTag, 'height'),

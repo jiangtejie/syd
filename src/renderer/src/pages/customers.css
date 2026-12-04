@@ -708,8 +708,36 @@
 }
 
 .cu-moment {
+  display: flex;
+  gap: 10px;
   padding: 12px 0;
   border-top: 1px solid var(--border-light);
+}
+
+.cu-moment-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.cu-moment-thumb {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  overflow: hidden;
+  border: 1px solid var(--border-light);
+  border-radius: 9px;
+  background: var(--bg-sunken);
+  color: var(--text-4);
+  font-size: var(--fs-xs);
+}
+
+.cu-moment-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 .cu-moment:first-child {

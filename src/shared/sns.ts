@@ -13,6 +13,8 @@ export interface SnsMedia {
   kind: 'image' | 'video'
   token?: string
   key?: string
+  /** 缩略图自己的 key（可能和原图不同） */
+  thumbKey?: string
   md5?: string
   width?: number
   height?: number
@@ -56,6 +58,13 @@ export interface SnsMoment {
   likes: string[]
   comments: SnsComment[]
   share?: SnsShare
+}
+
+export interface SnsMediaResult {
+  ok: boolean
+  /** ct-media:// 本地缓存地址；不返回微信 CDN URL */
+  url?: string
+  error?: string
 }
 
 export interface SnsTimelineQuery {

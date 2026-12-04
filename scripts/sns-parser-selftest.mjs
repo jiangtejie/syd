@@ -1,4 +1,5 @@
 import { parseSnsXml, parseSnsRow } from '../src/main/services/wechat/snsParse.ts'
+import { Isaac64 } from '../src/main/services/wechat/isaac64.ts'
 
 const xml = `<SnsDataItem><TimelineObject>
   <id>14995901953048392311</id>
@@ -32,4 +33,7 @@ if (m.nickname !== '测试作者') throw new Error('nickname')
 const fallback = parseSnsRow({ tid: '42', content: xml })
 if (!fallback || fallback.id !== '14995901953048392311') throw new Error('fallback')
 if (parseSnsXml('not xml') !== null) throw new Error('invalid should be null')
+// ISAAC64 与参考实现一致（seed=123 的前 12 字节）
+const ks = new Isaac64('123').keystreamBE(12).toString('hex')
+if (ks !== '7168c2f1072a4232913221fc') throw new Error('isaac64 keystream: ' + ks)
 console.log('sns parser ok')

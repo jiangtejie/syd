@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS } from '../lib/paging'
 import { useWorkbenchStore } from '../stores/workbench'
 import { avatarColor, formatSessionTime } from '../lib/ui'
@@ -60,6 +60,70 @@ function CustomerAvatar({
     <div className={cls} style={{ background: avatarColor(profile.name) }}>
       {profile.name.slice(0, 1)}
     </div>
+  )
+}
+
+/** 朋友圈缩略图：进入视口才拉取，后端下载/解密后走 ct-media 缓存 */
+function MomentThumb({
+  wxid,
+  media
+}: {
+  wxid: string
+  media: SnsMoment['media'][number]
+}): React.JSX.Element {
+  const ref = useRef<HTMLSpanElement>(null)
+  const [src, setSrc] = useState('')
+  const [failed, setFailed] = useState(false)
+
+  useEffect(() => {
+    let alive = true
+    const el = ref.current
+    if (!el) return
+    const load = async (): Promise<void> => {
+      const api = window.api?.cs?.sns
+      if (!api?.media) {
+        setFailed(true)
+        return
+      }
+      try {
+        const r = await api.media(wxid, media.thumb || media.url, media.thumbKey || media.key)
+        if (!alive) return
+        if (r.ok && r.url) setSrc(r.url)
+        else setFailed(true)
+      } catch {
+        if (alive) setFailed(true)
+      }
+    }
+    if (typeof IntersectionObserver === 'undefined') {
+      void load()
+      return
+    }
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          io.disconnect()
+          void load()
+        }
+      },
+      { root: el.closest('.cu-drawer-body'), rootMargin: '160px' }
+    )
+    io.observe(el)
+    return () => {
+      alive = false
+      io.disconnect()
+    }
+  }, [wxid, media.url, media.thumb, media.key, media.thumbKey])
+
+  return (
+    <span ref={ref} className="cu-moment-thumb">
+      {src ? (
+        <img src={src} alt="" loading="lazy" />
+      ) : failed ? (
+        <span>图</span>
+      ) : (
+        <span className="ui-spin" />
+      )}
+    </span>
   )
 }
 
@@ -391,40 +455,44 @@ function ProfileDrawer({
                     const time = Number.isNaN(d.getTime())
                       ? ''
                       : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+                    const thumb = m.media.find((x) => x.kind === 'image')
                     return (
                       <article key={m.id} className="cu-moment">
-                        <div className="cu-moment-meta">
-                          <span className="ui-num">{time}</span>
-                          {m.media.length > 0 && (
-                            <span className="ui-num">
-                              {images > 0 ? `${images} 图` : ''}
-                              {images > 0 && videos > 0 ? ' · ' : ''}
-                              {videos > 0 ? `${videos} 视频` : ''}
-                            </span>
-                          )}
-                        </div>
-                        {m.content && <p className="cu-moment-text">{m.content}</p>}
-                        {!m.content && m.share && (
-                          <p className="cu-moment-text">[分享] {m.share.title}</p>
-                        )}
-                        {!m.content && !m.share && m.media.length > 0 && (
-                          <p className="cu-moment-text">[图片/视频]</p>
-                        )}
-                        {(m.likes.length > 0 || m.comments.length > 0) && (
-                          <div className="cu-moment-social">
-                            {m.likes.length > 0 && (
-                              <span>
-                                赞 {m.likes.slice(0, 8).join('、')}
-                                {m.likes.length > 8 ? '…' : ''}
+                        <div className="cu-moment-main">
+                          <div className="cu-moment-meta">
+                            <span className="ui-num">{time}</span>
+                            {m.media.length > 0 && (
+                              <span className="ui-num">
+                                {images > 0 ? `${images} 图` : ''}
+                                {images > 0 && videos > 0 ? ' · ' : ''}
+                                {videos > 0 ? `${videos} 视频` : ''}
                               </span>
                             )}
-                            {m.comments.slice(0, 3).map((c, i) => (
-                              <span key={`${m.id}-c${i}`}>
-                                {c.nickname}：{c.content}
-                              </span>
-                            ))}
                           </div>
-                        )}
+                          {m.content && <p className="cu-moment-text">{m.content}</p>}
+                          {!m.content && m.share && (
+                            <p className="cu-moment-text">[分享] {m.share.title}</p>
+                          )}
+                          {!m.content && !m.share && m.media.length > 0 && (
+                            <p className="cu-moment-text">[图片/视频]</p>
+                          )}
+                          {(m.likes.length > 0 || m.comments.length > 0) && (
+                            <div className="cu-moment-social">
+                              {m.likes.length > 0 && (
+                                <span>
+                                  赞 {m.likes.slice(0, 8).join('、')}
+                                  {m.likes.length > 8 ? '…' : ''}
+                                </span>
+                              )}
+                              {m.comments.slice(0, 3).map((c, i) => (
+                                <span key={`${m.id}-c${i}`}>
+                                  {c.nickname}：{c.content}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                        {thumb && <MomentThumb wxid={wxid} media={thumb} />}
                       </article>
                     )
                   })}
