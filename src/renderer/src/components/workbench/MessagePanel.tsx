@@ -1227,8 +1227,13 @@ function MessagePanel(): React.JSX.Element {
                         void pickImages()
                       }}
                     >
-                      🖼 图片
-                      <span>png/jpg/jpeg/bmp/gif/webp,可多选</span>
+                      <span className="wb-chat-attach-ico" aria-hidden="true">
+                        🖼
+                      </span>
+                      <span className="wb-chat-attach-txt">
+                        <b>图片</b>
+                        <em>png / jpg / bmp / gif / webp · 可多选</em>
+                      </span>
                     </button>
                     <button
                       type="button"
@@ -1239,11 +1244,16 @@ function MessagePanel(): React.JSX.Element {
                         void pickAnyFiles()
                       }}
                     >
-                      📎 文件
-                      <span>pdf/office/压缩包等,可多选</span>
+                      <span className="wb-chat-attach-ico" aria-hidden="true">
+                        📎
+                      </span>
+                      <span className="wb-chat-attach-txt">
+                        <b>文件</b>
+                        <em>pdf / office / 压缩包 · 可多选</em>
+                      </span>
                     </button>
                     <div className="wb-chat-attach-tip">
-                      发送需微信窗口在前台;图片按图片粘贴,其余按文件发送
+                      图片按图片发,其余按文件发;发送时微信窗口会切到前台
                     </div>
                   </div>
                 </>

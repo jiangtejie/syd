@@ -366,7 +366,8 @@
   left: 0;
   bottom: 44px;
   z-index: 10;
-  min-width: 200px;
+  /* 固定宽度：宽度跟着内容走时，长说明会把标题挤成竖排 */
+  width: 296px;
   padding: 6px;
   display: flex;
   flex-direction: column;
@@ -380,11 +381,14 @@
 }
 
 .wb-chat-attach-menu > button {
-  display: flex;
+  /* 图标 + 「标题 / 说明」两行：两列栅格，第二列可省略号，标题永不折行 */
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
   align-items: center;
-  gap: var(--sp-2);
+  column-gap: 10px;
   width: 100%;
   padding: 8px 10px;
+  white-space: nowrap;
   border: none;
   border-radius: var(--r-sm);
   background: transparent;
@@ -408,10 +412,35 @@
   cursor: default;
 }
 
-.wb-chat-attach-menu > button span {
-  margin-left: auto;
+.wb-chat-attach-ico {
+  font-size: 15px;
+  line-height: 1;
+  text-align: center;
+}
+
+.wb-chat-attach-txt {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.wb-chat-attach-txt b {
+  font-weight: 600;
+  font-size: var(--fs-sm);
+  color: var(--text-1);
+}
+
+.wb-chat-attach-txt em {
+  font-style: normal;
   font-size: var(--fs-xs);
   color: var(--text-4);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wb-chat-attach-menu > button:hover:not(:disabled) .wb-chat-attach-txt b {
+  color: var(--brand);
 }
 
 .wb-chat-attach-tip {
