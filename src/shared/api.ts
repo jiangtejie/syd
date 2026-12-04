@@ -1,5 +1,5 @@
 import type { ImageDegradedReason, ImageKind, ImageTier } from './imageTier'
-import type { DeriveImageKeysResult } from './types'
+import type { DeriveImageKeysResult, UiaCapability } from './types'
 import type { CustomerStored } from './customerProfile'
 import type { FfmpegStatus } from './ffmpeg'
 import type { LarkDigestConfig, PendingReplyView, SearchHitView, SearchStatusView } from './types'
@@ -153,6 +153,12 @@ export interface CsApi {
   }
   wx: {
     connect: (wxid: string) => Promise<Result<{ info?: WxConnectInfo }>>
+    /** UIA 能力：读缓存结论（不碰微信进程） */
+    uiaState: () => Promise<{ ok: boolean; capability: UiaCapability | null }>
+    /** UIA 能力：手动重新探测（可选能力，发送不依赖它） */
+    uiaProbe: (
+      force?: boolean
+    ) => Promise<{ ok: boolean; capability?: UiaCapability; error?: string }>
     getSessions: (wxid: string) => Promise<Result<{ sessions?: SessionSummary[] }>>
     getMessages: (
       wxid: string,

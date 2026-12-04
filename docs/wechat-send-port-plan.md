@@ -295,6 +295,9 @@ provider 是活的（根节点类名变了），**只是它没有暴露控件**�
 - 所以 §5.2 的"三条尺子"（会话身份 / 输入框矩形 / 正文回读）**在本机拿不到**。P1 从"改造现有链路"降级为"给新版客户端
   准备的增量能力"，而且必须先做**能力探测**：树深度够才启用，不够就继续走 OCR。
 
+**已落地：应用自带的能力探测**（`resources/ps/wechat-uia.ps1` + `services/wechat/uiaCapability.ts`）。
+今后微信升级，只要 DLL 身份变了，应用在连上微信时会自动重测一次并缓存结论——**新版本能不能用 UIA 由机器自己回答**，
+不需要人去翻参考项目。设置 → 发送 里有「UIA 控件树」一行和一个「检测 UIA」按钮。
 > 决策含义：P1 的投入产出取决于**用户群实际装的微信版本**。本机是 4.1.13.7，最可能的场景是 OCR 路径继续当主力——
 > 这反过来说明 §4 那批硬化不是过渡方案，而是主力方案。P2（并发与可观测性）的优先级应当高于 P1。
 
@@ -387,6 +390,15 @@ $root.FindAll([System.Windows.Automation.TreeScope]::Descendants,
   [System.Windows.Automation.Condition]::TrueCondition).Count   # 1 = 只有自绘表面（本机现状）
 
 python tools\wake_uia.py --rva 0xAD19668 --off       # 还原成 0
+```
+
+改为用应用自带脚本（不依赖参考项目，且会自己回滚）：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File resources\ps\wechat-uia.ps1 -Action selftest      # 扫描器离线自检（合成 PE，不需要微信）
+powershell -NoProfile -ExecutionPolicy Bypass -File resources\ps\wechat-uia.ps1 -Action status        # 只读：客户端身份 + 上次结论
+powershell -NoProfile -ExecutionPolicy Bypass -File resources\ps\wechat-uia.ps1 -Action probe -Force  # 现场重测（写 1 字节并回滚）
+```
 ```
 
 **判据不是"根节点变没变"，而是"后代有多少"**。根节点变了只证明闸门在位；要有 `ChatMasterView` /

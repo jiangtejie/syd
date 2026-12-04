@@ -5,6 +5,11 @@ import { ensure as ensureIssueScheduler } from '../services/feedback/scheduler'
 import { ensureSearchIndex } from '../services/search/indexer'
 import { getKeyStatus } from '../services/keyStoreService'
 import { deriveImageKeys } from '../services/media/imageKeys'
+import {
+  cachedUiaCapability,
+  ensureUiaCapability,
+  probeUiaCapability
+} from '../services/wechat/uiaCapability'
 import type { MessageCursor } from '../../shared/types'
 
 export function registerWechatHandlers(): void {
@@ -13,6 +18,8 @@ export function registerWechatHandlers(): void {
     if (r.ok) {
       ensureIssueScheduler(wxid)
       ensureSearchIndex(wxid)
+      // UIA 能力探测：身份没变就什么都不做（不写内存）；微信升级后自动重测一次
+      void ensureUiaCapability()
     }
     return r
   })
@@ -70,6 +77,14 @@ export function registerWechatHandlers(): void {
       return { ok: false as const, error: e instanceof Error ? e.message : '推导失败' }
     }
   })
+
+  /** UIA 能力：读缓存结论（不碰微信进程） */
+  ipcMain.handle('cs:wx:uiaState', () => ({ ok: true as const, capability: cachedUiaCapability() }))
+
+  /** UIA 能力：手动重新探测（写 1 字节后立刻回滚） */
+  ipcMain.handle('cs:wx:uiaProbe', async (_e, force?: boolean) =>
+    probeUiaCapability(force === true)
+  )
 
   ipcMain.handle('cs:wx:opsStats', (_e, wxid: string, rangeDays?: number) =>
     wxService.getOpsStats(wxid, rangeDays ?? 7)

@@ -335,6 +335,7 @@ P1 删掉了第二套引擎（`ai/chat/service.ts`）与会话级能力挂载层
   比较用 `normalizeForCompare`（去空白/零宽、只比前 80 字），同文案换个称呼前缀也算同一条。
   两者都**只拒绝、不排队等待**：队列是串行的，等 90 秒会把后面所有任务一起拖住，而且渲染端 60s 就超时；
   拦截统一记 `send_log`（status=rejected）并回中文原因。设置在「设置 → 发送」里可调，0 = 关闭。
+- **UIA 能力探测（可选，发送链路不依赖它）**：`services/wechat/uiaCapability.ts` 调 `resources/ps/wechat-uia.ps1`——  自带 PE 扫描在 Weixin.dll 里定位 QAccessible 闸门地址（不再依赖外部工具）→ 写 1 字节 → 读无障碍树 →  **无论结果如何都写回原值** → 按 DLL 身份（版本目录|大小|mtime）缓存。微信升级后身份变化，下一次连上微信  会自动重测一次（`inject.uiaProbe=0` 可关）；「设置 → 发送」显示「UIA 控件树：可用/不可用/未检测」，  右上「检测 UIA」可手动重探。本轮只判定能不能用，不启用 UIA 操作——真要用时这里是现成入口。
 - **失败码与重试矩阵**：脚本的每个失败点由一个纯函数 `Get-WxErrorCode` 归到稳定 code
   （`WINDOW_COVERED` / `SEARCH_ROW_MISSING` / `WRONG_CHAT` / `FOCUS_STOLEN` / `STATE_UNKNOWN` / `TIMEOUT` …），
   `guard.ts` 的 `retryPolicyFor` 决定「能不能重试 / 等多久 / 计不计熔断」——改一句提示文案不再
@@ -637,7 +638,7 @@ schema 分三层，改表前先判断属于哪一层（见 `db/schema/`）：
 | 分组 | 键 |
 | --- | --- |
 | AI | `ai.enabled/baseUrl/apiKey/model/temperature/agent/nativeTools`、`wb.allowReasoner`、`wb.skills.enabled/maxOn`、`wb.approval.mode/allow/deny`、`cap.disable` |
-| 发送 | `send.agentEnabled`、`send.dailyLimit`、`send.humanizeDelay`、`send.halted`、`inject.enabled`、`send.verifyIntervalMs`（默认 1000）、`send.verifyTimeoutMs`（默认 10000）、`send.verifyFileTimeoutMs`（默认 12000）、`send.reuseChatSec`（默认 60，0=不复用）、`inject.yieldWindow`（默认开）、`inject.idleTimeoutMs`（默认 15000） |
+| 发送 | `send.agentEnabled`、`send.dailyLimit`、`send.humanizeDelay`、`send.halted`、`inject.enabled`、`inject.uiaProbe`（UIA 能力探测总开关）、`uia.capability`（探测结论 JSON，只读）、`send.verifyIntervalMs`（默认 1000）、`send.verifyTimeoutMs`（默认 10000）、`send.verifyFileTimeoutMs`（默认 12000）、`send.reuseChatSec`（默认 60，0=不复用）、`inject.yieldWindow`（默认开）、`inject.idleTimeoutMs`（默认 15000） |
 | 检索 | `search.enabled`、`search.indexDays`、`search.pending:<wxid>` |
 | 群问题 | `monitor.scope`、`issue.autoScan.enabled`、`monitor.autoCloseHours`、`monitor.alertSound` |
 | 飞书 | `lark.appId`、`lark.appSecret`、`feishu.notify.enabled/targets/events/dailyLimit`、`lark.digest.*`、`lark.person.*` |

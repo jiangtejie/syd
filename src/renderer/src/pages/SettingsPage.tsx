@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { SendOverview, SendStatusInfo } from '../../../shared/types'
+import type { SendOverview, SendStatusInfo, UiaCapability } from '../../../shared/types'
 import { APP_NAME } from '../../../shared/appInfo'
 import WechatKeySection from '../components/settings/WechatKeySection'
 import CryptoCenterSection from '../components/settings/CryptoCenterSection'
@@ -334,6 +334,7 @@ function SettingsPage(): React.JSX.Element {
   const [savedTip, setSavedTip] = useState('')
   const [sendStatus, setSendStatus] = useState<SendStatusInfo | null>(null)
   const [sendOverview, setSendOverview] = useState<SendOverview | null>(null)
+  const [uiaCap, setUiaCap] = useState<UiaCapability | null>(null)
   const [aiTesting, setAiTesting] = useState(false)
   /** AI 运行与成本的范围：'run'=本次运行(内存态) / 数字=近 N 天(落库) */
   const [aiCostScope, setAiCostScope] = useState<'run' | 1 | 7 | 30>(7)
@@ -481,6 +482,10 @@ function SettingsPage(): React.JSX.Element {
         if (r?.ok && r.data) setSendOverview(r.data)
       })
       .catch(() => undefined)
+    void window.api?.cs?.wx
+      ?.uiaState()
+      .then((r) => setUiaCap(r?.capability ?? null))
+      .catch(() => undefined)
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 挂载时一次性刷新缓存目录展示（异步回调后 setState）
     void refreshCachePath()
     void appApi?.getAutoLaunch().then((r) => setAutoLaunch(!!r?.enabled))
@@ -618,6 +623,21 @@ function SettingsPage(): React.JSX.Element {
     flashSaved()
   }
 
+  /** UIA 能力：手动重探（写 1 字节后立刻回滚；发送不依赖它） */
+  const probeUia = async (): Promise<void> => {
+    const r = await window.api?.cs?.wx?.uiaProbe(true).catch(() => null)
+    if (r?.ok && r.capability) {
+      setUiaCap(r.capability)
+      toast.success(
+        r.capability.supported
+          ? `UIA 可用（${r.capability.descendants} 个控件）`
+          : 'UIA 不可用：本版客户端只暴露自绘表面（不影响发送）'
+      )
+      return
+    }
+    toast.error(r?.error || 'UIA 探测失败')
+  }
+
   const resetCircuit = async (): Promise<void> => {
     await replyApi?.resetCircuit()
     const s = await replyApi?.getSendStatus().catch(() => null)
@@ -706,6 +726,11 @@ function SettingsPage(): React.JSX.Element {
   const sendUnverifiedText =
     sendRate === null || sendSent === 0 ? '—' : String(Math.round(sendSent * (1 - sendRate)))
   const sendFailReasons = sendOverview?.failReasons ?? []
+  const uiaCapText = uiaCap
+    ? uiaCap.supported
+      ? `可用（${uiaCap.descendants} 控件）`
+      : '不可用'
+    : '未检测'
 
   return (
     <div className="page-scroll">
@@ -1009,7 +1034,20 @@ function SettingsPage(): React.JSX.Element {
 
           {tab === 'send' && (
             <div className="st-tab-panel">
-              <SettingsCard title="发送" desc="只影响主动代发。">
+              <SettingsCard
+                title="发送"
+                desc="只影响主动代发。"
+                extra={
+                  <button
+                    type="button"
+                    className="ui-btn is-ghost"
+                    title="探测当前微信客户端是否暴露控件树（写 1 字节后立即回滚；探测结果不影响发送）"
+                    onClick={() => void probeUia()}
+                  >
+                    检测 UIA
+                  </button>
+                }
+              >
                 <div className="st-statbar">
                   <div className="st-status">
                     <div className="st-kv">
@@ -1027,6 +1065,19 @@ function SettingsPage(): React.JSX.Element {
                     <div className="st-kv">
                       <span>队列等待</span>
                       <span>{sendStatus?.queued ?? '—'}</span>
+                    </div>
+                    <div className="st-kv">
+                      <span>UIA 控件树</span>
+                      <span
+                        className={uiaCap?.supported ? 'st-ok' : undefined}
+                        title={
+                          uiaCap
+                            ? `客户端 ${uiaCap.identity}；根节点 ${uiaCap.rootClass || '—'}；后代 ${uiaCap.descendants}`
+                            : '还没检测：点右上「检测 UIA」（发送走 OCR 路径，不依赖它）'
+                        }
+                      >
+                        {uiaCapText}
+                      </span>
                     </div>
                   </div>
                   <button

@@ -256,6 +256,18 @@ export interface SendResult {
   at: number
 }
 
+/** UIA 能力探测结论（可选能力：发送走 OCR 路径，不依赖它） */
+export interface UiaCapability {
+  /** DLL 身份：版本目录|大小|mtime */
+  identity: string
+  /** 控件树可用（后代 > 1） */
+  supported: boolean
+  descendants: number
+  rootClass: string
+  gateRva: number
+  at: number
+}
+
 export interface SendStatusInfo {
   /** 是否熔断中 */
   halted: boolean
