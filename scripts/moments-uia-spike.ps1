@@ -22,7 +22,9 @@ param(
   [switch]$Activate,
   [switch]$ScreenReader,
   [switch]$RawView,
-  [switch]$PokeKeys
+  [switch]$PokeKeys,
+  # Read-only: enumerate every mmui::Chat* control in the current chat (no clicking).
+  [switch]$ChatRows
 )
 $ErrorActionPreference = 'Stop'
 try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) } catch { }
@@ -505,6 +507,47 @@ function Invoke-Spike {
       $result.rawTree = $raw
     }
     $result.tabBar = ($null -ne (Find-ByClass $root 'mmui::MainTabBar'))
+
+    if ($ChatRows) {
+      # Read-only dump of the chat message rows. The gate has already been flipped
+      # above; nothing here clicks, types or scrolls.
+      $rows = New-Object System.Collections.ArrayList
+      $classSet = @{}
+      try {
+        $all = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
+        $result.descendantsTotal = [int]$all.Count
+        for ($i = 0; $i -lt $all.Count; $i++) {
+          $el2 = $all[$i]
+          try {
+            $cn = [string]$el2.Current.ClassName
+            if ($cn) { $classSet[$cn] = 1 }
+            if ($cn -notlike 'mmui::Chat*') { continue }
+            $r2 = $el2.Current.BoundingRectangle
+            $nm2 = (([string]$el2.Current.Name) -replace '\s+', ' ').Trim()
+            if ($nm2.Length -gt 80) { $nm2 = $nm2.Substring(0, 80) }
+            $parentCls = ''
+            try {
+              $wp = [System.Windows.Automation.TreeWalker]::ControlViewWalker.GetParent($el2)
+              if ($null -ne $wp) { $parentCls = [string]$wp.Current.ClassName }
+            } catch { }
+            [void]$rows.Add([ordered]@{
+              cls = $cn
+              parent = $parentCls
+              ctrl = (([string]$el2.Current.ControlType.ProgrammaticName) -replace 'ControlType\.', '')
+              name = $nm2
+              rect = @([int]$r2.X, [int]$r2.Y, [int]$r2.Width, [int]$r2.Height)
+            })
+          } catch { }
+        }
+        $result.chatRowCount = $rows.Count
+        $result.chatRows = $rows
+        $result.chatClasses = @($classSet.Keys | Where-Object { $_ -like '*Chat*' -or $_ -like '*List*' -or $_ -like '*Message*' } | Sort-Object)
+      } catch {
+        $result.chatRowsError = [string]$_.Exception.Message
+      }
+      $result.ok = $true
+      return $result
+    }
 
     $list = Get-Timeline $root
     if ($null -eq $list -and $Navigate) {

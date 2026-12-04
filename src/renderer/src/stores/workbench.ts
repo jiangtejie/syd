@@ -747,6 +747,8 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
     // 系统提示（"你撤回了一条消息" 等）不是对方在说话：它没有"该怎么回"，
     // 喂给模型只会得到一个莫名其妙的建议，而且会在每次刷新时重新触发。
     if (isSystemNotice(last)) return
+    // 已撤回的消息同理：客户发完又撤回，内容不该再驱动回复建议。
+    if (last.recalled) return
     const text = last.parsedContent?.trim()
     if (!text) return // 非文本(图片等)不触发
     const key = `${activeSessionId}::${last.serverId || `l:${last.localId}`}`

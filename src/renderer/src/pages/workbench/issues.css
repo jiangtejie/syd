@@ -132,6 +132,62 @@
   font-weight: 600;
 }
 
+.gip-stat.is-auto {
+  border-color: var(--border-light);
+  background: var(--bg-hover);
+  color: var(--text-3);
+}
+
+.gip-fold-sub {
+  padding: 6px 2px 2px;
+  color: var(--text-4);
+  font-size: var(--fs-xs);
+}
+
+/* 共性问题（同商品多客户） */
+.gip-batch {
+  margin: 0 0 var(--sp-2);
+  padding: 8px 10px;
+  border: 1px solid var(--brand-line);
+  border-radius: var(--r-md);
+  background: var(--brand-soft);
+}
+
+.gip-batch-title {
+  margin-bottom: 4px;
+  color: var(--brand);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+
+.gip-batch-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 2px 0;
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+}
+
+.gip-batch-row b {
+  color: var(--text-1);
+  font-size: var(--fs-sm);
+}
+
+.gip-batch-type {
+  padding: 0 6px;
+  border: 1px solid var(--border-light);
+  border-radius: var(--r-pill);
+  color: var(--text-3);
+}
+
+.gip-batch-row em {
+  margin-left: auto;
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-style: normal;
+}
+
 /* 疑似待确认提示条 */
 .gip-doubt-head {
   margin-bottom: 6px;

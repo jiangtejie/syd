@@ -94,7 +94,7 @@ console.log('\n[6] 空增量 / 空列表')
   log(r2.appended === 1, '空列表直接收下真实消息')
 }
 
-console.log('\n[7] 撤回：气泡必须消失，只留系统提示')
+console.log('\n[7] 撤回：气泡保留并打标，提示行被吸收')
 {
   const notice = (over) =>
     msg({
@@ -116,26 +116,33 @@ console.log('\n[7] 撤回：气泡必须消失，只留系统提示')
   ]
   const r1 = applyRecallNotices(own)
   log(
-    r1.length === 1 && r1[0].localType === 10000,
-    '自己撤回：上一条我方气泡被摘掉',
+    r1.length === 1 && r1[0].serverId === 'a1' && r1[0].recalled === true,
+    '自己撤回：保留我方气泡并打 recalled 标记',
     'left=' + r1.length
   )
+  log(r1[0]?.recalledNote === '你撤回了一条消息', '标记里带上提示原文，角标可据此说明')
 
   const peer = [
     msg({ serverId: 'b1', isSend: false, senderUsername: 'wxid_x', parsedContent: '在吗' }),
     notice({ isSend: false, senderUsername: 'wxid_x', parsedContent: '「张三」撤回了一条消息' })
   ]
   const r2 = applyRecallNotices(peer)
-  log(r2.length === 1, '对方撤回：上一条对方气泡被摘掉', 'left=' + r2.length)
+  log(
+    r2.length === 1 && r2[0].serverId === 'b1' && r2[0].recalled === true,
+    '对方撤回：保留对方气泡并打标',
+    'left=' + r2.length
+  )
 
   const otherPeer = [
     msg({ serverId: 'c1', isSend: false, senderUsername: 'wxid_y', parsedContent: '不是他撤回的' }),
     notice({ isSend: false, senderUsername: 'wxid_x', parsedContent: '「张三」撤回了一条消息' })
   ]
-  log(applyRecallNotices(otherPeer).length === 2, '别人的消息不会被别人的撤回提示带走')
+  const r0 = applyRecallNotices(otherPeer)
+  log(r0.length === 2 && !r0[0].recalled, '别人的消息不会被别人的撤回提示打标')
 
   const noTarget = [notice({ parsedContent: '你撤回了一条消息' })]
-  log(applyRecallNotices(noTarget).length === 1, '没有可撤回的消息时保持原样')
+  const rn = applyRecallNotices(noTarget)
+  log(rn.length === 1 && rn[0].localType === 10000, '找不到归属时保留提示行（唯一的时间线证据）')
 
   const mixed = [
     msg({ serverId: 'd1', isSend: true, parsedContent: '一' }),
@@ -143,17 +150,65 @@ console.log('\n[7] 撤回：气泡必须消失，只留系统提示')
     notice({ isSend: true, parsedContent: '你撤回了一条消息' })
   ]
   const r3 = applyRecallNotices(mixed)
-  log(r3.length === 2 && r3[0].serverId === 'd2', '只摘同侧的那一条，不碰对方消息')
+  log(
+    r3.length === 2 && r3[0].serverId === 'd1' && r3[0].recalled === true && !r3[1].recalled,
+    '只标同侧的那一条，不碰对方消息'
+  )
 
   const viaMerge = mergeIncoming(
     [msg({ serverId: 'e1', isSend: true, parsedContent: '待撤回' })],
     [notice({ isSend: true, parsedContent: '你撤回了一条消息' })]
   )
   log(
-    viaMerge.messages.length === 1,
-    '增量合并时同样会应用撤回过滤',
+    viaMerge.messages.length === 1 && viaMerge.messages[0].recalled === true,
+    '增量合并时同样会应用撤回标记',
     'left=' + viaMerge.messages.length
   )
+
+  // 幂等：同一批数据再过一遍，不会重复打标或丢消息
+  const again = applyRecallNotices(r1)
+  log(again.length === 1 && again[0].recalled === true, '重复应用是幂等的')
+}
+
+console.log('\n[8] 撤回的边界：群昵称、时间闸、认不出就不动')
+{
+  const base = 1700000000000
+  const notice = (over) =>
+    msg({
+      serverId: 'sys9',
+      localType: 10000,
+      isSend: false,
+      parsedContent: '「张三」撤回了一条消息',
+      createTime: base,
+      ...over
+    })
+  const peerMsg = (over) =>
+    msg({
+      serverId: 'p1',
+      isSend: false,
+      senderNickname: '张三',
+      parsedContent: '在吗',
+      createTime: base - 60000,
+      ...over
+    })
+
+  const hit = applyRecallNotices([peerMsg(), notice({})])
+  log(hit.length === 1 && hit[0].recalled === true, '群昵称对得上 → 标记并吸收提示')
+
+  const miss = applyRecallNotices([peerMsg({ senderNickname: '李四' }), notice({})])
+  log(miss.length === 2 && !miss[0].recalled, '昵称对不上 → 不动，保留提示行')
+
+  const old = applyRecallNotices([peerMsg({ createTime: base - 30 * 60000 }), notice({})])
+  log(old.length === 2, '超过 10 分钟的旧消息 → 不误标')
+
+  const noWho = applyRecallNotices([peerMsg({ senderNickname: '' }), notice({})])
+  log(noWho.length === 2, '没有 senderUsername 也没有昵称 → 不动')
+
+  const ownOld = applyRecallNotices([
+    msg({ serverId: 'o1', isSend: true, parsedContent: '很久以前', createTime: base - 30 * 60000 }),
+    notice({ parsedContent: '你撤回了一条消息' })
+  ])
+  log(ownOld.length === 2, '自己的旧消息被撤回 → 保留提示，不误标')
 }
 
 console.log(failed === 0 ? '\n全部通过 ✅' : '\n' + failed + ' 项未通过 ❌')

@@ -201,6 +201,15 @@
   min-width: 96px;
 }
 
+/* 「在微信里打开并补图」的结果提示：失败原因写在这里，不要再弹一个对话框 */
+.wb-att-uia-msg {
+  max-width: 92vw;
+  color: var(--text-3);
+  font-size: var(--fs-sm);
+  line-height: 1.6;
+  text-align: center;
+}
+
 /* ── 消息右键菜单（半透明玻璃浮层） ── */
 .ctx-mask {
   position: fixed;
@@ -251,4 +260,155 @@
 .ctx-item:hover {
   background: var(--brand-soft);
   color: var(--brand);
+}
+
+.ctx-sep {
+  height: 1px;
+  margin: 4px 2px;
+  background: var(--border-light);
+}
+
+/* ── 图片内容理解（右键图片）── */
+.img-ai-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 260;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--sp-4);
+  background: rgba(3, 8, 18, 0.66);
+  backdrop-filter: blur(3px);
+}
+
+.img-ai-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(680px, 100%);
+  max-height: min(78vh, 720px);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--bg-panel);
+  box-shadow: var(--shadow-pop);
+}
+
+.img-ai-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--border-light);
+}
+
+.img-ai-title {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.img-ai-title strong {
+  color: var(--text-1);
+  font-size: var(--fs-lg);
+  font-weight: 600;
+}
+
+.img-ai-title span {
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.img-ai-close {
+  width: 28px;
+  height: 28px;
+  margin-left: auto;
+  border: none;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text-3);
+  font-size: var(--fs-xl);
+  line-height: 1;
+  cursor: pointer;
+}
+
+.img-ai-close:hover {
+  background: var(--bg-hover);
+  color: var(--text-1);
+}
+
+.img-ai-body {
+  flex: 1;
+  min-height: 120px;
+  padding: 16px 18px;
+  overflow: auto;
+}
+
+.img-ai-text {
+  margin: 0;
+  color: var(--text-1);
+  font-family: inherit;
+  font-size: var(--fs-sm);
+  line-height: 1.75;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.img-ai-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 36px 12px;
+  text-align: center;
+}
+
+.img-ai-loading p {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--fs-md);
+}
+
+.img-ai-loading em {
+  color: var(--text-4);
+  font-size: var(--fs-xs);
+  font-style: normal;
+}
+
+.img-ai-pulse {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--brand);
+  animation: img-ai-pulse 1.2s ease-out infinite;
+}
+
+@keyframes img-ai-pulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--brand) 45%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 14px transparent;
+  }
+}
+
+.img-ai-error {
+  padding: 12px 14px;
+  border: 1px solid var(--danger-line);
+  border-radius: var(--r-md);
+  background: var(--danger-soft);
+  color: var(--danger-text);
+  font-size: var(--fs-sm);
+  line-height: 1.7;
+  white-space: pre-wrap;
+}
+
+.img-ai-foot {
+  display: flex;
+  justify-content: flex-end;
+  padding: 10px 18px 14px;
+  border-top: 1px solid var(--border-light);
 }

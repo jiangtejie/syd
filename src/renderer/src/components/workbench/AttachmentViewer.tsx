@@ -15,10 +15,13 @@ import {
   type Size
 } from '../../lib/imageFit'
 import { useWorkbenchStore } from '../../stores/workbench'
+import { toast } from '../../stores/toast'
 
 export interface Attachment {
   kind: 'image' | 'file' | 'video'
   url?: string
+  /** 所属会话（「在微信里打开并补图」需要它来定位会话） */
+  sessionId?: string
   /** 图片消息的 md5（解密层可用时经 cs:media:decryptImage 获取真实图） */
   imageMd5?: string
   /** 视频消息的文件名 md5（经 cs:media:decryptVideo 解密播放） */
@@ -50,6 +53,14 @@ const decryptPending = new Map<string, Promise<DecryptImageOutcome>>()
 
 function decryptKey(wxid: string, imageMd5: string, kind: ImageKind): string {
   return `${wxid}::${imageMd5}::${kind}`
+}
+
+/** 补到更好的档位后，清掉这张图的所有解密缓存：下次打开预览会重新按 best 解密 */
+function clearImageDecryptCache(wxid: string, imageMd5: string): void {
+  const prefix = wxid + '::' + imageMd5 + '::'
+  for (const key of [...decryptUrlCache.keys()]) {
+    if (key.startsWith(prefix)) decryptUrlCache.delete(key)
+  }
 }
 
 function requestDecryptImage(
@@ -293,6 +304,93 @@ export function BubbleImage({
   )
 }
 
+/**
+ * 消息列表中的视频气泡：先显示微信缓存在 `msg/video/<月>/<md5>.jpg` 的海报。
+ * 以前只有一块黑底 🎬，用户看不到视频内容（实测反馈「视频无法回显」）；
+ * 海报取不到时仍退回图标占位，点击行为不变（打开播放器）。
+ */
+const videoCoverCache = new Map<string, string | null>()
+
+export function BubbleVideo({
+  videoMd5,
+  durationLabel,
+  onOpen
+}: {
+  videoMd5?: string
+  durationLabel?: string
+  onOpen: () => void
+}): React.JSX.Element {
+  const wxid = useWorkbenchStore((s) => s.wxid)
+  const wrapRef = useRef<HTMLDivElement | null>(null)
+  const [near, setNear] = useState(false)
+  // 缓存命中的封面直接从初始状态出，避免在 effect 里同步 setState（react-hooks/set-state-in-effect）
+  const [cover, setCover] = useState<string | null>(() => {
+    if (!wxid || !videoMd5) return null
+    return videoCoverCache.get(wxid + '::' + videoMd5) ?? null
+  })
+
+  // 和图片缩略图一样按视口懒加载：长会话里几十条视频不应该一打开就发几十个 IPC
+  useEffect(() => {
+    if (near || !videoMd5 || !wxid) return
+    const el = wrapRef.current
+    if (!el) return
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((en) => en.isIntersecting)) {
+          setNear(true)
+          io.disconnect()
+        }
+      },
+      { rootMargin: '220px 0px' }
+    )
+    io.observe(el)
+    return () => io.disconnect()
+  }, [near, videoMd5, wxid])
+
+  // 封面是几十 KB 的 data URL：缓存起来，切会话/重渲染不再重复请求
+  useEffect(() => {
+    if (!near || !videoMd5 || !wxid) return
+    const key = wxid + '::' + videoMd5
+    if (videoCoverCache.has(key)) return
+    const media = window.api?.cs?.media
+    if (!media?.videoCover) return
+    let alive = true
+    media
+      .videoCover(wxid, videoMd5)
+      .then((r) => {
+        const url = r.ok && r.dataUrl ? r.dataUrl : null
+        videoCoverCache.set(key, url)
+        if (alive) setCover(url)
+      })
+      .catch(() => {
+        videoCoverCache.set(key, null)
+        if (alive) setCover(null)
+      })
+    return () => {
+      alive = false
+    }
+  }, [near, videoMd5, wxid])
+
+  return (
+    <div
+      ref={wrapRef}
+      className={'wb-msg-video' + (cover ? ' has-cover' : '')}
+      onClick={onOpen}
+      title="点击播放视频"
+    >
+      {cover ? (
+        <img className="wb-msg-video-cover" src={cover} alt="视频封面" />
+      ) : (
+        <span className="wb-msg-video-icon">🎬</span>
+      )}
+      <span className="wb-msg-video-play" aria-hidden="true">
+        ▶
+      </span>
+      {durationLabel && <span className="wb-msg-video-dur">{durationLabel}</span>}
+    </div>
+  )
+}
+
 /** 视频播放子组件（独立组件以合规调用 useDecryptVideo） */
 function VideoPlayer({ videoMd5 }: { videoMd5?: string }): React.JSX.Element {
   const { url, busy } = useDecryptVideo(videoMd5)
@@ -479,6 +577,46 @@ function AttachmentViewer({
   // 真图还在解密：给中性提示，别先闪一张写着「图片暂时无法预览」的占位图
   const loading = !attachment.url && !decrypted && busy
 
+  // 「在微信里打开并补图」：只在本地确实只有缩略图时出现——已有默认图时点了不会产生新文件
+  const wxid = useWorkbenchStore((s) => s.wxid)
+  const [uiaBusy, setUiaBusy] = useState(false)
+  const [uiaMsg, setUiaMsg] = useState<string | null>(null)
+  const canOpenInWeChat =
+    attachment.kind === 'image' &&
+    tier === 'thumb' &&
+    !!attachment.sessionId &&
+    !!attachment.imageMd5 &&
+    !!wxid
+
+  const openInWeChat = async (): Promise<void> => {
+    if (!canOpenInWeChat || !wxid || !attachment.imageMd5 || !attachment.sessionId) return
+    const media = window.api?.cs?.media
+    if (!media?.openInWeChat) {
+      setUiaMsg('当前版本不支持该操作')
+      return
+    }
+    setUiaBusy(true)
+    setUiaMsg('正在微信里定位并打开这张图…')
+    try {
+      const r = await media.openInWeChat({
+        wxid,
+        sessionId: attachment.sessionId,
+        imageMd5: attachment.imageMd5
+      })
+      if (r.ok) {
+        clearImageDecryptCache(wxid, attachment.imageMd5)
+        toast.success('已补上默认图，重新打开预览即可看到')
+        onClose()
+        return
+      }
+      setUiaMsg(r.error || '补图失败')
+    } catch {
+      setUiaMsg('补图失败')
+    } finally {
+      setUiaBusy(false)
+    }
+  }
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       if (e.key === 'Escape') onClose()
@@ -506,6 +644,17 @@ function AttachmentViewer({
             <div className="wb-att-file-hint">文件打开与导出需媒体解密支持（待接入）</div>
           </div>
         )}
+        {canOpenInWeChat && (
+          <button
+            type="button"
+            className="ui-btn wb-att-close"
+            onClick={() => void openInWeChat()}
+            disabled={uiaBusy}
+          >
+            {uiaBusy ? '正在微信里打开…' : '在微信里打开并补图'}
+          </button>
+        )}
+        {uiaMsg && <div className="wb-att-uia-msg">{uiaMsg}</div>}
         <button type="button" className="ui-btn wb-att-close" onClick={onClose}>
           关闭
         </button>

@@ -79,6 +79,20 @@
       isTeam: false, quote: null
     }
   })
+  // 撤回样例：气泡 + 提示行。渲染端会把提示行吸收、给气泡打「已撤回」标记 ——
+  // 改撤回样式时用它对照，别只靠真机撤回一条去试。
+  MESSAGES.push({
+    id: 9001, sessionId: '1111@chatroom', serverId: 'mock-recall-1', sortSeq: 101,
+    timestamp: now - 30 * MIN, isSend: true, senderName: '我', senderUsername: 'me',
+    type: 1, localType: 1, content: '这条等一下，我重新发', parsedContent: '这条等一下，我重新发',
+    isTeam: false, quote: null
+  })
+  MESSAGES.push({
+    id: 9002, sessionId: '1111@chatroom', serverId: 'mock-recall-2', sortSeq: 102,
+    timestamp: now - 29 * MIN, isSend: true, senderName: '我', senderUsername: 'me',
+    type: 10000, localType: 10000, content: '你撤回了一条消息', parsedContent: '你撤回了一条消息',
+    isTeam: false, quote: null
+  })
 
   // 群问题（右栏「群问题」视图）：形状必须齐 —— 面板按 status/severity/needConfirm/reopenCount 分支渲染
   var GIP_ISSUES = [

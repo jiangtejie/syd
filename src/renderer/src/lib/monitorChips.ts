@@ -26,8 +26,13 @@ export function statusChip(it: FeedbackIssue): { label: string; cls: string } {
     }
     return { label: '待处理', cls: 'is-open' }
   }
-  if (it.status === 'done' && it.autoDone) {
-    return { label: '自动解决', cls: 'is-auto' }
+  if (it.status === 'done') {
+    // close_kind 区分真解决 / AI 判定 / 静默归档；没有 close_kind 的老数据回退 autoDone
+    if (it.closeKind === 'ai_resolved') return { label: 'AI 判定', cls: 'is-auto' }
+    if (it.closeKind === 'auto_silent' || it.closeKind === 'auto_legacy') {
+      return { label: '自动归档', cls: 'is-auto' }
+    }
+    if (!it.closeKind && it.autoDone) return { label: '自动归档', cls: 'is-auto' }
   }
   return STATUS_CHIP[it.status]
 }

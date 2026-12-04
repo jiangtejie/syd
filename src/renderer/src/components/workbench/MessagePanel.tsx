@@ -2,8 +2,9 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useWorkbenchStore } from '../../stores/workbench'
 import { avatarColor, formatTimeDivider, needTimeDivider } from '../../lib/ui'
 import type { ChatMessage, ChatRecordItem, RedEnvelopeStatus } from '../../../../shared/types'
-import AttachmentViewer, { BubbleImage, type Attachment } from './AttachmentViewer'
+import AttachmentViewer, { BubbleImage, BubbleVideo, type Attachment } from './AttachmentViewer'
 import MessageContextMenu, { type ContextMenuState } from './MessageContextMenu'
+import ImageUnderstandDialog, { type ImageAiState } from './ImageUnderstandDialog'
 import { SkeletonLines, EmptyHint } from './placeholders'
 import { toast } from '../../stores/toast'
 import { APP_NAME } from '../../../../shared/appInfo'
@@ -632,7 +633,8 @@ const MessageBubble = memo(function MessageBubble({
   onContextMenu: (
     e: React.MouseEvent,
     text: string,
-    sender?: { username: string; isTeam: boolean }
+    sender?: { username: string; isTeam: boolean },
+    imageMd5?: string
   ) => void
 }): React.JSX.Element {
   const isImage = message.localType === 3
@@ -751,14 +753,17 @@ const MessageBubble = memo(function MessageBubble({
 
   return (
     <div
-      className={`wb-msg ${message.isSend ? 'is-send' : 'is-recv'}`}
+      className={`wb-msg ${message.isSend ? 'is-send' : 'is-recv'}${
+        message.recalled ? ' is-recalled' : ''
+      }`}
       onContextMenu={(e) =>
         onContextMenu(
           e,
           copyText,
           !message.isSend && message.senderUsername
             ? { username: message.senderUsername, isTeam: !!message.senderIsTeam }
-            : undefined
+            : undefined,
+          isImage ? message.imageMd5 : undefined
         )
       }
     >
@@ -776,6 +781,11 @@ const MessageBubble = memo(function MessageBubble({
           </div>
         )}
         <div className="wb-msg-bubble">
+          {message.recalled && (
+            <span className="wb-msg-recalled-tag" title={message.recalledNote ?? '该消息已撤回'}>
+              已撤回
+            </span>
+          )}
           {message.quotedContent && (
             <div className="wb-msg-quote">
               {message.quotedSender && (
@@ -806,7 +816,8 @@ const MessageBubble = memo(function MessageBubble({
               onOpen={() =>
                 onOpenAttachment({
                   kind: 'image',
-                  imageMd5: message.imageMd5
+                  imageMd5: message.imageMd5,
+                  sessionId: sessionUsername
                 })
               }
             />
@@ -823,17 +834,15 @@ const MessageBubble = memo(function MessageBubble({
               />
             )
           ) : isVideo ? (
-            <div
-              className="wb-msg-video"
-              onClick={() => onOpenAttachment({ kind: 'video', videoMd5: message.videoMd5 })}
-            >
-              <span className="wb-msg-video-icon">🎬</span>
-              {message.videoDuration !== undefined && (
-                <span className="wb-msg-video-dur">
-                  {formatVideoDuration(message.videoDuration)}
-                </span>
-              )}
-            </div>
+            <BubbleVideo
+              videoMd5={message.videoMd5}
+              durationLabel={
+                message.videoDuration !== undefined
+                  ? formatVideoDuration(message.videoDuration)
+                  : undefined
+              }
+              onOpen={() => onOpenAttachment({ kind: 'video', videoMd5: message.videoMd5 })}
+            />
           ) : isChatHistory ? (
             <div className="wb-msg-chathistory">
               <div className="wb-msg-chathistory-title">{bubbleText}</div>
@@ -906,6 +915,7 @@ function MessagePanel(): React.JSX.Element {
   const pendingScrollRef = useRef(false)
   const [attachment, setAttachment] = useState<Attachment | null>(null)
   const [ctxMenu, setCtxMenu] = useState<ContextMenuState | null>(null)
+  const [imageAi, setImageAi] = useState<ImageAiState | null>(null)
   const [draft, setDraft] = useState('')
   const [pendingFiles, setPendingFiles] = useState<PendingFile[]>([])
   const [sendLabel, setSendLabel] = useState('')
@@ -914,19 +924,54 @@ function MessagePanel(): React.JSX.Element {
   const activeSession = sessions.find((s) => s.username === activeSessionId) || null
 
   const handleContextMenu = useCallback(
-    (e: React.MouseEvent, text: string, sender?: { username: string; isTeam: boolean }): void => {
-      if (!text && !sender) return
+    (
+      e: React.MouseEvent,
+      text: string,
+      sender?: { username: string; isTeam: boolean },
+      imageMd5?: string
+    ): void => {
+      if (!text && !sender && !imageMd5) return
       e.preventDefault()
       setCtxMenu({
         x: e.clientX,
         y: e.clientY,
         text,
         senderUsername: sender?.username,
-        senderIsTeam: sender?.isTeam
+        senderIsTeam: sender?.isTeam,
+        imageMd5
       })
     },
     []
   )
+
+  /** 右键图片「AI 识别图片内容」：主进程 OCR + 上下文，结果走弹层 */
+  const understandImage = useCallback(async (imageMd5: string): Promise<void> => {
+    const store = useWorkbenchStore.getState()
+    const wxid = store.wxid
+    const sessionId = store.activeSessionId
+    if (!wxid || !sessionId) {
+      toast.error('未连接微信账号')
+      return
+    }
+    const title =
+      store.sessions.find((s) => s.username === sessionId)?.displayName || '当前会话图片'
+    setImageAi({ loading: true, title })
+    try {
+      const r = await window.api.cs.ai.understandImage({ wxid, sessionId, imageMd5 })
+      setImageAi({
+        loading: false,
+        title,
+        text: r.ok ? r.text : undefined,
+        error: r.ok ? undefined : r.error || '识别失败'
+      })
+    } catch (e) {
+      setImageAi({
+        loading: false,
+        title,
+        error: e instanceof Error ? e.message : String(e)
+      })
+    }
+  }, [])
 
   // 切换会话：清空草稿与待发文件 + 标记“消息加载完成后滚到底部”（消息是异步加载，此刻滚动无意义）
   useEffect(() => {
@@ -1294,7 +1339,14 @@ function MessagePanel(): React.JSX.Element {
       {attachment && (
         <AttachmentViewer attachment={attachment} onClose={() => setAttachment(null)} />
       )}
-      {ctxMenu && <MessageContextMenu state={ctxMenu} onClose={() => setCtxMenu(null)} />}
+      {ctxMenu && (
+        <MessageContextMenu
+          state={ctxMenu}
+          onClose={() => setCtxMenu(null)}
+          onUnderstandImage={(md5) => void understandImage(md5)}
+        />
+      )}
+      {imageAi && <ImageUnderstandDialog state={imageAi} onClose={() => setImageAi(null)} />}
     </div>
   )
 }

@@ -18,16 +18,20 @@ export interface ContextMenuState {
   senderUsername?: string
   /** 该发送人当前是否已标记为团队客服 */
   senderIsTeam?: boolean
+  /** 图片消息的 md5（命中时显示「AI 识别图片内容」） */
+  imageMd5?: string
 }
 
 const MENU_W = 170
 
 function MessageContextMenu({
   state,
-  onClose
+  onClose,
+  onUnderstandImage
 }: {
   state: ContextMenuState
   onClose: () => void
+  onUnderstandImage?: (imageMd5: string) => void
 }): React.JSX.Element {
   const menuRef = useRef<HTMLDivElement>(null)
   const [pos, setPos] = useState({ left: state.x, top: state.y })
@@ -91,6 +95,22 @@ function MessageContextMenu({
         <button type="button" className="ctx-item" onClick={() => void copy()}>
           复制
         </button>
+        {state.imageMd5 && (
+          <>
+            <div className="ctx-sep" />
+            <button
+              type="button"
+              className="ctx-item"
+              onClick={() => {
+                const md5 = state.imageMd5
+                onClose()
+                if (md5) onUnderstandImage?.(md5)
+              }}
+            >
+              AI 识别图片内容
+            </button>
+          </>
+        )}
         {state.senderUsername && (
           <button type="button" className="ctx-item" onClick={() => void toggleTeam()}>
             {state.senderIsTeam ? '取消团队客服标记' : '标记为团队客服'}

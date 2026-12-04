@@ -903,3 +903,51 @@
   font-size: var(--fs-xs);
   color: var(--text-3);
 }
+
+/* 跨群共性问题提示：同商品多客户，点击按词过滤 */
+.mon-batch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: var(--sp-3);
+  padding: 8px 10px;
+  border: 1px solid var(--brand-line);
+  border-radius: var(--r-md);
+  background: var(--brand-soft);
+}
+
+.mon-batch-head {
+  color: var(--brand);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+
+.mon-batch-row {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 3px 8px;
+  border: 1px solid var(--border-light);
+  border-radius: var(--r-pill);
+  background: var(--bg-panel);
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  cursor: pointer;
+}
+
+.mon-batch-row b {
+  color: var(--text-1);
+  font-size: var(--fs-sm);
+}
+
+.mon-batch-row em {
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-style: normal;
+}
+
+.mon-batch-row:hover {
+  border-color: var(--brand-line);
+  color: var(--brand);
+}

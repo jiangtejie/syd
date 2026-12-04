@@ -12,6 +12,7 @@ import type {
   FeedbackIssueDetail,
   FeedbackIssueStatus
 } from '../../../../shared/types'
+import { findBatchSignals } from '../../../../shared/batchSignals'
 
 /**
  * 群问题面板（右栏「群问题」视图，仅群会话展示）。
@@ -196,8 +197,13 @@ function GroupIssuesPanel(): React.JSX.Element {
   const teamUsernames = useMemo(() => members.map((m) => m.username), [members])
   const [expandedId, setExpandedId] = useState<number | null>(null)
   const [feishuSending, setFeishuSending] = useState(false)
-  const [collapsed, setCollapsed] = useState<{ history: boolean; ignored: boolean }>({
-    history: true,
+  const [collapsed, setCollapsed] = useState<{
+    resolved: boolean
+    auto: boolean
+    ignored: boolean
+  }>({
+    resolved: true,
+    auto: true,
     ignored: true
   })
 
@@ -262,7 +268,9 @@ function GroupIssuesPanel(): React.JSX.Element {
   const groups = useMemo(() => {
     const open: FeedbackIssue[] = []
     const doubt: FeedbackIssue[] = []
-    const history: FeedbackIssue[] = []
+    const resolved: FeedbackIssue[] = []
+    const autoClosed: FeedbackIssue[] = []
+    const stalled: FeedbackIssue[] = []
     const ignored: FeedbackIssue[] = []
     for (const it of issues) {
       if (it.status === 'open' && it.needConfirm) {
@@ -271,12 +279,47 @@ function GroupIssuesPanel(): React.JSX.Element {
         open.push(it)
       } else if (it.status === 'archived') {
         ignored.push(it)
-      } else {
-        history.push(it)
+      } else if (it.status === 'stalled') {
+        stalled.push(it)
+      } else if (it.status === 'done') {
+        // close_kind 区分「真解决 / AI 判定」与「客户静默自动归档」；老数据回退 autoDone
+        if (
+          it.closeKind === 'auto_silent' ||
+          it.closeKind === 'auto_legacy' ||
+          (!it.closeKind && it.autoDone)
+        ) {
+          autoClosed.push(it)
+        } else {
+          resolved.push(it)
+        }
       }
     }
-    return { open, doubt, history, ignored }
+    return { open, doubt, resolved, autoClosed, stalled, ignored }
   }, [issues])
+
+  // 「已解决」只算人工解决与无 close_kind 的老数据；AI 判定单独一个数字，
+  // 自动归档/已搁置不进解决率（客户沉默或超时都不等于解决）
+  const confirmedCount = groups.resolved.filter((i) => i.closeKind !== 'ai_resolved').length
+  const aiCount = groups.resolved.length - confirmedCount
+
+  // 共性问题：同商品、同类型、7 天内、≥2 个不同客户。只做提示，不自动合并。
+  const batchSignals = useMemo(
+    () =>
+      findBatchSignals(
+        issues
+          .filter((i) => i.status === 'open' && !i.needConfirm)
+          .map((i) => ({
+            id: i.id,
+            type: i.type,
+            title: i.title,
+            occurAt: i.occurAt,
+            customers: i.customers,
+            groupUsername: i.groupUsername,
+            groupName: i.groupName
+          }))
+      ),
+    [issues]
+  )
 
   const toggle = (id: number): void => {
     const next = expandedId === id ? null : id
@@ -503,6 +546,22 @@ function GroupIssuesPanel(): React.JSX.Element {
         <SenderMarkFold teamUsernames={teamUsernames} />
       </div>
 
+      {/* 共性问题：同商品多客户，提示可能的批次/系统性问题 */}
+      {batchSignals.length > 0 && (
+        <div className="gip-batch">
+          <div className="gip-batch-title">共性问题 · 同商品多客户</div>
+          {batchSignals.map((s) => (
+            <div className="gip-batch-row" key={s.token + s.type}>
+              <b>{s.token}</b>
+              <span className="gip-batch-type">{s.type}</span>
+              <em>
+                {s.issueIds.length} 条 · {s.customers.length} 个客户
+              </em>
+            </div>
+          ))}
+        </div>
+      )}
+
       {/* 统计 */}
       <div className="gip-stats">
         {groups.doubt.length > 0 && (
@@ -523,15 +582,21 @@ function GroupIssuesPanel(): React.JSX.Element {
           </b>
         </span>
         <span className="gip-stat is-done">
-          已解决{' '}
-          <b className="gip-stat-n ui-num">{issues.filter((i) => i.status === 'done').length}</b>
+          已解决 <b className="gip-stat-n ui-num">{confirmedCount}</b>
         </span>
-        {groups.history.some((i) => i.status === 'stalled') && (
-          <span className="gip-stat is-stalled">
-            已搁置{' '}
-            <b className="gip-stat-n ui-num">
-              {groups.history.filter((i) => i.status === 'stalled').length}
-            </b>
+        {aiCount > 0 && (
+          <span className="gip-stat is-done" title="LLM 判定已闭环（非人工确认），单独统计">
+            AI 判定 <b className="gip-stat-n ui-num">{aiCount}</b>
+          </span>
+        )}
+        {groups.autoClosed.length > 0 && (
+          <span className="gip-stat is-auto" title="客服回复后客户静默超阈值，规则自动收尾">
+            自动归档 <b className="gip-stat-n ui-num">{groups.autoClosed.length}</b>
+          </span>
+        )}
+        {groups.stalled.length > 0 && (
+          <span className="gip-stat is-stalled" title="锚点超期，规则自动搁置或人工暂搁置">
+            已搁置 <b className="gip-stat-n ui-num">{groups.stalled.length}</b>
           </span>
         )}
         {(analyzedAt || methodHint || coverage) && (
@@ -590,18 +655,48 @@ function GroupIssuesPanel(): React.JSX.Element {
       {/* 待处理组 */}
       {groups.open.length > 0 && renderList(groups.open, '状态')}
 
-      {/* 已处理（折叠） */}
-      {groups.history.length > 0 && (
+      {/* 已解决（人工 + AI 判定，折叠） */}
+      {groups.resolved.length > 0 && (
         <div className="gip-fold">
           <button
             type="button"
             className="gip-fold-btn"
-            onClick={() => setCollapsed((c) => ({ ...c, history: !c.history }))}
+            onClick={() => setCollapsed((c) => ({ ...c, resolved: !c.resolved }))}
           >
-            <span>已处理（{groups.history.length}）</span>
-            <span className="gip-caret">{collapsed.history ? '▸' : '▾'}</span>
+            <span>已解决（{groups.resolved.length}）</span>
+            <span className="gip-caret">{collapsed.resolved ? '▸' : '▾'}</span>
           </button>
-          {!collapsed.history && renderList(groups.history, '状态')}
+          {!collapsed.resolved && renderList(groups.resolved, '状态')}
+        </div>
+      )}
+
+      {/* 自动归档 / 已搁置：客户沉默或超时，不算「已解决」 */}
+      {groups.autoClosed.length + groups.stalled.length > 0 && (
+        <div className="gip-fold">
+          <button
+            type="button"
+            className="gip-fold-btn"
+            onClick={() => setCollapsed((c) => ({ ...c, auto: !c.auto }))}
+          >
+            <span>自动归档 / 已搁置（{groups.autoClosed.length + groups.stalled.length}）</span>
+            <span className="gip-caret">{collapsed.auto ? '▸' : '▾'}</span>
+          </button>
+          {!collapsed.auto && (
+            <>
+              {groups.autoClosed.length > 0 && (
+                <>
+                  <div className="gip-fold-sub">自动归档（客户静默收尾，未确认解决）</div>
+                  {renderList(groups.autoClosed, '状态')}
+                </>
+              )}
+              {groups.stalled.length > 0 && (
+                <>
+                  <div className="gip-fold-sub">已搁置（超期或人工暂搁置）</div>
+                  {renderList(groups.stalled, '状态')}
+                </>
+              )}
+            </>
+          )}
         </div>
       )}
 

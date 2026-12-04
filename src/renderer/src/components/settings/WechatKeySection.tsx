@@ -152,7 +152,16 @@ function WechatKeySection(): React.JSX.Element {
       if (i > 0) await new Promise((r) => setTimeout(r, 1200))
       list = (await keyStoreApi?.list().catch(() => null)) ?? null
     }
-    setAccounts(list ?? [])
+    const saved = list ?? []
+    setAccounts(saved)
+    // 默认选中：优先跟随当前已连接的账号；只有一个已存账号时直接选中它。
+    // 否则从「对话」页切到设置时，hero 会显示「未选择账号」、圆形按钮是灰的。
+    const currentStore = useWorkbenchStore.getState().wxid
+    setWxid((cur) => {
+      if (cur.trim()) return cur
+      if (currentStore && currentStore !== 'wxid_demo') return currentStore
+      return saved.length === 1 ? saved[0].wxid : ''
+    })
   }, [])
 
   useAsyncEffect(loadAccounts, [loadAccounts])
@@ -426,56 +435,63 @@ function WechatKeySection(): React.JSX.Element {
         }
       >
         <div className="wx-hero">
-          <div className="wx-hero-fields">
-            {accounts.length > 0 && (
-              <label className="st-row">
-                <span className="st-label">当前账号</span>
-                <select
-                  className="st-input"
-                  value={accounts.some((a) => a.wxid === wxid) ? wxid : '__manual__'}
-                  onChange={(e) => {
-                    const v = e.target.value
-                    if (v !== '__manual__') setWxid(v)
-                  }}
-                  title="选择已导入密钥的账号"
-                >
-                  <option value="__manual__">＋ 手动输入其他账号…</option>
-                  {accounts.map((a) => (
-                    <option key={a.wxid} value={a.wxid}>
-                      {a.wxid}（{STATUS_TEXT[a.status ?? 'pending'] ?? a.status ?? '未知'}）
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
+          <div className="wx-hero-meta">
+            <details className="wx-hero-fold" open={!connected ? true : undefined}>
+              <summary>
+                账号与数据路径
+                <span className="wx-hero-fold-hint">{wxid.trim() || '未选择账号'}</span>
+              </summary>
+              <div className="wx-hero-fields">
+                {accounts.length > 0 && (
+                  <label className="st-row">
+                    <span className="st-label">当前账号</span>
+                    <select
+                      className="st-input"
+                      value={accounts.some((a) => a.wxid === wxid) ? wxid : '__manual__'}
+                      onChange={(e) => {
+                        const v = e.target.value
+                        if (v !== '__manual__') setWxid(v)
+                      }}
+                      title="选择已导入密钥的账号"
+                    >
+                      <option value="__manual__">＋ 手动输入其他账号…</option>
+                      {accounts.map((a) => (
+                        <option key={a.wxid} value={a.wxid}>
+                          {a.wxid}（{STATUS_TEXT[a.status ?? 'pending'] ?? a.status ?? '未知'}）
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
 
-            {(accounts.length === 0 || !accounts.some((a) => a.wxid === wxid)) && (
-              <label className="st-row">
-                <span className="st-label">
-                  {accounts.length > 0 ? '账号 wxid（手动输入）' : '当前账号 wxid'}
-                </span>
-                <input
-                  className="st-input"
-                  value={wxid}
-                  onChange={(e) => setWxid(e.target.value)}
-                  placeholder="wxid_xxxxxxxx"
-                />
-              </label>
-            )}
+                {(accounts.length === 0 || !accounts.some((a) => a.wxid === wxid)) && (
+                  <label className="st-row">
+                    <span className="st-label">
+                      {accounts.length > 0 ? '账号 wxid' : '当前账号 wxid'}
+                    </span>
+                    <input
+                      className="st-input"
+                      value={wxid}
+                      onChange={(e) => setWxid(e.target.value)}
+                      placeholder="wxid_xxxxxxxx"
+                    />
+                  </label>
+                )}
 
-            <label className="st-row">
-              <span className="st-label">微信数据根路径</span>
-              <input
-                className="st-input"
-                value={dbPath}
-                onChange={(e) => setDbPath(e.target.value)}
-                placeholder="如 C:\Users\xxx\Documents\xwechat_files"
-              />
-              <button type="button" className="ui-btn" onClick={() => void browse()}>
-                浏览…
-              </button>
-            </label>
-
+                <label className="st-row">
+                  <span className="st-label">微信数据根路径</span>
+                  <input
+                    className="st-input"
+                    value={dbPath}
+                    onChange={(e) => setDbPath(e.target.value)}
+                    placeholder="如 C:\Users\xxx\Documents\xwechat_files"
+                  />
+                  <button type="button" className="ui-btn" onClick={() => void browse()}>
+                    浏览…
+                  </button>
+                </label>
+              </div>
+            </details>
             {lastError && (
               <div className="wx-hero-error">
                 <span>最近错误</span>

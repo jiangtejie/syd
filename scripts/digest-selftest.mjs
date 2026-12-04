@@ -27,6 +27,9 @@ const base = {
   dateLabel: '09-12',
   created: 3,
   resolved: 5,
+  aiResolved: 2,
+  autoClosed: 3,
+  stalled: 1,
   open: 12,
   noReply: 4,
   following: 6,
@@ -43,7 +46,10 @@ console.log('\n[2] 完整日报')
 const text = renderDigest(base)
 const lines = text.split('\n')
 log(lines[0] === '📋 群问题日报 · 09-12', '标题带日期', lines[0])
-log(/新增 3 · 已解决 5 · 待处理 12/.test(text), '第一行含新增/已解决/待处理')
+log(text.includes('新增 3') && text.includes('已解决 5') && text.includes('待处理 12'), '第一行含新增/已解决/待处理')
+log(text.includes('AI 判定 2'), 'AI 判定单独计数')
+log(text.includes('自动归档 3'), '自动归档单独计数（不混进已解决）')
+log(text.includes('已搁置 1'), '搁置单独计数')
 log(text.includes('其中无人应 4'), '含无人应')
 log(text.includes('跟进超时 2'), '含跟进超时')
 log(text.includes('疑似 1'), '含疑似')
@@ -57,6 +63,9 @@ const quiet = renderDigest({
   ...base,
   created: 0,
   resolved: 0,
+  aiResolved: 0,
+  autoClosed: 0,
+  stalled: 0,
   open: 0,
   noReply: 0,
   following: 0,
@@ -66,6 +75,9 @@ const quiet = renderDigest({
   waiting: []
 })
 log(!quiet.includes('其中无人应'), '无人应 0 → 不出现')
+log(!quiet.includes('AI 判定'), 'AI 判定 0 → 不出现')
+log(!quiet.includes('自动归档'), '自动归档 0 → 不出现')
+log(!quiet.includes('已搁置'), '搁置 0 → 不出现')
 log(!quiet.includes('跟进超时'), '超时 0 → 不出现')
 log(!quiet.includes('⏰'), '没有积压 → 不出小节')
 log(quiet.includes('今天没有待处理问题 ✓'), '全空时给一句「今天没问题」（证明任务还活着）')

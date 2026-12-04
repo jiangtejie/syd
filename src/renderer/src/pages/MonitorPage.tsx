@@ -8,6 +8,7 @@ import { IssueDrawer } from '../components/monitor/IssueDrawer'
 import { StatusChip } from '../components/monitor/IssueBits'
 import { useTeamNames } from '../lib/teamNames'
 import { ageText, fmtTimeShort } from '../../../shared/monitorMetrics'
+import { findBatchSignals } from '../../../shared/batchSignals'
 import type {
   FeedbackIssue,
   FeedbackIssueDetail,
@@ -101,6 +102,26 @@ function MonitorPage(): React.JSX.Element {
       unsub?.()
     }
   }, [issueApi, load])
+
+  // 跨群共性问题：同商品、同类型、7 天内、≥2 个不同客户。只做提示，点击按商品词过滤列表。
+  const batchSignals = useMemo(
+    () =>
+      findBatchSignals(
+        issues
+          .filter((i) => i.status === 'open' && !i.needConfirm)
+          .map((i) => ({
+            id: i.id,
+            type: i.type,
+            title: i.title,
+            occurAt: i.occurAt,
+            customers: i.customers,
+            groupUsername: i.groupUsername,
+            groupName: i.groupName
+          })),
+        { maxSignals: 3 }
+      ),
+    [issues]
+  )
 
   const groups = useMemo(() => {
     const m = new Map<string, string>()
@@ -279,6 +300,32 @@ function MonitorPage(): React.JSX.Element {
           {loading ? '刷新中…' : '刷新'}
         </button>
       </div>
+
+      {batchSignals.length > 0 && (
+        <div className="mon-batch">
+          <span className="mon-batch-head">共性问题 · 同商品多客户</span>
+          {batchSignals.map((s) => (
+            <button
+              key={s.token + s.type}
+              type="button"
+              className="mon-batch-row"
+              title="点击按该商品词筛选问题"
+              onClick={() => {
+                setKeyword(s.token)
+                setStatusTab('open')
+                setPage(1)
+              }}
+            >
+              <b>{s.token}</b>
+              <span>{s.type}</span>
+              <em>
+                {s.count} 条 · {s.customers.length} 客户
+                {s.groups.length > 1 ? ' · ' + s.groups.length + ' 群' : ''}
+              </em>
+            </button>
+          ))}
+        </div>
+      )}
 
       {error && <div className="mon-slim-error">{error}</div>}
       {issuesTruncated && (
