@@ -3,7 +3,13 @@ import type { DeriveImageKeysResult } from './types'
 import type { CustomerStored } from './customerProfile'
 import type { FfmpegStatus } from './ffmpeg'
 import type { LarkDigestConfig, PendingReplyView, SearchHitView, SearchStatusView } from './types'
-import type { SnsMediaResult, SnsStatus, SnsTimelineQuery, SnsTimelineResult } from './sns'
+import type {
+  SnsAnalysisResult,
+  SnsMediaResult,
+  SnsStatus,
+  SnsTimelineQuery,
+  SnsTimelineResult
+} from './sns'
 import type {
   FeedbackIssue,
   FeedbackIssueDetail,
@@ -226,6 +232,7 @@ export interface CsApi {
     timeline: (wxid: string, query?: SnsTimelineQuery) => Promise<SnsTimelineResult>
     status: (wxid: string) => Promise<SnsStatus>
     media: (wxid: string, url: string, key?: string) => Promise<SnsMediaResult>
+    analyze: (wxid: string, username: string, limit?: number) => Promise<SnsAnalysisResult>
   }
   reply: {
     sendText: (args: {

@@ -60,6 +60,13 @@ export interface SnsMoment {
   share?: SnsShare
 }
 
+export interface SnsAnalysisResult {
+  ok: boolean
+  /** 模型生成的客观总结；不包含原文 URL */
+  text?: string
+  error?: string
+}
+
 export interface SnsMediaResult {
   ok: boolean
   /** ct-media:// 本地缓存地址；不返回微信 CDN URL */

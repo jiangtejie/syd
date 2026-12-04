@@ -674,6 +674,12 @@
   gap: var(--sp-2);
 }
 
+.cu-moments-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
 .cu-moments-empty {
   display: flex;
   flex-direction: column;
@@ -778,4 +784,16 @@
 .cu-moment-social span {
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.cu-moment-analysis {
+  margin: 6px 0 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--brand-line);
+  border-radius: 10px;
+  background: var(--brand-soft);
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  line-height: 1.7;
+  white-space: pre-wrap;
 }

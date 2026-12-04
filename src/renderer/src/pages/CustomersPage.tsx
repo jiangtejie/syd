@@ -149,6 +149,9 @@ function ProfileDrawer({
   const [moments, setMoments] = useState<SnsMoment[] | null>(null)
   const [momentsLoading, setMomentsLoading] = useState(false)
   const [momentsError, setMomentsError] = useState('')
+  const [analysis, setAnalysis] = useState('')
+  const [analysisLoading, setAnalysisLoading] = useState(false)
+  const [analysisError, setAnalysisError] = useState('')
 
   const api = window.api?.cs?.customers
 
@@ -213,6 +216,8 @@ function ProfileDrawer({
     }
     setMomentsLoading(true)
     setMomentsError('')
+    setAnalysis('')
+    setAnalysisError('')
     try {
       const res = await sns.timeline(wxid, { username: customer.wxid, limit: 20 })
       if (res.ok) {
@@ -228,6 +233,22 @@ function ProfileDrawer({
       setMomentsLoading(false)
     }
   }, [customer.isGroup, customer.wxid, wxid])
+
+  const analyzeMoments = async (): Promise<void> => {
+    const sns = window.api?.cs?.sns
+    if (!sns?.analyze || (moments?.length ?? 0) === 0) return
+    setAnalysisLoading(true)
+    setAnalysisError('')
+    try {
+      const r = await sns.analyze(wxid, customer.wxid, 20)
+      if (r.ok && r.text) setAnalysis(r.text)
+      else setAnalysisError(r.error || 'AI 分析失败')
+    } catch (e) {
+      setAnalysisError(e instanceof Error ? e.message : 'AI 分析失败')
+    } finally {
+      setAnalysisLoading(false)
+    }
+  }
 
   useAsyncEffect(async () => {
     if (pane !== 'moments' || moments !== null) return
@@ -422,15 +443,30 @@ function ProfileDrawer({
             <section className="cu-section cu-moments">
               <div className="cu-moments-head">
                 <span className="cu-hint-inline">本机缓存</span>
-                <button
-                  type="button"
-                  className="ui-link"
-                  disabled={momentsLoading}
-                  onClick={() => void loadMoments()}
-                >
-                  {momentsLoading ? '读取中…' : '刷新'}
-                </button>
+                <div className="cu-moments-actions">
+                  {(moments?.length ?? 0) > 0 && (
+                    <button
+                      type="button"
+                      className="ui-link"
+                      disabled={analysisLoading || momentsLoading}
+                      onClick={() => void analyzeMoments()}
+                      title="把当前动态文本发给已配置的模型做总结"
+                    >
+                      {analysisLoading ? '分析中…' : 'AI 分析'}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="ui-link"
+                    disabled={momentsLoading || analysisLoading}
+                    onClick={() => void loadMoments()}
+                  >
+                    {momentsLoading ? '读取中…' : '刷新'}
+                  </button>
+                </div>
               </div>
+              {analysisError && <div className="cu-moments-empty is-error">{analysisError}</div>}
+              {analysis && <div className="cu-moment-analysis">{analysis}</div>}
               {momentsLoading && (
                 <div className="cu-moments-empty">
                   <span className="ui-spin" />
