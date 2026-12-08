@@ -205,6 +205,31 @@
   text-align: right;
 }
 
+/* 可排序表头：继承表头字号/字距，悬停变品牌色；激活列稍亮一档 */
+.cu-th-sort {
+  all: unset;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  transition: color var(--dur-2) var(--ease-out);
+}
+
+.cu-th-sort:hover {
+  color: var(--brand);
+}
+
+.cu-th-sort.is-on {
+  color: var(--text-1);
+}
+
+.cu-th-sort.cu-th-num {
+  justify-content: flex-end;
+}
+
 /* ── 分组头（群聊 / 个人）：吸顶 + 可折叠，与微信的会话分组同构 ── */
 .cu-section-head {
   position: sticky;

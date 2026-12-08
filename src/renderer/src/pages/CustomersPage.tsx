@@ -600,6 +600,9 @@ function CustomersPage(): React.JSX.Element {
   const refreshSessions = useWorkbenchStore((s) => s.refreshSessions)
   const [tagFilter, setTagFilter] = useState<string | null>(null)
   const [keyword, setKeyword] = useState('')
+  /** 排序：默认 = 待回复优先（deriveCustomers 的口径）；点列头改成指定列排序 */
+  const [sortKey, setSortKey] = useState<'default' | 'name' | 'active' | 'unread'>('default')
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc')
   /** 分组折叠状态（与微信一致：组头可点开点合） */
   const [collapsed, setCollapsed] = useState<{ group: boolean; person: boolean }>({
     group: false,
@@ -697,13 +700,33 @@ function CustomersPage(): React.JSX.Element {
    * 按会话类型分组：与微信的交互一致——群聊在上、个人在下，每组一条可折叠的组头。
    * 组内沿用列表本身的顺序（最近活跃倒序），筛选/搜索对两组同时生效。
    */
+  /** 点同一列头在 升/降 之间切换；不同列则从该列的默认方向开始 */
+  const toggleSort = (key: 'name' | 'active' | 'unread'): void => {
+    if (sortKey !== key) {
+      setSortKey(key)
+      setSortDir(key === 'name' ? 'asc' : 'desc')
+      return
+    }
+    setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))
+  }
+
+  const ordered = useMemo(() => {
+    if (sortKey === 'default') return filtered
+    const dir = sortDir === 'asc' ? 1 : -1
+    return [...filtered].sort((a, b) => {
+      if (sortKey === 'name') return a.name.localeCompare(b.name, 'zh-Hans-CN') * dir
+      if (sortKey === 'unread') return (a.unreadCount - b.unreadCount) * dir
+      return (a.lastActive - b.lastActive) * dir
+    })
+  }, [filtered, sortKey, sortDir])
+
   const sections = useMemo(
     () =>
       [
-        { key: 'group' as const, label: '群聊', rows: filtered.filter((c) => c.isGroup) },
-        { key: 'person' as const, label: '个人', rows: filtered.filter((c) => !c.isGroup) }
+        { key: 'group' as const, label: '群聊', rows: ordered.filter((c) => c.isGroup) },
+        { key: 'person' as const, label: '个人', rows: ordered.filter((c) => !c.isGroup) }
       ].filter((sec) => sec.rows.length > 0),
-    [filtered]
+    [ordered]
   )
 
   // 注: 原 replyCount（待回复人数）只被页头那行统计用过；统计已并进筛选胶囊，
@@ -794,11 +817,32 @@ function CustomersPage(): React.JSX.Element {
 
       <div className="cu-list page-card">
         <div className="cu-row cu-row-head">
-          <span>客户</span>
+          <button
+            type="button"
+            className={`cu-th-sort${sortKey === 'name' ? ' is-on' : ''}`}
+            title="按客户名排序"
+            onClick={() => toggleSort('name')}
+          >
+            客户{sortKey === 'name' ? (sortDir === 'asc' ? ' ↑' : ' ↓') : ''}
+          </button>
           <span>状态标签</span>
           <span>最近消息</span>
-          <span className="cu-th-num">最近活跃</span>
-          <span className="cu-th-num">未读</span>
+          <button
+            type="button"
+            className={`cu-th-sort cu-th-num${sortKey === 'active' ? ' is-on' : ''}`}
+            title="按最近活跃排序"
+            onClick={() => toggleSort('active')}
+          >
+            最近活跃{sortKey === 'active' ? (sortDir === 'asc' ? ' ↑' : ' ↓') : ''}
+          </button>
+          <button
+            type="button"
+            className={`cu-th-sort cu-th-num${sortKey === 'unread' ? ' is-on' : ''}`}
+            title="按未读排序"
+            onClick={() => toggleSort('unread')}
+          >
+            未读{sortKey === 'unread' ? (sortDir === 'asc' ? ' ↑' : ' ↓') : ''}
+          </button>
         </div>
         {sections.map((sec) => (
           <Fragment key={sec.key}>
