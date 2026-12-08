@@ -17,13 +17,34 @@ import './workbench/misc.css'
  * 布局：左栏会话列表 | 中栏消息区 | 右栏（群问题 / 回复建议 双视图）
  */
 function Workbench(): React.JSX.Element {
-  const wxid = useWorkbenchStore((s) => s.wxid)
   const fallbackReason = useWorkbenchStore((s) => s.fallbackReason)
-  const init = useWorkbenchStore((s) => s.init)
 
   useEffect(() => {
-    void init(wxid || 'wxid_demo')
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    /**
+     * 启动引导：冷启动时先把上次的账号接回来。
+     * 之前只初始化 wxid（空则退回 demo），所以每次重启都要手动去设置里点一次「连接」——
+     * 数据其实都在，只是没人去连。这里按"唯一已存账号"自动恢复：连接 + 启动监控
+     * （与设置页的连接流程同序），失败才退回 demo 占位。
+     */
+    const boot = async (): Promise<void> => {
+      let target = useWorkbenchStore.getState().wxid
+      if (!target) {
+        const accounts = await window.api?.cs?.keyStore
+          ?.list?.()
+          .catch(() => null as Array<{ wxid?: string }> | null)
+        const one = Array.isArray(accounts) && accounts.length === 1 ? accounts[0] : null
+        const id = one?.wxid
+        if (id) {
+          const r = await window.api?.cs?.wx?.connect?.(id).catch(() => null)
+          if (r?.ok) {
+            await window.api?.cs?.wx?.startWatch?.(id).catch(() => null)
+            target = id
+          }
+        }
+      }
+      void useWorkbenchStore.getState().init(target || 'wxid_demo')
+    }
+    void boot()
   }, [])
 
   /**
