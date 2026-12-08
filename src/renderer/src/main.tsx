@@ -8,6 +8,10 @@ import './components/ui/ui.css'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App'
+import { installRendererErrorReporting } from './lib/reportRendererError'
+
+// 先挂全局异常上报：render 期间的异步异常也要能落到日志里
+installRendererErrorReporting()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
