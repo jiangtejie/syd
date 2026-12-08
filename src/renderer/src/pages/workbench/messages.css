@@ -889,3 +889,81 @@
 .wb-chat-pchip button:hover {
   color: var(--danger);
 }
+
+
+/* ══════════ 深色「科技感」层（浅色主题零变化） ══════════
+ * 原则：只在深色下加"光"和"纹理"，不改信息层级。
+ *  - 消息画布：极淡点阵 + 顶部青色辉光，让大面积空白不再是一块死黑；
+ *  - 输入区：玻璃底 + 聚焦冷光，把注意力引到唯一的输入口；
+ *  - 我方气泡：一档青色冷光，和对方气泡拉开层级；
+ *  - 三条都只动 background/shadow，不动字号与间距。 */
+[data-theme='dark'] .wb-chat-body {
+  background-image:
+    radial-gradient(760px 340px at 50% -6%, rgba(34, 211, 238, 0.07), transparent 72%),
+    radial-gradient(rgba(120, 180, 220, 0.055) 1px, transparent 1px);
+  background-size:
+    auto,
+    20px 20px;
+  background-position:
+    center top,
+    0 0;
+}
+
+[data-theme='dark'] .wb-chat-input {
+  background: color-mix(in srgb, var(--bg-panel) 88%, transparent);
+  backdrop-filter: blur(12px) saturate(1.04);
+  box-shadow: 0 -1px 0 rgba(34, 211, 238, 0.08);
+}
+
+[data-theme='dark'] .wb-chat-textarea {
+  background: color-mix(in srgb, var(--field-bg) 94%, transparent);
+  transition:
+    box-shadow var(--dur-2) var(--ease-out),
+    border-color var(--dur-2) var(--ease-out);
+}
+
+[data-theme='dark'] .wb-chat-textarea:focus {
+  box-shadow:
+    0 0 0 1px var(--brand-line),
+    0 0 26px rgba(34, 211, 238, 0.14);
+}
+
+[data-theme='dark'] .is-send .wb-msg-bubble {
+  box-shadow:
+    inset 0 1px 0 rgba(173, 226, 255, 0.06),
+    0 6px 20px rgba(34, 211, 238, 0.06);
+}
+
+
+/* ══════════ 聊天面板取景框（深色） ══════════
+ * 四个角各一个 12px 的 1px L 形冷光角标：HUD 的"取景框"，比整块描边克制，
+ * 只在中栏出现，避免整套界面到处都是框。 */
+[data-theme='dark'] .wb-chat-panel {
+  position: relative;
+}
+
+[data-theme='dark'] .wb-chat-panel::before,
+[data-theme='dark'] .wb-chat-panel::after {
+  content: '';
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  pointer-events: none;
+  border: 0 solid var(--brand-line);
+  opacity: 0.55;
+  z-index: 2;
+}
+
+[data-theme='dark'] .wb-chat-panel::before {
+  top: 0;
+  left: 0;
+  border-top-width: 1px;
+  border-left-width: 1px;
+}
+
+[data-theme='dark'] .wb-chat-panel::after {
+  right: 0;
+  bottom: 0;
+  border-right-width: 1px;
+  border-bottom-width: 1px;
+}

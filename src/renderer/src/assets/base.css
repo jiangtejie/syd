@@ -612,3 +612,12 @@
 [data-theme='dark'] video {
   filter: brightness(0.92) saturate(0.96);
 }
+
+/* 深色主按钮：hover/active 时补一档冷光，和霓虹主色呼应（浅色下无变化） */
+[data-theme='dark'] .ui-btn.is-primary {
+  box-shadow: 0 0 0 1px rgba(34, 211, 238, 0.24), 0 6px 22px rgba(34, 211, 238, 0.12);
+}
+
+[data-theme='dark'] .ui-btn.is-primary:hover:not(:disabled) {
+  box-shadow: 0 0 0 1px rgba(34, 211, 238, 0.4), 0 8px 28px rgba(34, 211, 238, 0.2);
+}

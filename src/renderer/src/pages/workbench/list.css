@@ -418,3 +418,68 @@
   font-size: var(--fs-xs);
   color: var(--text-3);
 }
+
+
+/* ══════════ 栏头冷光（深色） ══════════
+ * 三栏（会话 / 聊天 / 右栏）的栏头底边统一换成"从中左渐隐的青色线"，
+ * 代替普通灰线：这是整个界面里最像 HUD 的一笔，但只有 1px。 */
+[data-theme='dark'] .wb-session-header,
+[data-theme='dark'] .wb-chat-header {
+  position: relative;
+  letter-spacing: 0.02em;
+}
+
+[data-theme='dark'] .wb-session-header::after,
+[data-theme='dark'] .wb-chat-header::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(90deg, rgba(34, 211, 238, 0.5), transparent 46%);
+  opacity: 0.55;
+}
+
+
+/* ══════════ 栏头 HUD 刻度 + 选中行霓虹侧条（深色） ══════════
+ * 栏头左侧一根 3px 竖条（与页面标题同一套语言），选中行改成"左侧霓虹条 + 淡青底"，
+ * 比整块描边更像 HUD 的当前项标记，也不挡行内文字。 */
+[data-theme='dark'] .wb-session-header::before,
+[data-theme='dark'] .wb-chat-header::before {
+  content: '';
+  flex: none;
+  width: 3px;
+  height: 14px;
+  border-radius: 2px;
+  background: var(--brand-gradient);
+  box-shadow: var(--glow-brand);
+}
+
+[data-theme='dark'] .wb-session.is-active {
+  background: rgba(34, 211, 238, 0.1);
+  box-shadow:
+    inset 2px 0 0 var(--brand),
+    0 0 24px rgba(34, 211, 238, 0.06);
+}
+
+[data-theme='dark'] .wb-session.is-active:hover {
+  background: rgba(34, 211, 238, 0.14);
+}
+
+
+/* ══════════ 分栏冷光缝（深色） ══════════
+ * 三栏之间不再是灰色 1px，而是"从顶部亮、往下渐隐"的青色缝：
+ * 像 HUD 面板之间的透光缝，比整块描边轻，也比灰线有科技感。 */
+[data-theme='dark'] .wb-sessions {
+  border-right: 1px solid transparent;
+  border-image: linear-gradient(180deg, rgba(34, 211, 238, 0.34), rgba(34, 211, 238, 0) 34%) 1;
+  background-image: linear-gradient(180deg, rgba(34, 211, 238, 0.05), transparent 190px);
+}
+
+[data-theme='dark'] .wb-suggest {
+  border-left: 1px solid transparent;
+  border-image: linear-gradient(180deg, rgba(34, 211, 238, 0.34), rgba(34, 211, 238, 0) 34%) 1;
+  background-image: linear-gradient(180deg, rgba(34, 211, 238, 0.05), transparent 190px);
+}

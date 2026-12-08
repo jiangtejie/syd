@@ -296,6 +296,16 @@
   --sb-inset: 0;
 }
 
+/* 深空点阵：非聊天页的底也铺一层极淡网格，卡片略微通透，让背景浮出来一档 */
+[data-theme='dark'] .page-scroll {
+  background-image: radial-gradient(rgba(120, 180, 220, 0.04) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+[data-theme='dark'] .page-card {
+  background-color: color-mix(in srgb, var(--bg-panel) 92%, transparent);
+}
+
 /* 页面标题：左侧一条霓虹渐变竖条 —— 全站唯一的"结构装饰"，跨页统一 */
 .page-title {
   position: relative;

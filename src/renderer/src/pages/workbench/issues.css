@@ -24,9 +24,23 @@
 }
 
 .gip-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
   font-size: var(--fs-lg);
   font-weight: 600;
   color: var(--text-strong);
+  letter-spacing: 0.02em;
+}
+
+/* gip HUD：与三栏栏头/页面标题同一套「竖条 + 光晕」语言（深色下才发光） */
+.gip-title::before {
+  content: '';
+  width: 3px;
+  height: 14px;
+  border-radius: 2px;
+  background: var(--brand-gradient);
+  box-shadow: var(--glow-brand);
 }
 
 /* 分析窗口是「设置」（标题行右侧），下面是「动作」：设置一行、动作一行，互不挤压 */
