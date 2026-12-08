@@ -1049,3 +1049,11 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* 导出队列：标题行左右分列（数量 / 清空） */
+.exp-queue-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}

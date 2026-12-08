@@ -24,6 +24,18 @@ interface ExportProgress {
   detail: string
 }
 
+/** 一份排队的导出配置（加入队列时的快照，之后改界面不影响已排的） */
+interface ChatJob {
+  id: string
+  targets: Array<{ username: string; displayName: string }>
+  format: ChatFormat
+  startMs?: number
+  endMs?: number
+  folder: string
+  /** 队列里给人看的摘要 */
+  summary: string
+}
+
 const wxApi = window.api?.cs?.wx
 const exportApi = window.api?.cs?.export
 const dialogApi = window.api?.cs?.dialog
@@ -159,6 +171,11 @@ function ExportPage(): React.JSX.Element {
   const [bizResult, setBizResult] = useState<string | null>(null)
   /** 最近导出（本机记录）：导出完成后刷新 */
   const [history, setHistory] = useState<ExportHistoryEntry[]>(() => readExportHistory())
+  /** 导出队列：一次只能跑一个，多份配置排队依次执行（长导出期间不用干等） */
+  const [queue, setQueue] = useState<ChatJob[]>([])
+  const queueRef = useRef<ChatJob[]>([])
+  /** 队列泵是否在跑（用 ref：异步流程里 setState 的 busy 会晚一拍） */
+  const drainingRef = useRef(false)
   /** 仅看已选（会话多时用它确认自己到底选了哪些） */
   const [onlySelected, setOnlySelected] = useState(false)
   const [cancelling, setCancelling] = useState(false)
@@ -338,41 +355,23 @@ function ExportPage(): React.JSX.Element {
     return { startMs, endMs }
   }
 
-  const startChatExport = async (): Promise<void> => {
-    if (!connected || !exportApi) {
+  /** 真正执行一份导出（队列里跑的就是它）。返回 false = 取消或失败，队列随之清空 */
+  const runJob = async (job: ChatJob): Promise<boolean> => {
+    if (!exportApi || !wxid) {
       toast.error('未连接微信账号')
-      return
+      return false
     }
-    if (selected.size === 0) {
-      toast.error('请至少选择一个会话')
-      return
-    }
-    // 目录规则与「业务数据」统一：没选就现在弹窗选，而不是把人堵在按钮上
-    let dir = folder
-    if (!dir) {
-      const r = await dialogApi?.pickDirectory('选择导出目录')
-      if (!r?.ok || !r.path) return
-      dir = r.path
-      applyFolder(dir)
-    }
-    if (busyRef.current) return
     busyRef.current = true
     setBusy(true)
     setResult(null)
     setChatError('')
     try {
-      const nameOf = new Map(sessions.map((s) => [s.username, s.displayName || s.username]))
-      const targets = Array.from(selected).map((u) => ({
-        username: u,
-        displayName: nameOf.get(u) || u
-      }))
-      const rangeMs = resolveRangeMs()
-      const res = await exportApi.chat(wxid!, {
-        targets,
-        format,
-        folder: dir,
-        startMs: rangeMs.startMs,
-        endMs: rangeMs.endMs
+      const res = await exportApi.chat(wxid, {
+        targets: job.targets,
+        format: job.format,
+        folder: job.folder,
+        startMs: job.startMs,
+        endMs: job.endMs
       })
       const files = res.files ?? []
       const skipped = res.skipped ?? []
@@ -382,28 +381,86 @@ function ExportPage(): React.JSX.Element {
       }
       if (res.cancelled) {
         toast.success(`已取消导出（已完成 ${files.length} 个文件，保留在导出目录）`)
-      } else if (res.ok) {
-        toast.success(`已导出 ${files.length} 个会话`)
+        return false
+      }
+      if (res.ok) {
+        toast.success(`已导出 ${job.summary}`)
         setHistory(
           pushExportHistory({
             at: Date.now(),
             files: files.length,
             messages: files.reduce((n, x) => n + x.msgCount, 0),
-            format: FORMAT_LABEL[format],
-            folder: dir
+            format: FORMAT_LABEL[job.format],
+            folder: job.folder
           })
         )
-      } else {
-        setChatError(res.error || '导出失败')
+        return true
       }
+      setChatError(res.error || '导出失败')
+      return false
     } catch (e) {
       setChatError(e instanceof Error ? e.message : '导出失败')
+      return false
     } finally {
       busyRef.current = false
       setBusy(false)
       setProgress(null)
       setCancelling(false)
     }
+  }
+
+  /** 队列泵：空闲时取下一条；取消/失败则清空剩余（别让用户取消完又被下一个拽走） */
+  const drainQueue = async (): Promise<void> => {
+    if (drainingRef.current) return
+    const next = queueRef.current.shift()
+    if (!next) return
+    setQueue([...queueRef.current])
+    drainingRef.current = true
+    const ok = await runJob(next)
+    drainingRef.current = false
+    if (!ok) {
+      queueRef.current = []
+      setQueue([])
+      return
+    }
+    if (queueRef.current.length > 0) void drainQueue()
+  }
+
+  /** 「开始导出」：把当前界面配置排进队列（目录没选就先弹窗选，任务自带目录） */
+  const startChatExport = async (): Promise<void> => {
+    if (!connected || !exportApi) {
+      toast.error('未连接微信账号')
+      return
+    }
+    if (selected.size === 0) {
+      toast.error('请至少选择一个会话')
+      return
+    }
+    let dir = folder
+    if (!dir) {
+      const r = await dialogApi?.pickDirectory('选择导出目录')
+      if (!r?.ok || !r.path) return
+      dir = r.path
+      applyFolder(dir)
+    }
+    const nameOf = new Map(sessions.map((s) => [s.username, s.displayName || s.username]))
+    const targets = Array.from(selected).map((u) => ({
+      username: u,
+      displayName: nameOf.get(u) || u
+    }))
+    const rangeMs = resolveRangeMs()
+    const job: ChatJob = {
+      id: Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+      targets,
+      format,
+      startMs: rangeMs.startMs,
+      endMs: rangeMs.endMs,
+      folder: dir,
+      summary: `${targets.length} 个会话 · ${RANGE_LABEL[range] ?? '全部时间'} · ${FORMAT_LABEL[format]}`
+    }
+    queueRef.current = [...queueRef.current, job]
+    setQueue(queueRef.current)
+    void drainQueue()
   }
 
   const startBizExport = async (): Promise<void> => {
@@ -879,14 +936,52 @@ function ExportPage(): React.JSX.Element {
                   <button
                     type="button"
                     className="ui-btn is-primary exp-btn exp-go"
-                    disabled={busy || selected.size === 0}
+                    disabled={selected.size === 0}
                     onClick={() => void startChatExport()}
+                    title={busy ? '当前导出完成后依次执行' : '按当前配置导出（可连续点击排队）'}
                   >
-                    {busy ? '导出中…' : '开始导出'}
+                    {busy
+                      ? queue.length > 0
+                        ? `加入队列（${queue.length}）`
+                        : '加入队列'
+                      : '开始导出'}
                   </button>
                 </div>
                 {!busy && selected.size === 0 && (
                   <div className="exp-hint">先在左侧选择至少一个会话</div>
+                )}
+                {queue.length > 0 && (
+                  <section className="exp-section exp-queue">
+                    <div className="exp-section-title exp-queue-head">
+                      <span>排队 {queue.length} 个</span>
+                      <button
+                        type="button"
+                        className="ui-link"
+                        onClick={() => {
+                          queueRef.current = []
+                          setQueue([])
+                        }}
+                      >
+                        清空
+                      </button>
+                    </div>
+                    {queue.map((j, i) => (
+                      <div className="exp-hist-row" key={j.id}>
+                        <span className="exp-hist-time ui-num">{i + 1}</span>
+                        <span className="exp-hist-main">{j.summary}</span>
+                        <button
+                          type="button"
+                          className="ui-link"
+                          onClick={() => {
+                            queueRef.current = queueRef.current.filter((x) => x.id !== j.id)
+                            setQueue([...queueRef.current])
+                          }}
+                        >
+                          移除
+                        </button>
+                      </div>
+                    ))}
+                  </section>
                 )}
                 {renderProgress()}
                 {result && (
