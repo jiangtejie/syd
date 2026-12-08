@@ -777,8 +777,9 @@ function SettingsPage(): React.JSX.Element {
                   ]}
                 />
                 <div className="set-pane" hidden={logsPane !== 'cost'}>
+                  {/* 页签已经写着「运行与成本」，卡片标题不再重复一遍 */}
                   <SettingsCard
-                    title="AI 运行与成本"
+                    title="调用质量与用量"
                     desc="模型调用成功率、失败原因与 token 用量；本次运行仅在内存。"
                   >
                     <div className="st-actions">

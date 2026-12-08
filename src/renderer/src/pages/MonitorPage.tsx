@@ -226,10 +226,6 @@ function MonitorPage(): React.JSX.Element {
           <h2 className="page-title">监控</h2>
           <div className="page-subtitle mon-subtitle">客户的事，还没处理完。</div>
         </div>
-        <span className="mon-slim-sub">
-          待处理 <b className="ui-num">{counts.open}</b> 条
-          {counts.archived > 0 && ` · 已忽略 ${counts.archived}`}
-        </span>
       </div>
 
       <div className="mon-slim-bar">
@@ -246,7 +242,10 @@ function MonitorPage(): React.JSX.Element {
               }}
             >
               {t.label}
-              {t.key === 'open' && counts.open > 0 ? ` ${counts.open}` : ''}
+              {/* 计数就住在页签上：页头再写一遍「待处理 N 条」是同一件事说两次 */}
+              {(t.key === 'all' ? counts.total : counts[t.key]) > 0
+                ? ` ${t.key === 'all' ? counts.total : counts[t.key]}`
+                : ''}
             </button>
           ))}
         </div>
