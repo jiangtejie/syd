@@ -344,6 +344,9 @@ P1 删掉了第二套引擎（`ai/chat/service.ts`）与会话级能力挂载层
   抢前台失败与「被遮挡」是两回事，现在分别报错并各留一张截图（`wx-focus-failed.png` / `wx-covered.png`）；
   遮挡判定失败前会再抢一次前台重测（人机共用桌面时很常见）。注入失败的**英文原文**（含 stage 与遮挡详情）一律先写日志再翻译。
 - **视觉系统**：深色「未来科技」的 token、HUD 语言、动效清单与硬规则见 [docs/visual-system.md](docs/visual-system.md)。
+- **交互与可观测性**：键盘地图、批量写操作的两段式确认、页面常驻/卸载的判定、导出队列语义，
+  以及主进程 / 渲染期 / 渲染异步三层错误捕获与上报闸门，见
+  [docs/interaction-and-observability.md](docs/interaction-and-observability.md)。
 
 - **UIA 能力探测（可选，发送链路不依赖它）**：`services/wechat/uiaCapability.ts` 调 `resources/ps/wechat-uia.ps1`——  自带 PE 扫描在 Weixin.dll 里定位 QAccessible 闸门地址（不再依赖外部工具）→ 写 1 字节 → 读无障碍树 →  **无论结果如何都写回原值** → 按 DLL 身份（版本目录|大小|mtime）缓存。微信升级后身份变化，下一次连上微信  会自动重测一次（`inject.uiaProbe=0` 可关）；「设置 → 发送」显示「UIA 控件树：可用/不可用/未检测」，  右上「检测 UIA」可手动重探。本轮只判定能不能用，不启用 UIA 操作——真要用时这里是现成入口。
 - **失败码与重试矩阵**：脚本的每个失败点由一个纯函数 `Get-WxErrorCode` 归到稳定 code
