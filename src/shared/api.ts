@@ -153,6 +153,8 @@ export interface CsApi {
   }
   wx: {
     connect: (wxid: string) => Promise<Result<{ info?: WxConnectInfo }>>
+    /** 监控状态：正在监控的账号列表（标题栏状态灯） */
+    watchState: () => Promise<{ watching?: string[] }>
     /** UIA 能力：读缓存结论（不碰微信进程） */
     uiaState: () => Promise<{ ok: boolean; capability: UiaCapability | null }>
     /** UIA 能力：手动重新探测（可选能力，发送不依赖它） */

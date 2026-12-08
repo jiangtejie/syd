@@ -419,7 +419,6 @@
   color: var(--text-3);
 }
 
-
 /* ══════════ 栏头冷光（深色） ══════════
  * 三栏（会话 / 聊天 / 右栏）的栏头底边统一换成"从中左渐隐的青色线"，
  * 代替普通灰线：这是整个界面里最像 HUD 的一笔，但只有 1px。 */
@@ -441,7 +440,6 @@
   background: linear-gradient(90deg, rgba(34, 211, 238, 0.5), transparent 46%);
   opacity: 0.55;
 }
-
 
 /* ══════════ 栏头 HUD 刻度 + 选中行霓虹侧条（深色） ══════════
  * 栏头左侧一根 3px 竖条（与页面标题同一套语言），选中行改成"左侧霓虹条 + 淡青底"，
@@ -468,7 +466,6 @@
   background: rgba(34, 211, 238, 0.14);
 }
 
-
 /* ══════════ 分栏冷光缝（深色） ══════════
  * 三栏之间不再是灰色 1px，而是"从顶部亮、往下渐隐"的青色缝：
  * 像 HUD 面板之间的透光缝，比整块描边轻，也比灰线有科技感。 */
@@ -482,4 +479,25 @@
   border-left: 1px solid transparent;
   border-image: linear-gradient(180deg, rgba(34, 211, 238, 0.34), rgba(34, 211, 238, 0) 34%) 1;
   background-image: linear-gradient(180deg, rgba(34, 211, 238, 0.065), transparent 190px);
+}
+
+/* ══════════ 吸顶栏头的滚动渐隐 ══════════
+ * 会话列表滚动 0→48px 时，栏头下方浮出一层渐隐阴影：内容滑到标题下面时不会"硬切"，
+ * 而是被这层阴影压住。用 CSS 滚动时间线（Electron 39 / Chromium 支持）；
+ * 不支持时整条规则被忽略，界面退化成原样，没有副作用。 */
+@supports (animation-timeline: scroll()) {
+  @keyframes wb-head-elevate {
+    from {
+      box-shadow: 0 0 0 rgba(0, 0, 0, 0);
+    }
+    to {
+      box-shadow: 0 12px 20px -16px rgba(0, 0, 0, 0.55);
+    }
+  }
+
+  .wb-session-header {
+    animation: wb-head-elevate linear both;
+    animation-timeline: scroll(nearest block);
+    animation-range: 0 48px;
+  }
 }

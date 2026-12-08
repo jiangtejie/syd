@@ -73,6 +73,11 @@ export function startWatch(wxid: string): { ok: boolean; error?: string } {
   return { ok: true }
 }
 
+/** 当前正在监控的账号（标题栏状态灯用；空数组 = 没在跑） */
+export function watchState(): { watching: string[] } {
+  return { watching: [...monitors.keys()] }
+}
+
 /** 停止全部监控（应用退出时调用） */
 export function stopAllWatches(): void {
   for (const monitor of monitors.values()) {

@@ -75,6 +75,7 @@ const api: PreloadApi = {
         ipcRenderer.invoke('cs:wx:contactNames', wxid, usernames),
       startWatch: (wxid: string) => ipcRenderer.invoke('cs:wx:startWatch', wxid),
       uiaState: () => ipcRenderer.invoke('cs:wx:uiaState'),
+      watchState: () => ipcRenderer.invoke('cs:wx:watchState'),
       uiaProbe: (force?: boolean) => ipcRenderer.invoke('cs:wx:uiaProbe', force === true),
       opsStats: (
         wxid: string,

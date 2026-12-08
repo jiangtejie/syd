@@ -1,6 +1,6 @@
 import { ipcMain } from 'electron'
 import * as wxService from '../services/wechat/wxService'
-import { startWatch } from '../services/wechat/watchService'
+import { startWatch, watchState } from '../services/wechat/watchService'
 import { ensure as ensureIssueScheduler } from '../services/feedback/scheduler'
 import { ensureSearchIndex } from '../services/search/indexer'
 import { getKeyStatus } from '../services/keyStoreService'
@@ -50,6 +50,9 @@ export function registerWechatHandlers(): void {
   ipcMain.handle('cs:wx:contactNames', (_e, wxid: string, usernames: string[]) =>
     wxService.getContactNames(wxid, usernames ?? [])
   )
+
+  /** 监控状态：标题栏状态灯读它（10s 轮询，不推送） */
+  ipcMain.handle('cs:wx:watchState', () => watchState())
 
   ipcMain.handle('cs:wx:startWatch', (_e, wxid: string) => {
     const r = startWatch(wxid)

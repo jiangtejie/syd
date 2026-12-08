@@ -66,6 +66,41 @@
   color: var(--text-4);
 }
 
+/* 标题栏状态灯：监控中 = 绿点呼吸；已连接但未监控 = 灰点。
+ * 与头像上的连接灯分工：头像灯=账号连接，这里=数据层是否在跑。 */
+.app-titlebar-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: 2px;
+  padding: 1px 8px;
+  border: 1px solid var(--border-light);
+  border-radius: var(--r-pill);
+  font-size: var(--fs-xs);
+  letter-spacing: 0.04em;
+  color: var(--text-3);
+  -webkit-app-region: no-drag;
+}
+
+.app-titlebar-status.is-live {
+  color: var(--success);
+  border-color: color-mix(in srgb, var(--success) 34%, transparent);
+  background: var(--success-soft);
+}
+
+.app-titlebar-led {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-4);
+}
+
+.app-titlebar-status.is-live .app-titlebar-led {
+  background: var(--success);
+  box-shadow: 0 0 8px var(--success);
+  animation: app-nav-dot-pulse 2.8s var(--ease-in-out) infinite;
+}
+
 .app-titlebar-badge {
   min-width: 17px;
   height: 17px;
