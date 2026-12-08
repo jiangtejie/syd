@@ -647,6 +647,10 @@ function CustomersPage(): React.JSX.Element {
   /** 排序：默认 = 待回复优先（deriveCustomers 的口径）；点列头改成指定列排序 */
   const [sortKey, setSortKey] = useState<'default' | 'name' | 'active' | 'unread'>('default')
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc')
+  /** 批量打标签：勾选的客户 + 待打的标签 */
+  const [picked, setPicked] = useState<Set<string>>(new Set())
+  const [batchTag, setBatchTag] = useState('')
+  const [batchBusy, setBatchBusy] = useState(false)
   /** 分组折叠状态（与微信一致：组头可点开点合） */
   const [collapsed, setCollapsed] = useState<{ group: boolean; person: boolean }>({
     group: false,
@@ -744,6 +748,36 @@ function CustomersPage(): React.JSX.Element {
    * 按会话类型分组：与微信的交互一致——群聊在上、个人在下，每组一条可折叠的组头。
    * 组内沿用列表本身的顺序（最近活跃倒序），筛选/搜索对两组同时生效。
    */
+  const togglePicked = (id: string): void => {
+    setPicked((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  /** 批量打标签：逐个写，失败的单独计数（不因为一个失败就中断整批） */
+  const applyBatchTag = async (): Promise<void> => {
+    const tag = batchTag.trim()
+    const api = window.api?.cs?.customers
+    if (!api?.setTag || !wxid || !tag || picked.size === 0 || batchBusy) return
+    setBatchBusy(true)
+    let ok = 0
+    let fail = 0
+    for (const username of picked) {
+      const res = await api.setTag(wxid, username, tag).catch(() => null)
+      if (res?.ok) ok += 1
+      else fail += 1
+    }
+    setBatchBusy(false)
+    setPicked(new Set())
+    setBatchTag('')
+    await reloadProfiles()
+    if (fail === 0) toast.success(`已为 ${ok} 个客户打上「${tag}」`)
+    else toast.error(`${ok} 个成功，${fail} 个失败`)
+  }
+
   /** 点同一列头在 升/降 之间切换；不同列则从该列的默认方向开始 */
   const toggleSort = (key: 'name' | 'active' | 'unread'): void => {
     if (sortKey !== key) {
@@ -860,7 +894,53 @@ function CustomersPage(): React.JSX.Element {
       </div>
 
       <div className="cu-list page-card">
+        {picked.size > 0 && (
+          <div className="cu-batch-bar">
+            <span className="cu-batch-count">
+              已选 <b className="ui-num">{picked.size}</b> 个客户
+            </span>
+            <input
+              className="ui-input cu-batch-input"
+              placeholder="标签名，如：老客户"
+              value={batchTag}
+              disabled={batchBusy}
+              onChange={(e) => setBatchTag(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') void applyBatchTag()
+              }}
+            />
+            <button
+              type="button"
+              className="ui-btn is-sm is-primary"
+              disabled={batchBusy || !batchTag.trim()}
+              onClick={() => void applyBatchTag()}
+            >
+              {batchBusy ? '打标签中…' : '批量打标签'}
+            </button>
+            <button
+              type="button"
+              className="ui-link"
+              disabled={batchBusy}
+              onClick={() => {
+                setPicked(new Set())
+                setBatchTag('')
+              }}
+            >
+              取消选择
+            </button>
+          </div>
+        )}
         <div className="cu-row cu-row-head">
+          <span className="cu-check">
+            <input
+              type="checkbox"
+              aria-label="全选当前筛选"
+              checked={ordered.length > 0 && ordered.every((c) => picked.has(c.wxid))}
+              onChange={(e) =>
+                setPicked(e.target.checked ? new Set(ordered.map((c) => c.wxid)) : new Set())
+              }
+            />
+          </span>
           <button
             type="button"
             className={`cu-th-sort${sortKey === 'name' ? ' is-on' : ''}`}
@@ -933,6 +1013,18 @@ function CustomersPage(): React.JSX.Element {
                       }
                     }}
                   >
+                    <span
+                      className="cu-check"
+                      onClick={(e) => e.stopPropagation()}
+                      onKeyDown={(e) => e.stopPropagation()}
+                    >
+                      <input
+                        type="checkbox"
+                        aria-label={'选择 ' + c.name}
+                        checked={picked.has(c.wxid)}
+                        onChange={() => togglePicked(c.wxid)}
+                      />
+                    </span>
                     <span className="cu-cell-name">
                       <CustomerAvatar profile={c} />
                       <span className="cu-name-stack">

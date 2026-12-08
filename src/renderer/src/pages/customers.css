@@ -167,7 +167,7 @@
 .cu-row {
   display: grid;
   /* 每一行都是独立 grid 容器：轨道只能用定宽/fr，列与列之间才对齐 */
-  grid-template-columns: minmax(0, 1.8fr) minmax(0, 1.1fr) minmax(0, 1.4fr) 112px 52px;
+  grid-template-columns: 26px minmax(0, 1.8fr) minmax(0, 1.1fr) minmax(0, 1.4fr) 112px 52px;
   align-items: center;
   gap: 10px;
   padding: 7px 14px;
@@ -178,6 +178,40 @@
   transition:
     background-color var(--dur-2) var(--ease-out),
     box-shadow var(--dur-2) var(--ease-out);
+}
+
+/* 勾选列 + 批量打标签条 */
+.cu-check {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cu-check input {
+  width: 14px;
+  height: 14px;
+  accent-color: var(--brand);
+  cursor: pointer;
+}
+
+.cu-batch-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--border);
+  background: var(--brand-soft);
+}
+
+.cu-batch-count {
+  margin-right: auto;
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+}
+
+.cu-batch-input {
+  width: 200px;
+  height: 28px;
 }
 
 .cu-row:not(.cu-row-head):hover {
