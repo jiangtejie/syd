@@ -52,6 +52,8 @@ function MonitorPage(): React.JSX.Element {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [statusTab, setStatusTab] = useState<StatusTab>('open')
+  /** 首现/等待 排序：auto = 待处理按最久优先、其余最近优先；old/new 为用户手动指定 */
+  const [sortDir, setSortDir] = useState<'auto' | 'old' | 'new'>('auto')
   const [typeFilter, setTypeFilter] = useState<'all' | FeedbackIssueType>('all')
   const [groupFilter, setGroupFilter] = useState('')
   const [keyword, setKeyword] = useState('')
@@ -159,10 +161,11 @@ function MonitorPage(): React.JSX.Element {
         (it.groupName ?? '').toLowerCase().includes(kw)
       )
     })
-    // 待处理：等最久的在前（先处理最急的）；其余：最近的在前
-    rows.sort((a, b) => (statusTab === 'open' ? a.occurAt - b.occurAt : b.occurAt - a.occurAt))
+    // 待处理：等最久的在前（先处理最急的）；其余：最近的在前；手动排序覆盖默认
+    const dir = sortDir === 'auto' ? (statusTab === 'open' ? 'old' : 'new') : sortDir
+    rows.sort((a, b) => (dir === 'old' ? a.occurAt - b.occurAt : b.occurAt - a.occurAt))
     return rows
-  }, [issues, statusTab, typeFilter, groupFilter, keyword])
+  }, [issues, statusTab, typeFilter, groupFilter, keyword, sortDir])
 
   const pageTotal = Math.max(1, Math.ceil(filtered.length / pageSize))
   const curPage = Math.min(page, pageTotal)
@@ -347,7 +350,16 @@ function MonitorPage(): React.JSX.Element {
             <span>类型</span>
             <span>问题</span>
             <span>群</span>
-            <span>首现 / 等待</span>
+            <button
+              type="button"
+              className={`mon-th-sort${sortDir === 'auto' ? '' : ' is-on'}`}
+              title="按首现时间排序（点一下切换 最早/最近 在前）"
+              onClick={() =>
+                setSortDir((d) => (d === 'auto' ? 'old' : d === 'old' ? 'new' : 'auto'))
+              }
+            >
+              首现 / 等待{sortDir === 'auto' ? '' : sortDir === 'old' ? ' ↑' : ' ↓'}
+            </button>
           </div>
           {pageItems.map((it) => (
             <button

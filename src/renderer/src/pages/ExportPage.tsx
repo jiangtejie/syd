@@ -746,6 +746,18 @@ function ExportPage(): React.JSX.Element {
                   <button
                     type="button"
                     className="ui-link"
+                    disabled={busy || !filtered.some((x) => x.unreadCount > 0)}
+                    title="把当前筛选里所有有未读的会话加入已选"
+                    onClick={() => {
+                      const ids = filtered.filter((x) => x.unreadCount > 0).map((x) => x.username)
+                      setSelected((prev) => new Set([...prev, ...ids]))
+                    }}
+                  >
+                    选中未读
+                  </button>
+                  <button
+                    type="button"
+                    className="ui-link"
                     disabled={busy || selected.size === 0}
                     onClick={() => setSelected(new Set())}
                   >

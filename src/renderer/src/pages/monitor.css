@@ -831,6 +831,27 @@
   cursor: default;
 }
 
+/* 可排序表头：继承表头字号/字距，悬停变品牌色 */
+.mon-th-sort {
+  all: unset;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  transition: color var(--dur-2) var(--ease-out);
+}
+
+.mon-th-sort:hover {
+  color: var(--brand);
+}
+
+.mon-th-sort.is-on {
+  color: var(--text-1);
+}
+
 .mon-slim-row:not(.is-head):hover {
   background: var(--bg-hover);
 }
@@ -954,7 +975,6 @@
   border-color: var(--brand-line);
   color: var(--brand);
 }
-
 
 /* ══════════ 当前项霓虹侧条（深色） ══════════
  * 列表选中态统一成「左缘 2px 霓虹条 + 淡青底」，和左栏会话行一致。 */
