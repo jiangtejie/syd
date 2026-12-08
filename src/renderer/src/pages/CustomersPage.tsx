@@ -159,13 +159,22 @@ function ProfileDrawer({
   customer,
   wxid,
   onSaved,
-  onClose
+  onClose,
+  onPrev,
+  onNext,
+  hasPrev,
+  hasNext
 }: {
   customer: CustomerProfile
   /** 账号（档案按账号作用域存） */
   wxid: string
   onSaved: () => void | Promise<void>
   onClose: () => void
+  /** 按列表顺序切换上/下一个客户（键盘 ←/→ 同效）；没有邻居时按钮禁用 */
+  onPrev?: () => void
+  onNext?: () => void
+  hasPrev?: boolean
+  hasNext?: boolean
 }): React.JSX.Element {
   const gotoSession = useWorkbenchStore((s) => s.gotoSession)
   // 表单初值来自客户；调用方用 key={wxid} 保证换客户时重挂载（否则会残留上一个客户的草稿）
@@ -295,11 +304,24 @@ function ProfileDrawer({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') onClose()
+      if (e.key === 'Escape') {
+        onClose()
+        return
+      }
+      // ←/→ 切换上/下一个客户：输入框里不劫持（那里方向键是移动光标）
+      const tag = (e.target as HTMLElement | null)?.tagName
+      const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT'
+      if (typing || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return
+      const go = e.key === 'ArrowLeft' ? onPrev : onNext
+      const can = e.key === 'ArrowLeft' ? hasPrev : hasNext
+      if (go && can) {
+        e.preventDefault()
+        go()
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
+  }, [onClose, onPrev, onNext, hasPrev, hasNext])
 
   return (
     <div className="cu-drawer-mask" onClick={onClose}>
@@ -317,6 +339,28 @@ function ProfileDrawer({
               )}
             </div>
             <div className="cu-wxid ui-num">{customer.wxid}</div>
+          </div>
+          <div className="cu-drawer-nav">
+            <button
+              type="button"
+              className="ui-btn is-ghost is-sm"
+              disabled={!hasPrev}
+              onClick={onPrev}
+              title="上一个客户（←）"
+              aria-label="上一个客户"
+            >
+              ‹
+            </button>
+            <button
+              type="button"
+              className="ui-btn is-ghost is-sm"
+              disabled={!hasNext}
+              onClick={onNext}
+              title="下一个客户（→）"
+              aria-label="下一个客户"
+            >
+              ›
+            </button>
           </div>
           <button
             type="button"
@@ -981,15 +1025,26 @@ function CustomersPage(): React.JSX.Element {
         )}
       </div>
 
-      {selected && (
-        <ProfileDrawer
-          key={selected.wxid}
-          customer={selected}
-          wxid={wxid ?? ''}
-          onSaved={reloadProfiles}
-          onClose={() => setSelectedId(null)}
-        />
-      )}
+      {selected &&
+        (() => {
+          // 邻居按"当前可见顺序"算（排序 + 分组前），翻页方向和列表一致
+          const idx = ordered.findIndex((c) => c.wxid === selected.wxid)
+          const prev = idx > 0 ? ordered[idx - 1] : null
+          const next = idx >= 0 && idx < ordered.length - 1 ? ordered[idx + 1] : null
+          return (
+            <ProfileDrawer
+              key={selected.wxid}
+              customer={selected}
+              wxid={wxid ?? ''}
+              onSaved={reloadProfiles}
+              onClose={() => setSelectedId(null)}
+              onPrev={prev ? () => setSelectedId(prev.wxid) : undefined}
+              onNext={next ? () => setSelectedId(next.wxid) : undefined}
+              hasPrev={!!prev}
+              hasNext={!!next}
+            />
+          )
+        })()}
     </div>
   )
 }

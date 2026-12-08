@@ -893,3 +893,18 @@
 [data-theme='dark'] .mon-row:hover:not(.is-active) {
   box-shadow: inset 2px 0 0 var(--brand-line);
 }
+
+/* 抽屉头部的上/下一个客户：两枚小按钮，键盘 ←/→ 同效 */
+.cu-drawer-nav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+}
+
+.cu-drawer-nav .ui-btn {
+  min-width: 26px;
+  padding: 0 6px;
+  font-size: var(--fs-lg);
+  line-height: 1;
+}
