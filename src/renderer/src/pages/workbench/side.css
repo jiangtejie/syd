@@ -386,3 +386,39 @@
   border-radius: 50%;
   background: var(--warn);
 }
+
+/* ══════════ 处理中扫描光（深色） ══════════
+ * 「正在提炼 / 正在生成」时，底上有一条 220px 宽的冷光从左扫到右（1.6s 循环）：
+ * 告诉用户"机器在工作"，而不是一个静止的加载文案。减少动效时由全局降级停掉。 */
+@keyframes hud-scan {
+  from {
+    background-position: -220px 0;
+  }
+  to {
+    background-position: calc(100% + 220px) 0;
+  }
+}
+
+[data-theme='dark'] .gip-busy,
+[data-theme='dark'] .wb-suggest-empty.is-busy {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--r-sm);
+}
+
+[data-theme='dark'] .gip-busy::after,
+[data-theme='dark'] .wb-suggest-empty.is-busy::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(34, 211, 238, 0.18) 50%,
+    transparent 100%
+  );
+  background-repeat: no-repeat;
+  background-size: 220px 100%;
+  animation: hud-scan 1.6s linear infinite;
+}

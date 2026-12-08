@@ -320,16 +320,24 @@
 
 [data-theme='dark'] .page-card {
   background-color: color-mix(in srgb, var(--bg-panel) 92%, transparent);
+  /* 卡片内高光：顶部 1px 冷光，和聊天面板 / 栏头使用同一种"被屏幕照亮"的表达 */
+  box-shadow:
+    var(--shadow-card),
+    inset 0 1px 0 rgba(173, 226, 255, 0.05);
 }
 
 /* 导航当前项：极慢的呼吸光（4.2s），像设备待机的指示灯；减少动效时自动停 */
 @keyframes nav-breathe {
   0%,
   100% {
-    box-shadow: 0 0 16px rgba(34, 211, 238, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    box-shadow:
+      0 0 16px rgba(34, 211, 238, 0.16),
+      inset 0 1px 0 rgba(255, 255, 255, 0.06);
   }
   50% {
-    box-shadow: 0 0 24px rgba(34, 211, 238, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    box-shadow:
+      0 0 24px rgba(34, 211, 238, 0.3),
+      inset 0 1px 0 rgba(255, 255, 255, 0.08);
   }
 }
 
@@ -719,7 +727,6 @@
   color: var(--brand);
   opacity: 1;
 }
-
 
 /* 系统开启「减少动态效果」时，动画与过渡直接归零：
  * 前庭敏感/远程桌面下，动效是负担而不是精致。 */

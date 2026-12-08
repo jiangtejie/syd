@@ -857,3 +857,14 @@
   line-height: 1.7;
   white-space: pre-wrap;
 }
+
+/* ══════════ 行悬停冷光（深色） ══════════
+ * 悬停时左缘亮起 2px 冷光条：和选中行的"霓虹侧条"同一套语言，
+ * 只是弱一档——鼠标扫过时能感觉到"这条被对准了"。 */
+[data-theme='dark'] .cu-row:not(.cu-row-head):hover {
+  box-shadow: inset 2px 0 0 var(--brand-line);
+}
+
+[data-theme='dark'] .mon-row:hover:not(.is-active) {
+  box-shadow: inset 2px 0 0 var(--brand-line);
+}

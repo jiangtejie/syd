@@ -86,7 +86,9 @@ function SuggestionPanel(): React.JSX.Element {
         <div className="wb-suggest-empty">选择会话后，这里会展示 AI 生成的回复建议</div>
       )}
 
-      {!noSession && suggestLoading && <div className="wb-suggest-empty">正在生成建议…</div>}
+      {!noSession && suggestLoading && (
+        <div className="wb-suggest-empty is-busy">正在生成建议…</div>
+      )}
 
       {!noSession && !suggestLoading && suggestError && (
         <div className="wb-suggest-error">{suggestError}</div>
