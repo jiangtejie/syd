@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react'
+import { useContext, type ReactNode } from 'react'
+import { SettingsQueryContext } from './searchContext'
 // 基元的样式(st-row / st-input / st-subtitle / sf-card …)全在 settings.css 里。
 // 从这里引入而不是只让设置页引入：这些基元已经被设置页以外的入口用到，
 // 而设置页是懒加载路由 —— 只让设置页引，会导致「没打开过设置页就直接进那些入口」时表单完全没有样式。
@@ -24,6 +25,11 @@ export function SettingsCard({
   /** 标题行右侧的状态 chip（如「已连接」「3 个任务」）：层次上属于卡头，不塞进正文 */
   extra?: ReactNode
 }): React.JSX.Element {
+  const query = useContext(SettingsQueryContext).trim().toLowerCase()
+  if (query) {
+    const hay = `${title ?? ''} ${desc ?? ''}`.toLowerCase()
+    if (!hay.includes(query)) return <></>
+  }
   return (
     <section className={`page-card st-section sf-card${className ? ` ${className}` : ''}`}>
       {(title || desc || extra) && (

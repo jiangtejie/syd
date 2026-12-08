@@ -2103,6 +2103,24 @@ select.st-input {
  * 原来的横向 tab + 双列瀑布流像后台管理模板；设置是「一次只看一类」，
  * 改成左侧固定导航、右侧单列，卡片只保留一层，行距与字号按层级收。
  */
+/* 设置项搜索：一行输入 + 过滤提示，紧贴内容区上方 */
+.st-search-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-3);
+}
+
+.st-search {
+  width: 320px;
+  height: 32px;
+}
+
+.st-search-tip {
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
 /* 设置页副标题到内容：与其它页对齐到 16px（全局 .page-subtitle 是 20px） */
 .st-page-sub {
   margin-bottom: var(--sp-4);
@@ -2495,7 +2513,6 @@ select.st-input {
 .set-pane[hidden] {
   display: none;
 }
-
 
 /* 设置侧栏当前项：左缘霓虹条 + 冷光，和监控/会话列表的选中态同语言（深色） */
 [data-theme='dark'] .st-nav-item.is-active {
