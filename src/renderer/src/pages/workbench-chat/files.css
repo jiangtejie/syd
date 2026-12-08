@@ -17,8 +17,8 @@
   font-family: inherit;
   text-align: left;
   transition:
-    border-color 0.15s ease,
-    background 0.15s ease;
+    border-color var(--dur-2) var(--ease-out),
+    background var(--dur-2) var(--ease-out);
 }
 
 .wb-filetray-summary:hover {
@@ -140,8 +140,8 @@
   border: 1px solid transparent;
   border-radius: var(--r-sm);
   transition:
-    background 0.15s ease,
-    border-color 0.15s ease;
+    background var(--dur-2) var(--ease-out),
+    border-color var(--dur-2) var(--ease-out);
 }
 
 .wb-file-item:hover {

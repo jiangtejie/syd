@@ -227,7 +227,7 @@
   background: color-mix(in srgb, var(--bg-panel) 90%, transparent);
   box-shadow: var(--shadow-pop);
   backdrop-filter: blur(12px);
-  animation: ctx-in 0.12s ease-out;
+  animation: ctx-in var(--dur-1) var(--ease-out)-out;
 }
 
 @keyframes ctx-in {

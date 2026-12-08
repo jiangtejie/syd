@@ -138,8 +138,8 @@
   border-radius: var(--r-sm);
   cursor: pointer;
   transition:
-    background-color 0.14s ease,
-    border-color 0.14s ease;
+    background-color var(--dur-2) var(--ease-out),
+    border-color var(--dur-2) var(--ease-out);
 }
 
 .exp-sess-row:hover {
@@ -378,7 +378,7 @@
 .exp-bar-in {
   height: 100%;
   background: var(--brand-gradient);
-  transition: width 0.3s ease;
+  transition: width var(--dur-3) var(--ease-out);
 }
 
 /* ── 结果 ── */
@@ -550,9 +550,9 @@
   text-align: left;
   cursor: pointer;
   transition:
-    border-color 0.16s ease,
-    background-color 0.16s ease,
-    transform 0.16s ease;
+    border-color var(--dur-2) var(--ease-out),
+    background-color var(--dur-2) var(--ease-out),
+    transform var(--dur-2) var(--ease-out);
 }
 
 .exp-mode:hover {
@@ -759,8 +759,8 @@
   background: var(--bg-sunken);
   cursor: pointer;
   transition:
-    background-color 0.14s ease,
-    border-color 0.14s ease;
+    background-color var(--dur-2) var(--ease-out),
+    border-color var(--dur-2) var(--ease-out);
 }
 
 .exp-check-input:checked,
@@ -836,8 +836,8 @@
   text-align: left;
   cursor: pointer;
   transition:
-    border-color 0.14s ease,
-    background-color 0.14s ease;
+    border-color var(--dur-2) var(--ease-out),
+    background-color var(--dur-2) var(--ease-out);
 }
 
 .exp-format:hover {

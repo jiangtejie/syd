@@ -44,7 +44,7 @@
   --text-1: #1f2329;
   --text-2: #555;
   --text-3: #999;
-  --text-4: #bbb;
+  --text-4: #a6afb9;
   --border: #e4e6eb;
   --border-light: #eef0f3;
   --bg: #f5f6f7;
@@ -93,6 +93,16 @@
   --sp-4: 16px;
   --sp-5: 20px;
   --sp-6: 24px;
+
+  /* ── 动效刻度 ──
+   * 收口前全站混用 0.12/0.14/0.15/0.16/0.18s 五种时长 + 浏览器默认 ease（起步慢、收尾拖）。
+   * 统一成三档时长 + 一条偏"快出缓停"的曲线：交互反馈要跟手，不该让人等。
+   * 新代码一律引用这几个变量，不要再写裸时长。 */
+  --dur-1: 120ms;
+  --dur-2: 160ms;
+  --dur-3: 220ms;
+  --ease-out: cubic-bezier(0.22, 0.7, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
 
   /* ── 圆角刻度 ── */
   --r-sm: 4px;
@@ -192,10 +202,10 @@
   color: var(--text-1);
   cursor: pointer;
   transition:
-    border-color 0.16s ease,
-    color 0.16s ease,
-    background 0.16s ease,
-    box-shadow 0.16s ease,
+    border-color var(--dur-2) var(--ease-out),
+    color var(--dur-2) var(--ease-out),
+    background var(--dur-2) var(--ease-out),
+    box-shadow var(--dur-2) var(--ease-out),
     transform 0.08s ease;
 }
 
@@ -294,8 +304,8 @@
   color: inherit;
   outline: none;
   transition:
-    border-color 0.16s ease,
-    box-shadow 0.16s ease;
+    border-color var(--dur-2) var(--ease-out),
+    box-shadow var(--dur-2) var(--ease-out);
 }
 
 .ui-input::placeholder,
@@ -325,10 +335,10 @@
   color: var(--text-2);
   cursor: pointer;
   transition:
-    border-color 0.16s ease,
-    color 0.16s ease,
-    background 0.16s ease,
-    box-shadow 0.16s ease;
+    border-color var(--dur-2) var(--ease-out),
+    color var(--dur-2) var(--ease-out),
+    background var(--dur-2) var(--ease-out),
+    box-shadow var(--dur-2) var(--ease-out);
 }
 
 .ui-tab:hover {
@@ -354,9 +364,9 @@
   color: var(--text-2);
   cursor: pointer;
   transition:
-    border-color 0.16s ease,
-    color 0.16s ease,
-    background 0.16s ease;
+    border-color var(--dur-2) var(--ease-out),
+    color var(--dur-2) var(--ease-out),
+    background var(--dur-2) var(--ease-out);
 }
 
 .ui-pill:hover {
@@ -525,7 +535,7 @@
   --text-1: #d7e3f4;
   --text-2: #a3b6cf;
   --text-3: #7286a0;
-  --text-4: #4f6178;
+  --text-4: #6b7f99;
   --text-strong: #f1f7ff;
   --placeholder: #46586e;
   --muted: #7286a0;

@@ -165,8 +165,8 @@
   border: 1px dashed rgba(255, 255, 255, 0.26);
   box-sizing: border-box;
   transition:
-    color 0.15s ease,
-    border-color 0.15s ease;
+    color var(--dur-2) var(--ease-out),
+    border-color var(--dur-2) var(--ease-out);
 }
 
 .app-nav-avatar.is-set .app-nav-avatar-empty {
@@ -219,9 +219,9 @@
   align-items: center;
   gap: 3px;
   transition:
-    background 0.16s ease,
-    color 0.16s ease,
-    box-shadow 0.16s ease;
+    background var(--dur-2) var(--ease-out),
+    color var(--dur-2) var(--ease-out),
+    box-shadow var(--dur-2) var(--ease-out);
 }
 
 .app-nav-item:hover {
@@ -462,7 +462,7 @@
   border: 1px solid var(--border);
   border-radius: var(--r-lg);
   box-shadow: var(--shadow-pop);
-  padding: 18px 18px 14px;
+  padding: var(--sp-4);
   overflow: hidden;
 }
 
@@ -508,9 +508,9 @@
   font-size: var(--fs-md);
   cursor: pointer;
   transition:
-    border-color 0.16s ease,
-    color 0.16s ease,
-    background 0.16s ease;
+    border-color var(--dur-2) var(--ease-out),
+    color var(--dur-2) var(--ease-out),
+    background var(--dur-2) var(--ease-out);
 }
 
 .confirm-btn:hover {
@@ -677,4 +677,18 @@
   height: 13px;
   color: var(--brand);
   opacity: 1;
+}
+
+
+/* 系统开启「减少动态效果」时，动画与过渡直接归零：
+ * 前庭敏感/远程桌面下，动效是负担而不是精致。 */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

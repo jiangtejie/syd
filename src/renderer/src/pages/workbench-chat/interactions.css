@@ -7,7 +7,7 @@
 
 /* 消息入场：只做 4px 上移 + 淡入，避免长会话里大面积动效 */
 .wb-row {
-  animation: wb-row-in 0.16s ease-out;
+  animation: wb-row-in var(--dur-2) var(--ease-out)-out;
 }
 
 @keyframes wb-row-in {
@@ -63,8 +63,8 @@
   box-shadow: var(--shadow-card);
   cursor: pointer;
   transition:
-    color 0.15s ease,
-    border-color 0.15s ease;
+    color var(--dur-2) var(--ease-out),
+    border-color var(--dur-2) var(--ease-out);
 }
 
 .wb-jump:hover {
@@ -85,8 +85,8 @@
   font-size: var(--fs-sm);
   cursor: pointer;
   transition:
-    color 0.15s ease,
-    border-color 0.15s ease;
+    color var(--dur-2) var(--ease-out),
+    border-color var(--dur-2) var(--ease-out);
 }
 
 .wb-older:hover {

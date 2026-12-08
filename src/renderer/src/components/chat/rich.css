@@ -467,7 +467,7 @@
   word-break: break-word;
   scrollbar-width: thin;
   user-select: text;
-  animation: md-row-in 0.16s ease-out;
+  animation: md-row-in var(--dur-2) var(--ease-out)-out;
 }
 
 /* 实时思考卡：卡面用面板底色衬托内部浅灰内容（独占一个气泡时不需要额外外边距） */

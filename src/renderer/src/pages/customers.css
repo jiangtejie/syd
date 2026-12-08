@@ -24,7 +24,7 @@
   justify-content: space-between;
   gap: var(--sp-4);
   flex-wrap: wrap;
-  margin-bottom: var(--sp-3);
+  margin-bottom: var(--sp-4);
 }
 
 .cu-head-main {
@@ -139,7 +139,7 @@
 .cu-filter-n {
   font-size: var(--fs-xs);
   color: var(--text-4);
-  transition: color 0.16s ease;
+  transition: color var(--dur-2) var(--ease-out);
 }
 
 .cu-filter.is-on .cu-filter-n {
@@ -176,8 +176,8 @@
   cursor: pointer;
   border-bottom: 1px solid var(--border-light);
   transition:
-    background-color 0.14s ease,
-    box-shadow 0.14s ease;
+    background-color var(--dur-2) var(--ease-out),
+    box-shadow var(--dur-2) var(--ease-out);
 }
 
 .cu-row:not(.cu-row-head):hover {
@@ -223,7 +223,7 @@
   color: var(--text-2);
   text-align: left;
   cursor: pointer;
-  transition: color 0.14s ease;
+  transition: color var(--dur-2) var(--ease-out);
 }
 
 .cu-section-head:hover {
@@ -232,7 +232,7 @@
 
 .cu-section-arrow {
   flex: none;
-  transition: transform 0.16s ease;
+  transition: transform var(--dur-2) var(--ease-out);
 }
 
 .cu-section-arrow.is-collapsed {

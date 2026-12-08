@@ -41,10 +41,10 @@
   cursor: pointer;
   white-space: nowrap;
   transition:
-    color 0.15s ease,
-    background 0.15s ease,
-    border-color 0.15s ease,
-    box-shadow 0.15s ease;
+    color var(--dur-2) var(--ease-out),
+    background var(--dur-2) var(--ease-out),
+    border-color var(--dur-2) var(--ease-out),
+    box-shadow var(--dur-2) var(--ease-out);
 }
 
 .st-tab:hover {
@@ -223,9 +223,9 @@
   outline: none;
   user-select: text;
   transition:
-    border-color 0.16s ease,
-    box-shadow 0.16s ease,
-    background 0.16s ease;
+    border-color var(--dur-2) var(--ease-out),
+    box-shadow var(--dur-2) var(--ease-out),
+    background var(--dur-2) var(--ease-out);
 }
 
 .st-input::placeholder {
@@ -678,8 +678,8 @@ select.st-input {
   cursor: pointer;
   outline: none;
   transition:
-    border-color 0.15s ease,
-    background 0.15s ease;
+    border-color var(--dur-2) var(--ease-out),
+    background var(--dur-2) var(--ease-out);
 }
 
 .st-cache-pick:hover,
@@ -750,8 +750,8 @@ select.st-input {
   background: var(--bg-sunken);
   padding: var(--sp-2) var(--sp-3);
   transition:
-    border-color 0.15s ease,
-    background 0.15s ease;
+    border-color var(--dur-2) var(--ease-out),
+    background var(--dur-2) var(--ease-out);
 }
 
 .mcp-item:hover {
@@ -1101,9 +1101,9 @@ select.st-input {
   cursor: pointer;
   padding: 0;
   transition:
-    background 0.18s ease,
-    border-color 0.18s ease,
-    box-shadow 0.18s ease;
+    background var(--dur-3) var(--ease-out),
+    border-color var(--dur-3) var(--ease-out),
+    box-shadow var(--dur-3) var(--ease-out);
 }
 
 .sf-switch:hover:not(:disabled):not(.is-on) {
@@ -1135,8 +1135,8 @@ select.st-input {
   border-radius: 50%;
   background: var(--text-3);
   transition:
-    transform 0.18s ease,
-    background 0.18s ease;
+    transform var(--dur-3) var(--ease-out),
+    background var(--dur-3) var(--ease-out);
 }
 
 .sf-switch.is-on .sf-switch-knob {
@@ -1240,7 +1240,7 @@ select.st-input {
   color: var(--text-3);
   list-style: none;
   user-select: none;
-  transition: color 0.15s ease;
+  transition: color var(--dur-2) var(--ease-out);
 }
 
 .sf-adv > summary::-webkit-details-marker {
@@ -1252,7 +1252,7 @@ select.st-input {
   display: inline-block;
   width: 12px;
   color: var(--text-4);
-  transition: transform 0.15s ease;
+  transition: transform var(--dur-2) var(--ease-out);
 }
 
 .sf-adv[open] > summary::before {
@@ -1345,8 +1345,8 @@ select.st-input {
   border-radius: var(--r-md);
   background: var(--bg-sunken);
   transition:
-    border-color 0.15s ease,
-    background 0.15s ease;
+    border-color var(--dur-2) var(--ease-out),
+    background var(--dur-2) var(--ease-out);
 }
 
 .wb-skill-card:hover {
@@ -1528,7 +1528,7 @@ select.st-input {
   font-family: var(--font-mono);
   font-size: var(--fs-xs);
   color: var(--text-1);
-  transition: background 0.12s ease;
+  transition: background var(--dur-1) var(--ease-out);
   /* 长列表渲染优化：视口外行跳过布局/绘制 */
   content-visibility: auto;
   contain-intrinsic-size: auto 26px;
@@ -1640,7 +1640,7 @@ select.st-input {
   border-radius: var(--r-md);
   background: var(--bg-sunken);
   padding: var(--sp-3);
-  transition: border-color 0.15s ease;
+  transition: border-color var(--dur-2) var(--ease-out);
 }
 
 .rp-job:hover {
@@ -1946,7 +1946,7 @@ select.st-input {
   color: var(--brand);
   cursor: pointer;
   transition:
-    transform 0.18s ease,
+    transform var(--dur-3) var(--ease-out),
     box-shadow 0.2s ease,
     border-color 0.2s ease;
   box-shadow:
@@ -2103,6 +2103,11 @@ select.st-input {
  * 原来的横向 tab + 双列瀑布流像后台管理模板；设置是「一次只看一类」，
  * 改成左侧固定导航、右侧单列，卡片只保留一层，行距与字号按层级收。
  */
+/* 设置页副标题到内容：与其它页对齐到 16px（全局 .page-subtitle 是 20px） */
+.st-page-sub {
+  margin-bottom: var(--sp-4);
+}
+
 .st-layout {
   display: grid;
   grid-template-columns: 216px minmax(0, 1fr);
@@ -2135,8 +2140,8 @@ select.st-input {
   text-align: left;
   cursor: pointer;
   transition:
-    background-color 0.14s ease,
-    border-color 0.14s ease;
+    background-color var(--dur-2) var(--ease-out),
+    border-color var(--dur-2) var(--ease-out);
 }
 
 .st-nav-item:hover {
@@ -2216,8 +2221,8 @@ select.st-input {
 }
 
 .st-content .sf-card {
-  padding: 18px 20px;
-  border-radius: 16px;
+  padding: var(--sp-4) var(--sp-5);
+  border-radius: var(--r-lg);
 }
 
 .st-content .sf-card-head {
@@ -2429,9 +2434,9 @@ select.st-input {
   white-space: nowrap;
   cursor: pointer;
   transition:
-    color 0.14s ease,
-    background-color 0.14s ease,
-    border-color 0.14s ease;
+    color var(--dur-2) var(--ease-out),
+    background-color var(--dur-2) var(--ease-out),
+    border-color var(--dur-2) var(--ease-out);
 }
 
 .set-pane-tab:hover {

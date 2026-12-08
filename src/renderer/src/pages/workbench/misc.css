@@ -377,7 +377,7 @@
   border-radius: var(--r-md);
   box-shadow: var(--shadow-pop);
   backdrop-filter: blur(12px);
-  animation: wb-row-in 0.14s ease-out;
+  animation: wb-row-in var(--dur-2) var(--ease-out)-out;
 }
 
 .wb-chat-attach-menu > button {

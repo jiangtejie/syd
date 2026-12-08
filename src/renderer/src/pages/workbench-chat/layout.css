@@ -89,8 +89,8 @@
   justify-content: center;
   padding: 0;
   transition:
-    color 0.15s ease,
-    background 0.15s ease;
+    color var(--dur-2) var(--ease-out),
+    background var(--dur-2) var(--ease-out);
 }
 
 .wb-search-clear:hover {
@@ -112,8 +112,8 @@
   cursor: pointer;
   font: inherit;
   transition:
-    border-color 0.15s ease,
-    background 0.15s ease;
+    border-color var(--dur-2) var(--ease-out),
+    background var(--dur-2) var(--ease-out);
 }
 
 .wb-search-hit:hover {
@@ -192,7 +192,7 @@
   height: 100%;
   border-radius: var(--r-pill);
   background: var(--brand-gradient);
-  transition: width 0.3s ease;
+  transition: width var(--dur-3) var(--ease-out);
 }
 
 .wb-ctxline.is-hot .wb-ctxline-bar i {
@@ -262,8 +262,8 @@
   border-radius: var(--r-md);
   cursor: pointer;
   transition:
-    background 0.15s ease,
-    border-color 0.15s ease;
+    background var(--dur-2) var(--ease-out),
+    border-color var(--dur-2) var(--ease-out);
 }
 
 .wb-side-item:hover {
@@ -311,7 +311,7 @@
   flex: none;
   font-size: var(--fs-xs);
   color: var(--text-4);
-  transition: opacity 0.15s ease;
+  transition: opacity var(--dur-2) var(--ease-out);
 }
 
 /* hover 时让位给行内操作（改写/更多） */
@@ -398,8 +398,8 @@
   font-family: inherit;
   cursor: pointer;
   transition:
-    color 0.15s ease,
-    background 0.15s ease;
+    color var(--dur-2) var(--ease-out),
+    background var(--dur-2) var(--ease-out);
 }
 
 .wb-side-ops button:hover {

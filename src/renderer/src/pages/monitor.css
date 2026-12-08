@@ -213,7 +213,7 @@
   border-bottom: 1px solid var(--border-light);
   border-radius: var(--r-sm);
   cursor: pointer;
-  transition: background 0.15s ease;
+  transition: background var(--dur-2) var(--ease-out);
   /* 长列表渲染优化：视口外行跳过布局/绘制 */
   content-visibility: auto;
   contain-intrinsic-size: auto 58px;
@@ -765,7 +765,8 @@
   flex-wrap: wrap;
   gap: var(--sp-2);
   align-items: center;
-  margin: var(--sp-3) 0;
+  /* 页头 → 工具条统一 16px，和客户/数据页的节奏对齐 */
+  margin: var(--sp-4) 0;
 }
 
 .mon-slim-group {

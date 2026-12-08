@@ -20,8 +20,8 @@
     0 10px 30px -14px var(--brand),
     inset 0 0 0 1px color-mix(in srgb, var(--brand) 14%, transparent);
   transition:
-    transform 0.16s ease,
-    box-shadow 0.16s ease;
+    transform var(--dur-2) var(--ease-out),
+    box-shadow var(--dur-2) var(--ease-out);
 }
 
 .brain-trigger::before {

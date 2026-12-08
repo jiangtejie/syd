@@ -65,9 +65,9 @@
   opacity: 0;
   box-shadow: 0 2px 10px color-mix(in srgb, var(--bg) 55%, transparent);
   transition:
-    opacity 0.15s ease,
-    color 0.15s ease,
-    border-color 0.15s ease;
+    opacity var(--dur-2) var(--ease-out),
+    color var(--dur-2) var(--ease-out),
+    border-color var(--dur-2) var(--ease-out);
 }
 
 .wb-msg-anchor.is-editable:hover .wb-msg-edit,
@@ -107,7 +107,7 @@
   font-size: var(--fs-xs);
   color: var(--text-4);
   white-space: nowrap;
-  transition: color 0.15s ease;
+  transition: color var(--dur-2) var(--ease-out);
 }
 
 .wb-compact-head:hover .wb-compact-label {
@@ -118,7 +118,7 @@
   flex: none;
   font-size: var(--fs-xs);
   color: var(--text-4);
-  transition: transform 0.15s ease;
+  transition: transform var(--dur-2) var(--ease-out);
 }
 
 .wb-compact-caret.is-open {
@@ -137,7 +137,7 @@
   white-space: pre-wrap;
   word-break: break-word;
   user-select: text;
-  animation: wb-row-in 0.16s ease-out;
+  animation: wb-row-in var(--dur-2) var(--ease-out)-out;
 }
 
 /* 工具参数/结果内容区允许选中复制(全局 user-select:none 下恢复) */
@@ -176,8 +176,8 @@
   white-space: nowrap;
   cursor: pointer;
   transition:
-    color 0.15s ease,
-    background 0.15s ease;
+    color var(--dur-2) var(--ease-out),
+    background var(--dur-2) var(--ease-out);
 }
 
 .wb-quickbar-btn:hover {
@@ -220,8 +220,8 @@
   text-align: left;
   cursor: pointer;
   transition:
-    border-color 0.15s ease,
-    background 0.15s ease;
+    border-color var(--dur-2) var(--ease-out),
+    background var(--dur-2) var(--ease-out);
 }
 
 .wb-ops-item:hover {

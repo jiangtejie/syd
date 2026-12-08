@@ -426,7 +426,7 @@
   color: inherit;
   cursor: pointer;
   text-align: left;
-  transition: background 0.15s ease;
+  transition: background var(--dur-2) var(--ease-out);
 }
 
 .wb-tl-line:hover {
@@ -441,7 +441,7 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  transition: color 0.15s ease;
+  transition: color var(--dur-2) var(--ease-out);
 }
 
 .wb-tl-line:hover .wb-tl-name {
@@ -477,7 +477,7 @@
   text-align: center;
   font-size: var(--fs-xs);
   color: var(--text-4);
-  transition: transform 0.15s ease;
+  transition: transform var(--dur-2) var(--ease-out);
 }
 
 .wb-tl-caret.is-open {
@@ -709,7 +709,7 @@
   border: 1px solid var(--border);
   border-radius: var(--r-md);
   background: var(--bg-sunken);
-  transition: border-color 0.15s ease;
+  transition: border-color var(--dur-2) var(--ease-out);
 }
 
 .wb-img-chip:hover {
@@ -740,7 +740,7 @@
   font-size: var(--fs-xs);
   line-height: 1;
   cursor: pointer;
-  transition: background 0.15s ease;
+  transition: background var(--dur-2) var(--ease-out);
 }
 
 .wb-img-chip button:hover {
@@ -756,8 +756,8 @@
   border-radius: var(--r-lg);
   background: var(--bg-sunken);
   transition:
-    border-color 0.16s ease,
-    box-shadow 0.16s ease;
+    border-color var(--dur-2) var(--ease-out),
+    box-shadow var(--dur-2) var(--ease-out);
 }
 
 .wb-inputwrap:has(.wb-textarea:focus) {
