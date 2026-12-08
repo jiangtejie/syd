@@ -470,6 +470,7 @@ function SessionList(): React.JSX.Element {
         <input
           className="ui-input wb-session-search-input"
           placeholder="搜索会话与聊天记录"
+          title="搜索会话与聊天记录（Ctrl+K）"
           value={keyword}
           onChange={(e) => setKeyword(e.target.value)}
         />
