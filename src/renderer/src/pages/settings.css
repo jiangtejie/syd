@@ -1025,6 +1025,16 @@ select.st-input {
   overflow: hidden;
 }
 
+/* 键盘聚焦到卡片内任一控件时，整张卡片描边亮起：
+ * 设置页卡片多且长，只亮输入框的话，视线还要再找一次"这是哪一项"。 */
+[data-theme='dark'] .sf-card:has(:focus-visible) {
+  border-color: var(--brand-line);
+  box-shadow:
+    var(--shadow-card),
+    0 0 0 1px var(--brand-line),
+    0 0 24px rgba(34, 211, 238, 0.08);
+}
+
 .sf-card-head {
   display: flex;
   align-items: flex-start;

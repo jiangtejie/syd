@@ -193,6 +193,8 @@ function NavAccountBadge(): React.JSX.Element {
 
 function App(): React.JSX.Element {
   const page = useWorkbenchStore((s) => s.page)
+  /** 导出页：第一次进入后常驻（保留长导出的进度），但不在启动时就加载它 */
+  const [exportVisited, setExportVisited] = useState(false)
   const setPage = useWorkbenchStore((s) => s.setPage)
   const sessions = useWorkbenchStore((s) => s.sessions)
   const unread = sessions.reduce((n, s) => n + s.unreadCount, 0)
@@ -216,6 +218,12 @@ function App(): React.JSX.Element {
 
   // 外观主题：启动即按已保存的偏好落地（浅色/深色/跟随系统），并跟随系统切换
   useEffect(() => initTheme(), [])
+
+  // 首次进入「数据」页才挂载导出页；之后保持挂载（切走只隐藏）
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 「进入过就常驻」是派生态，没有更直接的表达
+    if (page === 'export') setExportVisited(true)
+  }, [page])
 
   return (
     <ErrorBoundary>
@@ -269,15 +277,17 @@ function App(): React.JSX.Element {
                 </ErrorBoundary>
               </div>
             )}
-            {/* 数据导出：常驻挂载 —— 一次导出可能跑几分钟，切走再回来不该丢掉进度与结果，
-                也避免"重新挂载后 busy 归零 → 又点一次导出"的双开风险 */}
-            <div className={`app-page${page === 'export' ? '' : ' is-hidden'}`}>
-              <ErrorBoundary label="数据">
-                <Suspense fallback={<PageLoading />}>
-                  <ExportPage />
-                </Suspense>
-              </ErrorBoundary>
-            </div>
+            {/* 数据导出：首次进入后常驻挂载 —— 一次导出可能跑几分钟，切走再回来不该丢掉进度与结果，
+                也避免"重新挂载后 busy 归零 → 又点一次导出"的双开风险；启动时不加载它 */}
+            {exportVisited && (
+              <div className={`app-page${page === 'export' ? '' : ' is-hidden'}`}>
+                <ErrorBoundary label="数据">
+                  <Suspense fallback={<PageLoading />}>
+                    <ExportPage />
+                  </Suspense>
+                </ErrorBoundary>
+              </div>
+            )}
             {page === 'monitor' && (
               <div className="app-page">
                 <ErrorBoundary label="监控">
