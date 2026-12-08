@@ -88,6 +88,30 @@
   background: var(--success-soft);
 }
 
+.app-titlebar-status.is-busy {
+  color: var(--brand);
+  border-color: var(--brand-line);
+  background: var(--brand-soft);
+}
+
+.app-titlebar-status.is-busy .app-titlebar-led {
+  background: var(--brand);
+  box-shadow: 0 0 8px var(--brand);
+  animation: app-titlebar-ai-pulse 1.2s var(--ease-in-out) infinite;
+}
+
+@keyframes app-titlebar-ai-pulse {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: scale(0.86);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
 .app-titlebar-led {
   width: 6px;
   height: 6px;
