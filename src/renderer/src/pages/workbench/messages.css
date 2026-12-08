@@ -899,13 +899,16 @@
  *  - 三条都只动 background/shadow，不动字号与间距。 */
 [data-theme='dark'] .wb-chat-body {
   background-image:
-    radial-gradient(760px 340px at 50% -6%, rgba(34, 211, 238, 0.07), transparent 72%),
+    radial-gradient(760px 340px at 50% -6%, rgba(34, 211, 238, 0.09), transparent 72%),
+    radial-gradient(700px 300px at 50% 108%, rgba(168, 85, 247, 0.055), transparent 74%),
     radial-gradient(rgba(120, 180, 220, 0.055) 1px, transparent 1px);
   background-size:
+    auto,
     auto,
     20px 20px;
   background-position:
     center top,
+    center bottom,
     0 0;
 }
 

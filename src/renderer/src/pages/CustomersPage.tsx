@@ -5,6 +5,7 @@ import { useSessionAvatar } from '../lib/sessionAvatar'
 import { deriveCustomers, secondaryLabel, TAG_ORDER, type CustomerProfile } from '../lib/customers'
 import { toast } from '../stores/toast'
 import ConnectGuide from '../components/ConnectGuide'
+import CountUp from '../components/ui/CountUp'
 import type { CustomerStored } from '../../../shared/customerProfile'
 import type {
   SnsAnalysisResult,
@@ -719,11 +720,15 @@ function CustomersPage(): React.JSX.Element {
         <div className="cu-hud" aria-label="客户概览">
           <div className="cu-hud-item">
             <span className="cu-hud-k">客户总数</span>
-            <span className="cu-hud-v ui-num">{customers.length}</span>
+            <span className="cu-hud-v ui-num">
+              <CountUp value={customers.length} />
+            </span>
           </div>
           <div className="cu-hud-item">
             <span className="cu-hud-k">待回复</span>
-            <span className="cu-hud-v ui-num cu-hud-warn">{tagCounts.get('待回复') ?? 0}</span>
+            <span className="cu-hud-v ui-num cu-hud-warn">
+              <CountUp value={tagCounts.get('待回复') ?? 0} />
+            </span>
           </div>
         </div>
       </div>

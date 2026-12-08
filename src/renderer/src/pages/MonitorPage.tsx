@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS } from '../lib/paging'
 import { useWorkbenchStore } from '../stores/workbench'
+import CountUp from '../components/ui/CountUp'
 import { useAsyncEffect } from '../lib/useAsyncEffect'
 import { toast } from '../stores/toast'
 import ConnectGuide from '../components/ConnectGuide'
@@ -230,24 +231,30 @@ function MonitorPage(): React.JSX.Element {
 
       <div className="mon-slim-bar">
         <div className="ui-seg mon-slim-seg" role="group" aria-label="按状态筛选">
-          {STATUS_TABS.map((t) => (
-            <button
-              key={t.key}
-              type="button"
-              className={`ui-seg-btn${statusTab === t.key ? ' is-on' : ''}`}
-              aria-pressed={statusTab === t.key}
-              onClick={() => {
-                setStatusTab(t.key)
-                setPage(1)
-              }}
-            >
-              {t.label}
-              {/* 计数就住在页签上：页头再写一遍「待处理 N 条」是同一件事说两次 */}
-              {(t.key === 'all' ? counts.total : counts[t.key]) > 0
-                ? ` ${t.key === 'all' ? counts.total : counts[t.key]}`
-                : ''}
-            </button>
-          ))}
+          {STATUS_TABS.map((t) => {
+            // 计数就住在页签上：页头再写一遍「待处理 N 条」是同一件事说两次
+            const n = t.key === 'all' ? counts.total : counts[t.key]
+            return (
+              <button
+                key={t.key}
+                type="button"
+                className={`ui-seg-btn${statusTab === t.key ? ' is-on' : ''}`}
+                aria-pressed={statusTab === t.key}
+                onClick={() => {
+                  setStatusTab(t.key)
+                  setPage(1)
+                }}
+              >
+                {t.label}
+                {n > 0 && (
+                  <>
+                    {' '}
+                    <CountUp value={n} />
+                  </>
+                )}
+              </button>
+            )
+          })}
         </div>
         <select
           className="ui-select mon-select"

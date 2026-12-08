@@ -200,6 +200,22 @@
   background: var(--nav-fg);
 }
 
+/* 已连接的绿灯：2.8s 慢呼吸。它是界面上唯一"活着"的常驻指示，
+ * 提醒这套系统正在监听微信库；未连接/未就绪不呼吸。 */
+@keyframes app-nav-dot-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 6px color-mix(in srgb, var(--nav-online) 60%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 13px color-mix(in srgb, var(--nav-online) 95%, transparent);
+  }
+}
+
+.app-nav-dot.on {
+  animation: app-nav-dot-pulse 2.8s var(--ease-in-out) infinite;
+}
+
 .app-nav-avatar:hover .app-nav-avatar-empty {
   color: var(--nav-fg-strong);
   border-color: rgba(255, 255, 255, 0.4);
