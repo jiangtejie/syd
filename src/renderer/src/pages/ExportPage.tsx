@@ -482,9 +482,7 @@ function ExportPage(): React.JSX.Element {
       <div className="exp-head">
         <div className="exp-head-main">
           <h2 className="page-title">数据导出</h2>
-          <div className="page-subtitle">
-            导出会话与业务数据，用于留存 / 迁移 / 备份；密钥不导出。
-          </div>
+          <div className="page-subtitle">导出会话与业务数据；密钥不导出。</div>
         </div>
         <span className="exp-local">
           <svg

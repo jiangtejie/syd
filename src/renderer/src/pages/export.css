@@ -498,6 +498,7 @@
   justify-content: space-between;
   gap: var(--sp-4);
   flex-wrap: wrap;
+  /* 同 .cu-head：本页滚动容器顶部内边距为 0，留白在页头补，和别的页一致 */
   padding-top: 24px;
 }
 

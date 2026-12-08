@@ -15,9 +15,12 @@
 
 /* ── 页头：标题 + HUD 读数 ── */
 .cu-head {
-  padding-top: 22px;
+  /* 本页的滚动容器故意没有 padding-top（sticky 表头要靠 padding 盒算偏移），
+     所以顶部留白由页头自己补，数值与其它页的 24px 对齐 */
+  padding-top: 24px;
   display: flex;
-  align-items: flex-end;
+  /* 顶部对齐：底对齐会让标题随右侧 HUD 的高度往下漂 5px，和别的页标题对不齐 */
+  align-items: flex-start;
   justify-content: space-between;
   gap: var(--sp-4);
   flex-wrap: wrap;

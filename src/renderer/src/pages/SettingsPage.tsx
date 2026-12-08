@@ -736,7 +736,7 @@ function SettingsPage(): React.JSX.Element {
     <div className="page-scroll">
       <h2 className="page-title">设置</h2>
       <div className="page-subtitle st-page-sub">
-        连接微信、智能体与通知
+        配置只保存在本机，修改即时生效
         {savedTip && <span className="st-saved">{savedTip}</span>}
         {!loaded && '（加载中…）'}
       </div>
