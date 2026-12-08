@@ -803,7 +803,7 @@
 
 .mon-slim-row {
   display: grid;
-  grid-template-columns: 92px 56px minmax(0, 1fr) 160px 132px;
+  grid-template-columns: 26px 92px 56px minmax(0, 1fr) 160px 132px;
   gap: var(--sp-3);
   align-items: center;
   width: 100%;
@@ -854,6 +854,47 @@
 
 .mon-slim-row:not(.is-head):hover {
   background: var(--bg-hover);
+}
+
+/* 批量操作条：勾选后从列表顶部滑出，两段式确认避免误点 */
+.mon-batch-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: 8px var(--sp-4);
+  border-bottom: 1px solid var(--border);
+  background: var(--brand-soft);
+  animation: mon-batch-in var(--dur-2) var(--ease-out) both;
+}
+
+@keyframes mon-batch-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.mon-batch-count {
+  margin-right: auto;
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+}
+
+.mon-check {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mon-check input {
+  width: 14px;
+  height: 14px;
+  accent-color: var(--brand);
+  cursor: pointer;
 }
 
 .mon-slim-row.is-active {

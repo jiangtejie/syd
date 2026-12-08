@@ -54,6 +54,9 @@ function MonitorPage(): React.JSX.Element {
   const [statusTab, setStatusTab] = useState<StatusTab>('open')
   /** 首现/等待 排序：auto = 待处理按最久优先、其余最近优先；old/new 为用户手动指定 */
   const [sortDir, setSortDir] = useState<'auto' | 'old' | 'new'>('auto')
+  /** 批量处置：勾选的问题 id + 待确认的动作（两段式，避免误点直接改状态） */
+  const [picked, setPicked] = useState<Set<number>>(new Set())
+  const [confirmAction, setConfirmAction] = useState<'done' | 'archived' | null>(null)
   const [typeFilter, setTypeFilter] = useState<'all' | FeedbackIssueType>('all')
   const [groupFilter, setGroupFilter] = useState('')
   const [keyword, setKeyword] = useState('')
@@ -170,6 +173,32 @@ function MonitorPage(): React.JSX.Element {
   const pageTotal = Math.max(1, Math.ceil(filtered.length / pageSize))
   const curPage = Math.min(page, pageTotal)
   const pageItems = filtered.slice((curPage - 1) * pageSize, curPage * pageSize)
+
+  const togglePicked = (id: number): void => {
+    setConfirmAction(null)
+    setPicked((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  const batchSetStatus = async (status: 'done' | 'archived'): Promise<void> => {
+    if (picked.size === 0) return
+    // 两段式：第一次点只进入"确认"态，再点一次才真的写库
+    if (confirmAction !== status) {
+      setConfirmAction(status)
+      return
+    }
+    const ids = [...picked]
+    setConfirmAction(null)
+    for (const id of ids) {
+      await issueApi?.setStatus(id, status).catch(() => null)
+    }
+    setPicked(new Set())
+    await load()
+  }
 
   const openDetail = async (it: FeedbackIssue): Promise<void> => {
     setActive(it)
@@ -345,7 +374,49 @@ function MonitorPage(): React.JSX.Element {
 
       <div className="mon-slim-layout">
         <div className="page-card mon-slim-list">
+          {picked.size > 0 && (
+            <div className="mon-batch-bar">
+              <span className="mon-batch-count">
+                已选 <b className="ui-num">{picked.size}</b> 条
+              </span>
+              <button
+                type="button"
+                className={`ui-btn is-sm${confirmAction === 'done' ? ' is-primary' : ''}`}
+                onClick={() => void batchSetStatus('done')}
+              >
+                {confirmAction === 'done' ? '再点一次确认' : '标记已处理'}
+              </button>
+              <button
+                type="button"
+                className={`ui-btn is-sm${confirmAction === 'archived' ? ' is-primary' : ''}`}
+                onClick={() => void batchSetStatus('archived')}
+              >
+                {confirmAction === 'archived' ? '再点一次确认' : '标记已忽略'}
+              </button>
+              <button
+                type="button"
+                className="ui-link"
+                onClick={() => {
+                  setPicked(new Set())
+                  setConfirmAction(null)
+                }}
+              >
+                取消选择
+              </button>
+            </div>
+          )}
           <div className="mon-slim-row is-head">
+            <span className="mon-check">
+              <input
+                type="checkbox"
+                aria-label="全选当前页"
+                checked={pageItems.length > 0 && pageItems.every((it) => picked.has(it.id))}
+                onChange={(e) => {
+                  setConfirmAction(null)
+                  setPicked(e.target.checked ? new Set(pageItems.map((it) => it.id)) : new Set())
+                }}
+              />
+            </span>
             <span>状态</span>
             <span>类型</span>
             <span>问题</span>
@@ -362,12 +433,31 @@ function MonitorPage(): React.JSX.Element {
             </button>
           </div>
           {pageItems.map((it) => (
-            <button
+            <div
               key={it.id}
-              type="button"
+              role="button"
+              tabIndex={0}
               className={`mon-slim-row${active?.id === it.id ? ' is-active' : ''}`}
               onClick={() => void openDetail(it)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault()
+                  void openDetail(it)
+                }
+              }}
             >
+              <span
+                className="mon-check"
+                onClick={(e) => e.stopPropagation()}
+                onKeyDown={(e) => e.stopPropagation()}
+              >
+                <input
+                  type="checkbox"
+                  aria-label={'选择：' + it.title}
+                  checked={picked.has(it.id)}
+                  onChange={() => togglePicked(it.id)}
+                />
+              </span>
               <StatusChip issue={it} />
               <span className="mon-slim-type">{it.type}</span>
               <span className="mon-slim-title">
@@ -379,7 +469,7 @@ function MonitorPage(): React.JSX.Element {
                 {fmtTimeShort(it.occurAt)}
                 {it.status === 'open' && <em className="mon-slim-age">等 {ageText(it.occurAt)}</em>}
               </span>
-            </button>
+            </div>
           ))}
           {pageItems.length === 0 && !loading && (
             <div className="ui-empty mon-slim-empty">
