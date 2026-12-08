@@ -304,6 +304,12 @@ export interface CsApi {
     }>
     openFolder: () => Promise<{ ok: boolean; error?: string }>
     clear: () => Promise<{ ok: boolean; removed?: number; error?: string }>
+    /** 渲染端异常上报（错误边界用） */
+    report: (payload: {
+      message?: string
+      stack?: string
+      where?: string
+    }) => Promise<{ ok: boolean; error?: string }>
     applyConfig: () => Promise<{
       ok: boolean
       keepDays?: number

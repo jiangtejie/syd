@@ -28,6 +28,18 @@ class ErrorBoundary extends Component<Props, State> {
       error,
       info.componentStack
     )
+    // 落主进程日志：用户端白屏时，「设置 → 日志」里能看到这次异常的摘要
+    try {
+      void window.api?.cs?.logs
+        ?.report?.({
+          message: error.message,
+          stack: error.stack ?? '',
+          where: this.props.label ?? 'app'
+        })
+        ?.catch?.(() => undefined)
+    } catch {
+      /* 上报失败不影响兜底页 */
+    }
   }
 
   /** 重试：清掉错误状态重新挂载子树（不用整页刷新，其它页面不受影响） */

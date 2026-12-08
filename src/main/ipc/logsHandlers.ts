@@ -45,6 +45,25 @@ export function registerLogHandlers(): void {
     }
   )
 
+  /**
+   * 渲染端异常上报：错误边界捕获的崩溃写进主进程日志。
+   * 没有这条时，用户端出现的白屏/异常只能靠"复现"，日志里什么都没有。
+   * 只收结构化摘要（message + 组件栈前几行），不接收任意对象。
+   */
+  ipcMain.handle(
+    'cs:logs:renderer',
+    (_e, payload: { message?: string; stack?: string; where?: string }) => {
+      try {
+        const msg = String(payload?.message ?? '').slice(0, 500)
+        const stack = String(payload?.stack ?? '').slice(0, 1200)
+        log.error(`渲染端异常[${String(payload?.where ?? 'unknown')}]: ${msg}`, stack)
+        return { ok: true as const }
+      } catch (err) {
+        return fail(err)
+      }
+    }
+  )
+
   ipcMain.handle('cs:logs:openFolder', () => {
     try {
       const dir = ensureLogsDir()

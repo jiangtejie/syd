@@ -222,6 +222,9 @@ const api: PreloadApi = {
         ipcRenderer.invoke('cs:logs:openFolder'),
       clear: (): Promise<{ ok: boolean; removed?: number; error?: string }> =>
         ipcRenderer.invoke('cs:logs:clear'),
+      /** 渲染端异常上报（错误边界用）：写进主进程日志，设置 → 日志 里可查 */
+      report: (payload: { message?: string; stack?: string; where?: string }) =>
+        ipcRenderer.invoke('cs:logs:renderer', payload),
       applyConfig: (): Promise<{
         ok: boolean
         keepDays?: number
