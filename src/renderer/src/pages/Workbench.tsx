@@ -26,6 +26,57 @@ function Workbench(): React.JSX.Element {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  /**
+   * 键盘可达（全局，工作台挂载期间生效）：
+   *  - Ctrl/Cmd+K：聚焦会话搜索（搜完 Enter 跳转、Esc 清空由输入框自己处理）；
+   *  - Alt+↑/↓：在会话列表里上下切换（只在非输入态，避免和输入法/光标键打架）；
+   *  - End：回到底部（输入框内不劫持，End 在那里是光标移到行尾）。
+   */
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent): void => {
+      // 对话页常驻挂载（切页只隐藏不卸载）：不在对话页时这些快捷键不该生效
+      if (useWorkbenchStore.getState().page !== 'chat') return
+      const el = e.target as HTMLElement | null
+      const typing =
+        !!el &&
+        (el.tagName === 'INPUT' ||
+          el.tagName === 'TEXTAREA' ||
+          el.tagName === 'SELECT' ||
+          el.isContentEditable)
+
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k') {
+        const box = document.querySelector<HTMLInputElement>('.wb-session-search-input')
+        if (box) {
+          e.preventDefault()
+          box.focus()
+          box.select()
+        }
+        return
+      }
+
+      if (e.altKey && !typing && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+        const st = useWorkbenchStore.getState()
+        if (st.sessions.length === 0) return
+        e.preventDefault()
+        const idx = st.sessions.findIndex((x) => x.username === st.activeSessionId)
+        const dir = e.key === 'ArrowDown' ? 1 : -1
+        const next = idx < 0 ? 0 : Math.min(st.sessions.length - 1, Math.max(0, idx + dir))
+        if (next !== idx) void st.selectSession(st.sessions[next].username)
+        return
+      }
+
+      if (e.key === 'End' && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        const body = document.querySelector<HTMLElement>('.wb-chat-body')
+        if (body) {
+          e.preventDefault()
+          body.scrollTo({ top: body.scrollHeight, behavior: 'smooth' })
+        }
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
+
   // 群消息变化 → 90s 静默后自动增量分析当前打开的群（水位与 2 分钟防抖在主进程兜底，
   // 无新消息时零 LLM 成本；用户离开该会话则放弃）
   const debounceRef = useRef<number | null>(null)
