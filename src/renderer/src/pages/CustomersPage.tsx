@@ -667,7 +667,12 @@ function CustomersPage(): React.JSX.Element {
     }
     return m
   }, [customers])
-  const tagOptions = useMemo(() => TAG_ORDER.filter((t) => tagCounts.has(t)), [tagCounts])
+  // 「群聊 / 个人」不再进筛选条：列表已经按这两组分开，组头就是入口。
+  // 同一条信息出现在两处，用户还得选一次，纯属冗余。
+  const tagOptions = useMemo(
+    () => TAG_ORDER.filter((t) => t !== '群聊' && t !== '个人' && tagCounts.has(t)),
+    [tagCounts]
+  )
   // 已选标签若已从可选集合消失（时间窗口/会话更新导致），按未筛选处理，避免残留空筛选
   const effectiveTag = tagFilter !== null && tagOptions.includes(tagFilter) ? tagFilter : null
   const hasFilters = keyword.trim() !== '' || effectiveTag !== null
@@ -702,7 +707,6 @@ function CustomersPage(): React.JSX.Element {
 
   // 注: 原 replyCount（待回复人数）只被页头那行统计用过；统计已并进筛选胶囊，
   // 胶囊上的数字由 tagCounts 直接渲染，这里不再需要一份中间变量。
-  const groupCount = customers.filter((c) => c.isGroup).length
 
   return (
     <div className="page-scroll cu-page">
@@ -720,14 +724,6 @@ function CustomersPage(): React.JSX.Element {
           <div className="cu-hud-item">
             <span className="cu-hud-k">待回复</span>
             <span className="cu-hud-v ui-num cu-hud-warn">{tagCounts.get('待回复') ?? 0}</span>
-          </div>
-          <div className="cu-hud-item">
-            <span className="cu-hud-k">群聊</span>
-            <span className="cu-hud-v ui-num">{groupCount}</span>
-          </div>
-          <div className="cu-hud-item">
-            <span className="cu-hud-k">单聊</span>
-            <span className="cu-hud-v ui-num">{customers.length - groupCount}</span>
           </div>
         </div>
       </div>
@@ -759,18 +755,22 @@ function CustomersPage(): React.JSX.Element {
             onClick={() => setTagFilter(null)}
           >
             全部
-            <span className="cu-filter-n ui-num">{customers.length}</span>
           </button>
           {tagOptions.map((t) => (
-            <button
-              key={t}
-              type="button"
-              className={`ui-pill cu-filter${effectiveTag === t ? ' is-on' : ''}`}
-              onClick={() => setTagFilter(effectiveTag === t ? null : t)}
-            >
-              {t}
-              <span className="cu-filter-n ui-num">{tagCounts.get(t)}</span>
-            </button>
+            <Fragment key={t}>
+              {/* 分三段：待处理（待回复/超时未回）｜活跃度（今日/近7日/沉睡/久未）｜置顶 */}
+              {(t === '今日互动' || t === '置顶') && (
+                <span className="cu-filter-sep" aria-hidden="true" />
+              )}
+              <button
+                type="button"
+                className={`ui-pill cu-filter${effectiveTag === t ? ' is-on' : ''}`}
+                onClick={() => setTagFilter(effectiveTag === t ? null : t)}
+              >
+                {t}
+                <span className="cu-filter-n ui-num">{tagCounts.get(t)}</span>
+              </button>
+            </Fragment>
           ))}
           {hasFilters && (
             <button

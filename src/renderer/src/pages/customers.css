@@ -143,6 +143,13 @@
   color: var(--brand);
 }
 
+.cu-filter-sep {
+  width: 1px;
+  align-self: stretch;
+  margin: 4px 2px;
+  background: var(--border);
+}
+
 .cu-filter-clear {
   margin-left: var(--sp-1);
 }
