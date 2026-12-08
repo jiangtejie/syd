@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useWorkbenchStore } from '../stores/workbench'
 import { toast } from '../stores/toast'
+import { pushExportHistory, readExportHistory, type ExportHistoryEntry } from '../lib/exportHistory'
 import type { SessionSummary } from '../../../shared/types'
 import { useAsyncEffect } from '../lib/useAsyncEffect'
 import { virtualWindow } from '../lib/virtualList'
@@ -156,6 +157,8 @@ function ExportPage(): React.JSX.Element {
   const [chatError, setChatError] = useState('')
   const [bizError, setBizError] = useState('')
   const [bizResult, setBizResult] = useState<string | null>(null)
+  /** 最近导出（本机记录）：导出完成后刷新 */
+  const [history, setHistory] = useState<ExportHistoryEntry[]>(() => readExportHistory())
   /** 仅看已选（会话多时用它确认自己到底选了哪些） */
   const [onlySelected, setOnlySelected] = useState(false)
   const [cancelling, setCancelling] = useState(false)
@@ -381,6 +384,15 @@ function ExportPage(): React.JSX.Element {
         toast.success(`已取消导出（已完成 ${files.length} 个文件，保留在导出目录）`)
       } else if (res.ok) {
         toast.success(`已导出 ${files.length} 个会话`)
+        setHistory(
+          pushExportHistory({
+            at: Date.now(),
+            files: files.length,
+            messages: files.reduce((n, x) => n + x.msgCount, 0),
+            format: FORMAT_LABEL[format],
+            folder: dir
+          })
+        )
       } else {
         setChatError(res.error || '导出失败')
       }
@@ -926,6 +938,28 @@ function ExportPage(): React.JSX.Element {
                   <div className="ui-err exp-error">
                     <span className="msg">{chatError}</span>
                   </div>
+                )}
+                {history.length > 0 && (
+                  <section className="exp-section exp-history">
+                    <div className="exp-section-title">最近导出</div>
+                    {history.slice(0, 4).map((h, i) => (
+                      <div className="exp-hist-row" key={h.at + '-' + i}>
+                        <span className="exp-hist-time ui-num">
+                          {new Date(h.at).toLocaleString('zh-CN', { hour12: false })}
+                        </span>
+                        <span className="exp-hist-main">
+                          {h.files} 个文件 · {h.messages} 条 · {h.format}
+                        </span>
+                        <button
+                          type="button"
+                          className="ui-link"
+                          onClick={() => void exportApi?.openFolder(h.folder)}
+                        >
+                          打开
+                        </button>
+                      </div>
+                    ))}
+                  </section>
                 )}
               </div>
             </div>

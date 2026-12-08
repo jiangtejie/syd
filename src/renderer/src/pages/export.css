@@ -987,7 +987,6 @@
   }
 }
 
-
 /* ══════════ 进度条扫描光（深色） ══════════
  * 只在导出进行中渲染（progress 非空），进度条内部一条白色流光从左掠到右，
  * 和 AI「正在提炼」的扫描光同一种表达：机器在工作。 */
@@ -1019,4 +1018,34 @@
   background-repeat: no-repeat;
   background-size: 120px 100%;
   animation: exp-sheen 1.3s linear infinite;
+}
+
+/* ══════════ 最近导出 ══════════
+ * 只读的历史摘要：时间 + 规模 + 打开目录。不放"重新导出"——参数已变了，重导容易导错。 */
+.exp-hist-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: 5px 0;
+  border-bottom: 1px solid var(--border-light);
+  font-size: var(--fs-sm);
+}
+
+.exp-hist-row:last-child {
+  border-bottom: none;
+}
+
+.exp-hist-time {
+  flex: none;
+  color: var(--text-4);
+  font-size: var(--fs-xs);
+}
+
+.exp-hist-main {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
