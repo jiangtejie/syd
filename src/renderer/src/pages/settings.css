@@ -2116,6 +2116,29 @@ select.st-input {
   height: 32px;
 }
 
+.st-jump-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-3);
+}
+
+.st-jump-label {
+  font-size: var(--fs-xs);
+  letter-spacing: 0.08em;
+  color: var(--text-4);
+}
+
+.st-jump-chip {
+  cursor: pointer;
+}
+
+.st-jump-chip.is-on {
+  border-color: var(--brand-line);
+  color: var(--brand);
+}
+
 .st-search-tip {
   font-size: var(--fs-xs);
   color: var(--text-3);

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { SendOverview, SendStatusInfo, UiaCapability } from '../../../shared/types'
 import { APP_NAME } from '../../../shared/appInfo'
 import WechatKeySection from '../components/settings/WechatKeySection'
@@ -165,6 +165,36 @@ const SETTINGS_TAB_META: Array<{ key: SettingsTab; label: string; desc: string }
   { key: 'send', label: '发送', desc: '开关与频控' },
   { key: 'other', label: '通用', desc: '通知、外观与存储' },
   { key: 'logs', label: '日志', desc: '运行诊断与成本' }
+]
+
+/**
+ * 设置主题索引：把"用户脑子里的词"映射到板块 + 一句人话标题。
+ *
+ * 为什么需要它：卡片只在当前板块渲染，输入框单独过滤当前板块时，
+ * 用户搜"飞书"却停在「微信」板块会以为没有这个设置。命中主题时列出"跳到"，一步到位。
+ * 关键词表是手维护的，加设置项时顺手补一行即可。
+ */
+const SETTINGS_TOPICS: Array<{ tab: SettingsTab; label: string; kw: string[] }> = [
+  {
+    tab: 'wechat',
+    label: '密钥与账号',
+    kw: ['密钥', '数据库', '账号', '连接', '目录', 'key', 'db']
+  },
+  { tab: 'wechat', label: '媒体与转写', kw: ['媒体', '转写', '语音', 'ffmpeg', '视频'] },
+  { tab: 'wechat', label: '体检与修复', kw: ['体检', '修复', '诊断', '健康'] },
+  { tab: 'ai', label: '模型通道', kw: ['模型', 'api', 'baseurl', '通道', 'token'] },
+  { tab: 'ai', label: '人设', kw: ['人设', '提示词', '角色', 'persona'] },
+  { tab: 'ai', label: '运营备忘', kw: ['备忘', '记忆', 'memo'] },
+  { tab: 'ai', label: '工具审批', kw: ['工具', '审批', '权限', 'tool'] },
+  { tab: 'send', label: '发送开关与频控', kw: ['发送', '频控', '上限', '频率', '熔断', '延迟'] },
+  { tab: 'send', label: '置顶与 UIA', kw: ['置顶', 'uia', '探测', '焦点'] },
+  { tab: 'send', label: '发送质量', kw: ['质量', '校验', '成功率'] },
+  { tab: 'other', label: '通知与飞书', kw: ['通知', '桌面', '飞书', '提醒'] },
+  { tab: 'other', label: '外观与启动', kw: ['外观', '主题', '浅色', '深色', '启动'] },
+  { tab: 'other', label: '存储与缓存', kw: ['存储', '缓存', '清理', '占用'] },
+  { tab: 'other', label: '监控与索引', kw: ['监控', '索引', '搜索', '重建'] },
+  { tab: 'logs', label: '运行与成本', kw: ['成本', '运行', 'token', '调用'] },
+  { tab: 'logs', label: '日志', kw: ['日志', 'log', '文件'] }
 ]
 
 function SettingsTabIcon({ tab }: { tab: SettingsTab }): React.JSX.Element {
@@ -338,6 +368,16 @@ function SettingsPage(): React.JSX.Element {
   const [uiaCap, setUiaCap] = useState<UiaCapability | null>(null)
   /** 设置项搜索：过滤当前板块的卡片（标题/说明），同时收窄左侧板块列表 */
   const [settingsQuery, setSettingsQuery] = useState('')
+
+  /** 跨板块主题命中：搜"飞书"时提示去「通用」板块，而不是在当前板块空手而归 */
+  const topicHits = useMemo(() => {
+    const q = settingsQuery.trim().toLowerCase()
+    if (!q) return []
+    return SETTINGS_TOPICS.filter((t) => t.kw.some((k) => k.includes(q) || q.includes(k))).slice(
+      0,
+      6
+    )
+  }, [settingsQuery])
   const [aiTesting, setAiTesting] = useState(false)
   /** AI 运行与成本的范围：'run'=本次运行(内存态) / 数字=近 N 天(落库) */
   const [aiCostScope, setAiCostScope] = useState<'run' | 1 | 7 | 30>(7)
@@ -758,6 +798,25 @@ function SettingsPage(): React.JSX.Element {
           </span>
         )}
       </div>
+
+      {topicHits.length > 0 && (
+        <div className="st-jump-row">
+          <span className="st-jump-label">跳到</span>
+          {topicHits.map((t) => {
+            const tabLabel = SETTINGS_TAB_META.find((m) => m.key === t.tab)?.label ?? ''
+            return (
+              <button
+                key={t.tab + t.label}
+                type="button"
+                className={`ui-chip is-sm st-jump-chip${tab === t.tab ? ' is-on' : ''}`}
+                onClick={() => switchTab(t.tab)}
+              >
+                {tabLabel} · {t.label}
+              </button>
+            )
+          })}
+        </div>
+      )}
 
       <SettingsQueryContext.Provider value={settingsQuery}>
         <div className="st-layout">
