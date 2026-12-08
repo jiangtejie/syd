@@ -185,6 +185,8 @@
 }
 
 .cu-row-head {
+  /* 表头字距略放宽，和栏头/组头一起构成"仪表盘标签"的统一语气 */
+  letter-spacing: 0.1em;
   /* 组头才是吸顶的那一层；列表头跟着内容滚走，免得两个 sticky 叠在一起 */
   position: static;
   cursor: default;

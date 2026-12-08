@@ -967,3 +967,81 @@
   border-right-width: 1px;
   border-bottom-width: 1px;
 }
+
+
+/* ══════════ 未来科技 · 命令栏（深色） ══════════
+ * 把「附件 + 输入框 + 发送」收进同一个玻璃容器：不再是三个并排控件，
+ * 而是一条指令栏——聚焦时整条亮起青色描边与冷光，而不是只有输入框变。
+ * 只在深色下启用，浅色主题保持原来的三件套布局。 */
+[data-theme='dark'] .wb-chat-composer-row {
+  align-items: flex-end;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background:
+    linear-gradient(180deg, rgba(34, 211, 238, 0.04), rgba(34, 211, 238, 0) 60%),
+    color-mix(in srgb, var(--field-bg) 88%, transparent);
+  box-shadow: inset 0 1px 0 rgba(173, 226, 255, 0.05);
+  transition:
+    border-color var(--dur-2) var(--ease-out),
+    box-shadow var(--dur-2) var(--ease-out);
+}
+
+[data-theme='dark'] .wb-chat-composer-row:focus-within {
+  border-color: var(--brand-line);
+  box-shadow:
+    inset 0 1px 0 rgba(173, 226, 255, 0.06),
+    0 0 0 1px rgba(34, 211, 238, 0.18),
+    0 0 30px rgba(34, 211, 238, 0.12);
+}
+
+[data-theme='dark'] .wb-chat-composer-row .wb-chat-textarea {
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  padding-left: 6px;
+}
+
+[data-theme='dark'] .wb-chat-composer-row .wb-chat-textarea:focus {
+  box-shadow: none;
+}
+
+[data-theme='dark'] .wb-chat-composer-row .wb-chat-attach {
+  align-self: flex-end;
+  margin-bottom: 1px;
+}
+
+[data-theme='dark'] .wb-chat-composer-row .wb-chat-send {
+  border-radius: var(--r-md);
+  letter-spacing: 0.06em;
+}
+
+
+/* ══════════ 消息入场（深色） ══════════
+ * 一条消息"落"在画布上：淡入 + 4px 上浮，160ms 结束。只在挂载时跑一次——
+ * content-visibility 只影响绘制，不会让滚动中的行重放动画。 */
+@keyframes wb-msg-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+[data-theme='dark'] .wb-msg {
+  animation: wb-msg-in var(--dur-2) var(--ease-out) both;
+}
+
+
+/* 命令栏悬浮：去掉输入区的外层底与分隔线，让画布一直铺到底部，
+ * 只有那条玻璃命令栏浮在上面（浅色主题保持原样）。 */
+[data-theme='dark'] .wb-chat-input {
+  background: transparent;
+  border-top-color: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  padding-bottom: var(--sp-4);
+}
