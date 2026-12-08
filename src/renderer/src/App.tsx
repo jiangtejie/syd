@@ -269,15 +269,15 @@ function App(): React.JSX.Element {
                 </ErrorBoundary>
               </div>
             )}
-            {page === 'export' && (
-              <div className="app-page">
-                <ErrorBoundary label="数据">
-                  <Suspense fallback={<PageLoading />}>
-                    <ExportPage />
-                  </Suspense>
-                </ErrorBoundary>
-              </div>
-            )}
+            {/* 数据导出：常驻挂载 —— 一次导出可能跑几分钟，切走再回来不该丢掉进度与结果，
+                也避免"重新挂载后 busy 归零 → 又点一次导出"的双开风险 */}
+            <div className={`app-page${page === 'export' ? '' : ' is-hidden'}`}>
+              <ErrorBoundary label="数据">
+                <Suspense fallback={<PageLoading />}>
+                  <ExportPage />
+                </Suspense>
+              </ErrorBoundary>
+            </div>
             {page === 'monitor' && (
               <div className="app-page">
                 <ErrorBoundary label="监控">
