@@ -986,3 +986,37 @@
     grid-template-columns: 1fr;
   }
 }
+
+
+/* ══════════ 进度条扫描光（深色） ══════════
+ * 只在导出进行中渲染（progress 非空），进度条内部一条白色流光从左掠到右，
+ * 和 AI「正在提炼」的扫描光同一种表达：机器在工作。 */
+@keyframes exp-sheen {
+  from {
+    background-position: -120px 0;
+  }
+  to {
+    background-position: calc(100% + 120px) 0;
+  }
+}
+
+[data-theme='dark'] .exp-bar-in {
+  position: relative;
+  overflow: hidden;
+}
+
+[data-theme='dark'] .exp-bar-in::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.38) 50%,
+    transparent 100%
+  );
+  background-repeat: no-repeat;
+  background-size: 120px 100%;
+  animation: exp-sheen 1.3s linear infinite;
+}

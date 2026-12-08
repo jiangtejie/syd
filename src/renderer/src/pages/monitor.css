@@ -818,6 +818,8 @@
 }
 
 .mon-slim-row.is-head {
+  /* 表头字距略放宽：和客户页列头同一套「仪表盘标签」语气 */
+  letter-spacing: 0.1em;
   position: sticky;
   top: 0;
   z-index: 1;
@@ -951,4 +953,11 @@
 .mon-batch-row:hover {
   border-color: var(--brand-line);
   color: var(--brand);
+}
+
+
+/* ══════════ 当前项霓虹侧条（深色） ══════════
+ * 列表选中态统一成「左缘 2px 霓虹条 + 淡青底」，和左栏会话行一致。 */
+[data-theme='dark'] .mon-slim-row.is-active {
+  box-shadow: inset 2px 0 0 var(--brand);
 }

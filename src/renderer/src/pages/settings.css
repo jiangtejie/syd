@@ -2495,3 +2495,11 @@ select.st-input {
 .set-pane[hidden] {
   display: none;
 }
+
+
+/* 设置侧栏当前项：左缘霓虹条 + 冷光，和监控/会话列表的选中态同语言（深色） */
+[data-theme='dark'] .st-nav-item.is-active {
+  box-shadow:
+    inset 2px 0 0 var(--brand),
+    0 0 22px rgba(34, 211, 238, 0.05);
+}
