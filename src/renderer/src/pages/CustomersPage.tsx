@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS } from '../lib/paging'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useWorkbenchStore } from '../stores/workbench'
 import { avatarColor, formatSessionTime } from '../lib/ui'
 import { useSessionAvatar } from '../lib/sessionAvatar'
@@ -20,8 +19,6 @@ import { useAsyncEffect } from '../lib/useAsyncEffect'
  * 客户页：私域客户列表（状态标签筛选）+ 画像抽屉。
  * 列表与标签全部来自微信真实会话数据（未读/最后消息时间/会话类型/置顶），无示例算法。
  */
-
-/** 每页条数选项 */
 
 /**
  * 状态标签 → ui-chip 语气。
@@ -602,9 +599,11 @@ function CustomersPage(): React.JSX.Element {
   const refreshSessions = useWorkbenchStore((s) => s.refreshSessions)
   const [tagFilter, setTagFilter] = useState<string | null>(null)
   const [keyword, setKeyword] = useState('')
-  const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
-  const [jumpValue, setJumpValue] = useState('')
+  /** 分组折叠状态（与微信一致：组头可点开点合） */
+  const [collapsed, setCollapsed] = useState<{ group: boolean; person: boolean }>({
+    group: false,
+    person: false
+  })
   /** 抽屉里展示哪个客户:只记 id,渲染时从实时列表取(见下方 selected) */
   const [selectedId, setSelectedId] = useState<string | null>(null)
   /** 当前时间（mount 后异步测量 + 每分钟校准，避免渲染期取 Date.now） */
@@ -688,25 +687,18 @@ function CustomersPage(): React.JSX.Element {
     })
   }, [customers, effectiveTag, keyword])
 
-  // 筛选/搜索/每页条数变化时回到第 1 页；数据增减导致当前页超界时自动收敛到最后一页
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- 筛选条件变化时回到第 1 页(派生态无法表达)
-    setPage(1)
-    setJumpValue('')
-  }, [effectiveTag, keyword, pageSize])
-
-  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize))
-  const curPage = Math.min(page, totalPages)
-  const pageItems = useMemo(
-    () => filtered.slice((curPage - 1) * pageSize, curPage * pageSize),
-    [filtered, curPage, pageSize]
+  /**
+   * 按会话类型分组：与微信的交互一致——群聊在上、个人在下，每组一条可折叠的组头。
+   * 组内沿用列表本身的顺序（最近活跃倒序），筛选/搜索对两组同时生效。
+   */
+  const sections = useMemo(
+    () =>
+      [
+        { key: 'group' as const, label: '群聊', rows: filtered.filter((c) => c.isGroup) },
+        { key: 'person' as const, label: '个人', rows: filtered.filter((c) => !c.isGroup) }
+      ].filter((sec) => sec.rows.length > 0),
+    [filtered]
   )
-  const goPage = (p: number): void => setPage(Math.min(Math.max(p, 1), totalPages))
-  const applyJump = (): void => {
-    const n = Number.parseInt(jumpValue, 10)
-    if (!Number.isNaN(n) && n >= 1) goPage(n)
-    setJumpValue('')
-  }
 
   // 注: 原 replyCount（待回复人数）只被页头那行统计用过；统计已并进筛选胶囊，
   // 胶囊上的数字由 tagCounts 直接渲染，这里不再需要一份中间变量。
@@ -798,68 +790,92 @@ function CustomersPage(): React.JSX.Element {
       <div className="cu-list page-card">
         <div className="cu-row cu-row-head">
           <span>客户</span>
-          <span>类型</span>
           <span>状态标签</span>
           <span>最近消息</span>
           <span className="cu-th-num">最近活跃</span>
           <span className="cu-th-num">未读</span>
         </div>
-        {pageItems.map((c) => {
-          // 类型标签（群聊/个人）已经在「类型」列里，状态列只展示真正的状态，避免同一行说两遍
-          const statusOnly = c.statusTags.filter((t) => t !== '群聊' && t !== '个人')
-          return (
-            <div
-              key={c.wxid}
-              className="cu-row"
-              role="button"
-              tabIndex={0}
-              onClick={() => setSelectedId(c.wxid)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault()
-                  setSelectedId(c.wxid)
-                }
-              }}
+        {sections.map((sec) => (
+          <Fragment key={sec.key}>
+            <button
+              type="button"
+              className="cu-section-head"
+              aria-expanded={!collapsed[sec.key]}
+              onClick={() => setCollapsed((p) => ({ ...p, [sec.key]: !p[sec.key] }))}
             >
-              <span className="cu-cell-name">
-                <CustomerAvatar profile={c} />
-                <span className="cu-name-stack">
-                  <span className="cu-name-text">{c.name}</span>
-                  {secondaryLabel(c) && <span className="cu-name-sub">{secondaryLabel(c)}</span>}
-                </span>
-              </span>
-              <span className="cu-cell-kind">
-                <span
-                  className={`ui-chip is-sm cu-kind-chip${c.isGroup ? ' is-line cu-kind-group' : ''}`}
-                >
-                  {c.isGroup ? '群聊' : '个人'}
-                </span>
-              </span>
-              <span className="cu-cell-tags">
-                {statusOnly.slice(0, 2).map((t) => (
-                  <span key={t} className={`ui-chip is-sm cu-status-chip ${statusTone(t)}`}>
-                    {t}
-                  </span>
-                ))}
-                {statusOnly.length > 2 && (
-                  <span className="cu-muted cu-tag-more">+{statusOnly.length - 2}</span>
-                )}
-                {statusOnly.length === 0 && <span className="cu-muted">—</span>}
-              </span>
-              <span className="cu-cell-sum" title={c.summary || undefined}>
-                {c.summary || '—'}
-              </span>
-              <span className="cu-time ui-num">{formatSessionTime(c.lastActive)}</span>
-              <span className="cu-cell-unread">
-                {c.unreadCount > 0 ? (
-                  <span className="cu-unread ui-num">{c.unreadCount}</span>
-                ) : (
-                  <span className="cu-muted">—</span>
-                )}
-              </span>
-            </div>
-          )
-        })}
+              <svg
+                className={`cu-section-arrow${collapsed[sec.key] ? ' is-collapsed' : ''}`}
+                width="10"
+                height="10"
+                viewBox="0 0 10 10"
+                aria-hidden="true"
+              >
+                <path
+                  d="M2 3.5 5 6.5 8 3.5"
+                  stroke="currentColor"
+                  strokeWidth="1.4"
+                  fill="none"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+              <span className="cu-section-label">{sec.label}</span>
+              <span className="cu-section-count ui-num">{sec.rows.length}</span>
+            </button>
+            {!collapsed[sec.key] &&
+              sec.rows.map((c) => {
+                // 群聊/个人已经由组头交代，状态列只展示真正的状态，避免同一行说两遍
+                const statusOnly = c.statusTags.filter((t) => t !== '群聊' && t !== '个人')
+                return (
+                  <div
+                    key={c.wxid}
+                    className="cu-row"
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => setSelectedId(c.wxid)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault()
+                        setSelectedId(c.wxid)
+                      }
+                    }}
+                  >
+                    <span className="cu-cell-name">
+                      <CustomerAvatar profile={c} />
+                      <span className="cu-name-stack">
+                        <span className="cu-name-text">{c.name}</span>
+                        {secondaryLabel(c) && (
+                          <span className="cu-name-sub">{secondaryLabel(c)}</span>
+                        )}
+                      </span>
+                    </span>
+                    <span className="cu-cell-tags">
+                      {statusOnly.slice(0, 2).map((t) => (
+                        <span key={t} className={`ui-chip is-sm cu-status-chip ${statusTone(t)}`}>
+                          {t}
+                        </span>
+                      ))}
+                      {statusOnly.length > 2 && (
+                        <span className="cu-muted cu-tag-more">+{statusOnly.length - 2}</span>
+                      )}
+                      {statusOnly.length === 0 && <span className="cu-muted">—</span>}
+                    </span>
+                    <span className="cu-cell-sum" title={c.summary || undefined}>
+                      {c.summary || '—'}
+                    </span>
+                    <span className="cu-time ui-num">{formatSessionTime(c.lastActive)}</span>
+                    <span className="cu-cell-unread">
+                      {c.unreadCount > 0 ? (
+                        <span className="cu-unread ui-num">{c.unreadCount}</span>
+                      ) : (
+                        <span className="cu-muted">—</span>
+                      )}
+                    </span>
+                  </div>
+                )
+              })}
+          </Fragment>
+        ))}
         {filtered.length === 0 &&
           (hasFilters ? (
             <div className="ui-empty cu-empty">
@@ -904,65 +920,14 @@ function CustomersPage(): React.JSX.Element {
               <div className="ui-empty-desc">微信里产生会话后，客户会自动出现在这里。</div>
             </div>
           ))}
-        {totalPages > 1 && (
-          <div className="cu-pager">
+        {filtered.length > 0 && (
+          <div className="cu-list-foot">
             <span className="cu-pager-info">
-              共 <b className="ui-num">{filtered.length}</b> 条 · 每页{' '}
-              <b className="ui-num">{pageSize}</b> 条
+              共 <b className="ui-num">{filtered.length}</b> 条 · 群聊{' '}
+              <b className="ui-num">{sections.find((x) => x.key === 'group')?.rows.length ?? 0}</b>{' '}
+              · 个人{' '}
+              <b className="ui-num">{sections.find((x) => x.key === 'person')?.rows.length ?? 0}</b>
             </span>
-            <div className="cu-pager-ctrl">
-              <select
-                className="ui-select cu-pager-select"
-                value={pageSize}
-                onChange={(e) => setPageSize(Number(e.target.value))}
-                aria-label="每页条数"
-              >
-                {PAGE_SIZE_OPTIONS.map((n) => (
-                  <option key={n} value={n}>
-                    {n} 条/页
-                  </option>
-                ))}
-              </select>
-              <button
-                type="button"
-                className="ui-btn is-sm cu-pager-btn"
-                disabled={curPage <= 1}
-                onClick={() => goPage(curPage - 1)}
-              >
-                ‹ 上一页
-              </button>
-              <span className="cu-pager-now">
-                第 <b className="ui-num">{curPage}</b> / <b className="ui-num">{totalPages}</b> 页
-              </span>
-              <button
-                type="button"
-                className="ui-btn is-sm cu-pager-btn"
-                disabled={curPage >= totalPages}
-                onClick={() => goPage(curPage + 1)}
-              >
-                下一页 ›
-              </button>
-              <div className="cu-pager-jump">
-                <input
-                  className="ui-input cu-pager-jump-input"
-                  placeholder={`跳至 ${curPage}`}
-                  value={jumpValue}
-                  inputMode="numeric"
-                  onChange={(e) => setJumpValue(e.target.value.replace(/\D/g, ''))}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') applyJump()
-                  }}
-                />
-                <button
-                  type="button"
-                  className="ui-btn is-sm cu-pager-btn"
-                  disabled={jumpValue === ''}
-                  onClick={applyJump}
-                >
-                  跳转
-                </button>
-              </div>
-            </div>
           </div>
         )}
       </div>

@@ -157,7 +157,7 @@
 .cu-row {
   display: grid;
   /* 每一行都是独立 grid 容器：轨道只能用定宽/fr，列与列之间才对齐 */
-  grid-template-columns: minmax(0, 1.6fr) 62px minmax(0, 1.1fr) minmax(0, 1.4fr) 112px 52px;
+  grid-template-columns: minmax(0, 1.8fr) minmax(0, 1.1fr) minmax(0, 1.4fr) 112px 52px;
   align-items: center;
   gap: 10px;
   padding: 7px 14px;
@@ -175,9 +175,8 @@
 }
 
 .cu-row-head {
-  position: sticky;
-  top: 0;
-  z-index: 3;
+  /* 组头才是吸顶的那一层；列表头跟着内容滚走，免得两个 sticky 叠在一起 */
+  position: static;
   cursor: default;
   padding-top: 9px;
   padding-bottom: 9px;
@@ -192,6 +191,55 @@
 
 .cu-th-num {
   text-align: right;
+}
+
+/* ── 分组头（群聊 / 个人）：吸顶 + 可折叠，与微信的会话分组同构 ── */
+.cu-section-head {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 6px 14px;
+  border: none;
+  border-bottom: 1px solid var(--border-light);
+  background: var(--bg-sunken);
+  font-family: inherit;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--text-2);
+  text-align: left;
+  cursor: pointer;
+  transition: color 0.14s ease;
+}
+
+.cu-section-head:hover {
+  color: var(--brand);
+}
+
+.cu-section-arrow {
+  flex: none;
+  transition: transform 0.16s ease;
+}
+
+.cu-section-arrow.is-collapsed {
+  transform: rotate(-90deg);
+}
+
+.cu-section-count {
+  color: var(--text-4);
+  font-weight: 500;
+}
+
+.cu-list-foot {
+  display: flex;
+  justify-content: flex-end;
+  padding: 10px 14px;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
 }
 
 .cu-cell-name {
