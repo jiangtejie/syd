@@ -77,6 +77,12 @@
   background: var(--bg-hover);
 }
 
+/* 搜索结果里被 ↑/↓ 选中的行：比 hover 明显、比 is-active 轻（还没打开） */
+.wb-session.is-kb {
+  background: var(--brand-soft);
+  box-shadow: inset 2px 0 0 -1px var(--brand);
+}
+
 .wb-session.is-active {
   background: var(--brand-soft);
   box-shadow: inset 0 0 0 1px var(--brand-line);

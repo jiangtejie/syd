@@ -48,11 +48,14 @@ const SessionItem = memo(function SessionItem({
   active,
   isChild,
   waitMs,
+  kb,
   onSelect
 }: {
   session: SessionSummary
   active: boolean
   isChild?: boolean
+  /** 搜索结果里被键盘选中的行（↑/↓） */
+  kb?: boolean
   /** 待回复视图：客户已经等了多少毫秒（不传则不显示） */
   waitMs?: number
   onSelect: (id: string) => void
@@ -70,7 +73,7 @@ const SessionItem = memo(function SessionItem({
   const sessionTime = session.lastTimestamp || session.sortTimestamp
   return (
     <div
-      className={`wb-session ${active ? 'is-active' : ''} ${isChild ? 'is-child' : ''}`}
+      className={`wb-session ${active ? 'is-active' : ''} ${isChild ? 'is-child' : ''}${kb ? ' is-kb' : ''}`}
       role="button"
       tabIndex={0}
       onClick={() => onSelect(session.username)}
@@ -197,6 +200,8 @@ function SessionList(): React.JSX.Element {
   const selectSession = useWorkbenchStore((s) => s.selectSession)
   const refreshSessions = useWorkbenchStore((s) => s.refreshSessions)
   const [keyword, setKeyword] = useState('')
+  /** 搜索结果里键盘选中的下标（↑/↓）；-1 = 未选中 */
+  const [kbIdx, setKbIdx] = useState(-1)
   const [foldExpanded, setFoldExpanded] = useState(false)
   const wxid = useWorkbenchStore((s) => s.wxid)
   /** 待回复视图：只列「最后一条是客户发的」会话（来自索引，索引未就绪时用未读估算） */
@@ -336,6 +341,13 @@ function SessionList(): React.JSX.Element {
     })
   }, [sessions, keyword])
 
+  // 键盘选中的行滚进视口（block:'nearest'：已经在视野里就不动）
+  useEffect(() => {
+    if (kbIdx < 0) return
+    const el = document.querySelector('.wb-session.is-kb')
+    el?.scrollIntoView({ block: 'nearest' })
+  }, [kbIdx])
+
   const isSearching = keyword.trim().length > 0
 
   // 分组：折叠夹子会话（isCollapsed 且非虚拟项）收进折叠夹，不参与主列表
@@ -409,12 +421,13 @@ function SessionList(): React.JSX.Element {
     return items
   }
 
-  const renderSession = (s: SessionSummary, waitMs?: number): React.JSX.Element => (
+  const renderSession = (s: SessionSummary, waitMs?: number, kb?: boolean): React.JSX.Element => (
     <SessionItem
       key={s.username}
       session={s}
       active={s.username === activeSessionId}
       waitMs={waitMs}
+      kb={kb}
       onSelect={handleSelect}
     />
   )
@@ -431,7 +444,7 @@ function SessionList(): React.JSX.Element {
   let rows: React.JSX.Element[]
   if (isSearching) {
     // 搜索时平铺所有匹配（含折叠子会话），不按组折叠
-    rows = filtered.map((s) => renderSession(s))
+    rows = filtered.map((s, i) => renderSession(s, undefined, i === kbIdx))
   } else if (pendingMode) {
     rows = pendingSessions.map(({ p, s: session }) => renderSession(session, nowMs - p.lastTs))
   } else {
@@ -470,9 +483,33 @@ function SessionList(): React.JSX.Element {
         <input
           className="ui-input wb-session-search-input"
           placeholder="搜索会话与聊天记录"
-          title="搜索会话与聊天记录（Ctrl+K）"
+          title="搜索会话与聊天记录（Ctrl+K）· ↑/↓ 选择 · Enter 打开"
           value={keyword}
-          onChange={(e) => setKeyword(e.target.value)}
+          onChange={(e) => {
+            setKeyword(e.target.value)
+            setKbIdx(-1)
+          }}
+          onKeyDown={(e) => {
+            if (!isSearching) return
+            const n = filtered.length
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+              if (n === 0) return
+              e.preventDefault()
+              setKbIdx((i) => (e.key === 'ArrowDown' ? (i + 1) % n : i <= 0 ? n - 1 : i - 1))
+              return
+            }
+            if (e.key === 'Enter') {
+              const target = filtered[kbIdx >= 0 ? kbIdx : 0]
+              if (!target) return
+              e.preventDefault()
+              handleSelect(target.username)
+              return
+            }
+            if (e.key === 'Escape') {
+              setKeyword('')
+              setKbIdx(-1)
+            }
+          }}
         />
       </div>
       {keyword.trim().length >= 2 && hitState.q === keyword.trim() && (
