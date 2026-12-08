@@ -34,6 +34,7 @@
 | 卡片 | 顶部 1px 冷高光（"被屏幕照亮"），不是重阴影 |
 | 画布 | 20px 点阵 + 顶部青 / 底部紫双色环境光 |
 | 处理中 | 220px 冷光横掠（1.6s），仅限真实加载态 |
+| 骨架屏 | 深色下高光染青，与处理中扫描同色温 |
 
 ## 4. 动效清单
 
@@ -46,6 +47,7 @@
 | 命令栏聚焦 | 160ms 描边 + 冷光 | focus-within | `.wb-chat-composer-row` |
 | 处理中扫描 | 1.6s 线性循环 | 真实 loading | `.gip-busy` / `.wb-suggest-empty.is-busy` |
 | 进度流光 | 1.3s 线性循环 | 导出进行中 | `.exp-bar-in::after` |
+| 回到最新浮标 | 120ms 缩放淡入 | 滚动离开底部 | `.wb-jump-latest` |
 
 循环动画一律被全局 `prefers-reduced-motion` 降级（`pages/shell.css` 末尾），数字滚动在组件内单独判断。
 

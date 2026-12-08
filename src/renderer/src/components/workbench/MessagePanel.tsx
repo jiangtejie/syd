@@ -911,6 +911,8 @@ function MessagePanel(): React.JSX.Element {
   const sendText = useWorkbenchStore((s) => s.sendText)
   const sendFile = useWorkbenchStore((s) => s.sendFile)
   const bodyRef = useRef<HTMLDivElement>(null)
+  /** 是否贴底：不贴底时显示「回到最新」浮标（滚动事件里只在变化时更新，避免每帧渲染） */
+  const [atBottom, setAtBottom] = useState(true)
   const lastSessionRef = useRef<string | null>(null)
   const pendingScrollRef = useRef(false)
   const [attachment, setAttachment] = useState<Attachment | null>(null)
@@ -982,6 +984,7 @@ function MessagePanel(): React.JSX.Element {
     if (lastSessionRef.current !== activeSessionId) {
       lastSessionRef.current = activeSessionId
       pendingScrollRef.current = true
+      setAtBottom(true)
     }
   }, [activeSessionId])
 
@@ -1037,7 +1040,11 @@ function MessagePanel(): React.JSX.Element {
   /** 滚到接近顶部时自动加载更早历史(loadingOlder/是否还有更多由 store 状态兜底) */
   const onBodyScroll = (): void => {
     const el = bodyRef.current
-    if (!el || messagesHasMore === false || loadingOlder || loading) return
+    if (!el) return
+    // 贴底判断放在前面：翻页逻辑提前 return 时也要更新浮标
+    const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 120
+    setAtBottom((prev) => (prev === nearBottom ? prev : nearBottom))
+    if (messagesHasMore === false || loadingOlder || loading) return
     if (el.scrollTop <= 64) requestOlder()
   }
 
@@ -1229,6 +1236,23 @@ function MessagePanel(): React.JSX.Element {
           </>
         )}
       </div>
+      {!atBottom && messages.length > 0 && (
+        <button
+          type="button"
+          className="wb-jump-latest"
+          title="回到最新消息"
+          onClick={() => {
+            const el = bodyRef.current
+            if (el) pinToBottom(el, 240)
+            setAtBottom(true)
+          }}
+        >
+          <span className="wb-jump-arrow" aria-hidden="true">
+            ↓
+          </span>
+          回到最新
+        </button>
+      )}
       <div className="wb-chat-input">
         <div className="wb-chat-composer">
           {pendingFiles.length > 0 && (

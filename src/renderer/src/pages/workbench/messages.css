@@ -890,7 +890,6 @@
   color: var(--danger);
 }
 
-
 /* ══════════ 深色「科技感」层（浅色主题零变化） ══════════
  * 原则：只在深色下加"光"和"纹理"，不改信息层级。
  *  - 消息画布：极淡点阵 + 顶部青色辉光，让大面积空白不再是一块死黑；
@@ -937,7 +936,6 @@
     0 6px 20px rgba(34, 211, 238, 0.06);
 }
 
-
 /* ══════════ 聊天面板取景框（深色） ══════════
  * 四个角各一个 12px 的 1px L 形冷光角标：HUD 的"取景框"，比整块描边克制，
  * 只在中栏出现，避免整套界面到处都是框。 */
@@ -970,7 +968,6 @@
   border-right-width: 1px;
   border-bottom-width: 1px;
 }
-
 
 /* ══════════ 未来科技 · 命令栏（深色） ══════════
  * 把「附件 + 输入框 + 发送」收进同一个玻璃容器：不再是三个并排控件，
@@ -1019,7 +1016,6 @@
   letter-spacing: 0.06em;
 }
 
-
 /* ══════════ 消息入场（深色） ══════════
  * 一条消息"落"在画布上：淡入 + 4px 上浮，160ms 结束。只在挂载时跑一次——
  * content-visibility 只影响绘制，不会让滚动中的行重放动画。 */
@@ -1038,7 +1034,6 @@
   animation: wb-msg-in var(--dur-2) var(--ease-out) both;
 }
 
-
 /* 命令栏悬浮：去掉输入区的外层底与分隔线，让画布一直铺到底部，
  * 只有那条玻璃命令栏浮在上面（浅色主题保持原样）。 */
 [data-theme='dark'] .wb-chat-input {
@@ -1047,4 +1042,72 @@
   box-shadow: none;
   backdrop-filter: none;
   padding-bottom: var(--sp-4);
+}
+
+/* ══════════ 「回到最新」浮标 ══════════
+ * 往上翻历史时，右下角浮出一枚胶囊；点一下吸回最新。
+ * 出现/消失只做 120ms 缩放+淡入，不抢消息本身的注意力。 */
+.wb-jump-latest {
+  position: absolute;
+  right: 18px;
+  bottom: 108px;
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-pill);
+  background: var(--bg-panel);
+  color: var(--text-2);
+  font-family: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+  box-shadow: var(--shadow-pop);
+  animation: wb-jump-in var(--dur-1) var(--ease-out) both;
+  transition:
+    color var(--dur-2) var(--ease-out),
+    border-color var(--dur-2) var(--ease-out),
+    box-shadow var(--dur-2) var(--ease-out);
+}
+
+.wb-jump-latest:hover {
+  color: var(--brand);
+  border-color: var(--brand-line);
+}
+
+.wb-jump-arrow {
+  font-size: var(--fs-md);
+  line-height: 1;
+}
+
+[data-theme='dark'] .wb-jump-latest {
+  border-color: var(--brand-line);
+  background: color-mix(in srgb, var(--bg-panel) 86%, transparent);
+  color: var(--brand);
+  box-shadow:
+    0 0 0 1px rgba(34, 211, 238, 0.16),
+    0 10px 30px rgba(0, 0, 0, 0.5),
+    0 0 22px rgba(34, 211, 238, 0.12);
+  backdrop-filter: blur(10px);
+}
+
+@keyframes wb-jump-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+[data-theme='dark'] .wb-chat-panel {
+  position: relative;
+}
+
+/* 骨架屏：深色下高光染成青色，和"加载中"的扫描光同一色温 */
+[data-theme='dark'] .ph-skel-line::after {
+  background: linear-gradient(90deg, transparent, rgba(34, 211, 238, 0.16), transparent);
 }
