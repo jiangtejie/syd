@@ -510,6 +510,12 @@
 }
 
 /* ── 错误边界兜底页 ── */
+.eb-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
 .eb-fallback {
   height: 100vh;
   display: flex;

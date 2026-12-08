@@ -255,34 +255,45 @@ function App(): React.JSX.Element {
           <div className="app-main">
             {/* 对话页常驻，仅隐藏 */}
             <div className={`app-page${page === 'chat' ? '' : ' is-hidden'}`}>
-              <Workbench />
+              {/* 每页一个错误边界：一页崩了，导航和其它页面还能用 */}
+              <ErrorBoundary label="对话">
+                <Workbench />
+              </ErrorBoundary>
             </div>
             {page === 'customers' && (
               <div className="app-page">
-                <Suspense fallback={<PageLoading />}>
-                  <CustomersPage />
-                </Suspense>
+                <ErrorBoundary label="客户">
+                  <Suspense fallback={<PageLoading />}>
+                    <CustomersPage />
+                  </Suspense>
+                </ErrorBoundary>
               </div>
             )}
             {page === 'export' && (
               <div className="app-page">
-                <Suspense fallback={<PageLoading />}>
-                  <ExportPage />
-                </Suspense>
+                <ErrorBoundary label="数据">
+                  <Suspense fallback={<PageLoading />}>
+                    <ExportPage />
+                  </Suspense>
+                </ErrorBoundary>
               </div>
             )}
             {page === 'monitor' && (
               <div className="app-page">
-                <Suspense fallback={<PageLoading />}>
-                  <MonitorShell />
-                </Suspense>
+                <ErrorBoundary label="监控">
+                  <Suspense fallback={<PageLoading />}>
+                    <MonitorShell />
+                  </Suspense>
+                </ErrorBoundary>
               </div>
             )}
             {page === 'settings' && (
               <div className="app-page">
-                <Suspense fallback={<PageLoading />}>
-                  <SettingsPage />
-                </Suspense>
+                <ErrorBoundary label="设置">
+                  <Suspense fallback={<PageLoading />}>
+                    <SettingsPage />
+                  </Suspense>
+                </ErrorBoundary>
               </div>
             )}
           </div>
